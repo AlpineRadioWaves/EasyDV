@@ -102,7 +102,7 @@ static void toast2(const char *a, const char *b)
 	ui_toast(msg);
 }
 
-static void upper(char *s)
+void ui_side_upper(char *s)
 {
 	for (; *s; s++)
 		if (*s >= 'a' && *s <= 'z')
@@ -611,7 +611,7 @@ static void field_text(const radio_view_t *v, field_t f, char *out, size_t len)
 	case F_MORE: sb_chr(&b, '>'); break;
 	default: break;
 	}
-	upper(out);
+	ui_side_upper(out);
 }
 
 // --- changing values ---
@@ -779,7 +779,7 @@ static void zone_go(const radio_view_t *v, int dir)
 	radio_req_zone(z);
 	sd.src = 0;
 	if (codeplug_zone_name(z, name)) {
-		upper(name);
+		ui_side_upper(name);
 		toast2("ZONE ", name);
 	}
 }
@@ -1125,7 +1125,7 @@ static void list_text(const radio_view_t *v, uint16_t i, char *out, size_t len)
 			sb_str(&b, "+ NEW ZONE");
 		else if (codeplug_zone_name(i, name))
 			sb_str(&b, name);
-		upper(out);
+		ui_side_upper(out);
 		return;
 	}
 	switch (field()) {
@@ -1138,7 +1138,7 @@ static void list_text(const radio_view_t *v, uint16_t i, char *out, size_t len)
 	case F_POWER: sb_str(&b, ui_power_name((uint8_t)i, v->ch.tx_hz)); break;
 	default: break;
 	}
-	upper(out);
+	ui_side_upper(out);
 }
 
 static void list_open(const radio_view_t *v)
@@ -1358,6 +1358,12 @@ static void move(const radio_view_t *v, int dir)
 		sd.cur = (uint8_t)((sd.cur + n + dir) % n);
 }
 
+// Holding #: the talk target is the DMR page's
+bool ui_side_talk_page(void)
+{
+	return sd.nav < SIDE_MODES && nav_mode[sd.nav] == RADIO_MODE_DMR;
+}
+
 bool ui_side_editing(void)
 {
 	return sd.typing || sd.list != LIST_NONE || sd.nav >= SIDE_MODES;
@@ -1555,11 +1561,11 @@ bool ui_side_on(const radio_view_t *v)
 
 // --- drawing ---
 
-#define C_OR	RGB565(0xFF, 0x9A, 0x1F)
-#define C_AM	RGB565(0x40, 0x28, 0x00)
-#define C_PN	RGB565(0x20, 0x20, 0x20)
-#define C_WH	RGB565(0xF8, 0xF4, 0xF0)
-#define C_GR	RGB565(0xB0, 0xB0, 0xB0)
+#define C_OR	SIDE_ORANGE
+#define C_AM	SIDE_AMBER
+#define C_PN	SIDE_PANEL
+#define C_WH	SIDE_WHITE
+#define C_GR	SIDE_GRAY
 #define C_BK	RGB565(0, 0, 0)
 #define C_RED	RGB565(0xFF, 0x60, 0x50)
 #define C_GRN	RGB565(0x50, 0xE0, 0x70)
@@ -1573,21 +1579,27 @@ static void text_right(const font_t *f, int x1, int y, const char *s, color_t c)
 	gfx_text(f, x1 - gfx_text_width(f, s), y, s, c);
 }
 
-static void draw_strip(const radio_view_t *v, int h)
+void ui_side_strip(const radio_view_t *v, radio_state_t st, const char *mode, int h)
 {
 	const font_t *f = ui_layout.small;
 	int w = gfx_width();
 	bool wait = sd.pending && v->ch.mode != nav_mode[sd.nav < SIDE_MODES ? sd.nav : 0];
-	const char *pill = v->state == RS_TX ? "TX" : v->state == RS_TX_DENIED ? "NO" : wait ? ".." : "RX";
-	color_t pc = v->state == RS_TX || v->state == RS_TX_DENIED ? C_RED : v->state == RS_RX ? C_GRN : C_WH;
+	const char *pill = st == RS_TX ? "TX" : st == RS_TX_DENIED ? "NO" : wait ? ".." : "RX";
+	color_t pc = st == RS_TX || st == RS_TX_DENIED ? C_RED : st == RS_RX ? C_GRN : C_WH;
 	gfx_fill(0, 0, w, h, C_PN);
 	gfx_fill(0, 0, 26, h, pc);
 	gfx_text(f, (26 - gfx_text_width(f, pill)) / 2, mid(0, h, f), pill, C_BK);
 	char t[24];
 	sbuf_t b;
 	sb_init(&b, t, sizeof t);
-	sb_str(&b, nav_name[mode_nav(v->ch.mode)]);
-	if (ui_st.scanning) {
+	sb_str(&b, mode != NULL ? mode : nav_name[mode_nav(v->ch.mode)]);
+	if (mode != NULL) {
+		// the hotspot's: no channel of its own
+#if CONFIG_DUAL_WATCH
+	} else if (ui_st.dual.on) {
+		sb_str(&b, " DUAL");
+#endif
+	} else if (ui_st.scanning) {
 		sb_str(&b, " SCAN");
 	} else if (v->vfo && sd.src == 0) {
 		sb_str(&b, " VFO");
@@ -1610,7 +1622,16 @@ static void draw_strip(const radio_view_t *v, int h)
 		gfx_rect(x + 2, h / 2 - 6, 5, 6, C_OR);
 		x -= 4;
 	}
-	if (v->state == RS_RX) {
+	if (ui_st.unread) {	// an envelope
+		x -= 15;
+		gfx_rect(x, h / 2 - 5, 15, 10, C_OR);
+		for (int i = 1; i < 8; i++) {
+			gfx_pixel(x + i, h / 2 - 5 + i * 5 / 8, C_OR);
+			gfx_pixel(x + 14 - i, h / 2 - 5 + i * 5 / 8, C_OR);
+		}
+		x -= 4;
+	}
+	if (st == RS_RX) {
 		int bars = v->rssi_dbm >= -70 ? 4 : v->rssi_dbm >= -90 ? 3 : v->rssi_dbm >= -105 ? 2 : 1;
 		gfx_icon_bars(x - 16, (h - 12) / 2, 16, 12, 4, (uint8_t)bars, C_WH, C_GR);
 	}
@@ -1734,7 +1755,7 @@ static bool caller(const radio_view_t *v, char *out, size_t len)
 		sb_str(&b, " ");
 		sb_u32(&b, dst, 1);
 	}
-	upper(out);
+	ui_side_upper(out);
 	return true;
 }
 
@@ -1747,7 +1768,7 @@ static void draw_heard(const radio_view_t *v, int y)
 	if (v->state == RS_TX_DENIED) {
 		gfx_text(f, BOX_X + 4, y, "TX NOT POSSIBLE", C_RED);
 		ui_deny_text(v, t, sizeof t);
-		upper(t);
+		ui_side_upper(t);
 		gfx_text_fit(f, t, w, fit, sizeof fit);
 		gfx_text(f, BOX_X + 4, y + f->h, fit, C_WH);
 		return;
@@ -1796,7 +1817,7 @@ static void draw_channels(const radio_view_t *v, int y, int y1)
 	int w = gfx_width(), rh = f->h + s->h + 8;
 	char t[28], o[20];
 	str_copy(t, sizeof t, v->zone_name);
-	upper(t);
+	ui_side_upper(t);
 	gfx_text_fit(s, t, w - BOX_X - 8, o, sizeof o);
 	gfx_text(s, BOX_X + 4, y + 4, o, C_GR);
 	y += s->h + 8;
@@ -1819,7 +1840,7 @@ static void draw_channels(const radio_view_t *v, int y, int y1)
 		sb_u32(&b, zone_work.channels[i], 1);
 		sb_chr(&b, ' ');
 		sb_str(&b, ch.name);
-		upper(t);
+		ui_side_upper(t);
 		gfx_text_fit(f, t, w - BOX_X - 8, o, sizeof o);
 		gfx_text(f, BOX_X + 4, y + 3, o, sel ? C_OR : C_WH);
 		sb_init(&b, t, sizeof t);
@@ -1844,7 +1865,7 @@ static void draw_zones(const radio_view_t *v, int y, int y1)
 		if (sel)
 			gfx_fill(BOX_X, y, w - BOX_X, rh, C_AM);
 		codeplug_zone_name((uint16_t)i, t);
-		upper(t);
+		ui_side_upper(t);
 		gfx_text_fit(f, t, w - BOX_X - 18, o, sizeof o);
 		gfx_text(f, BOX_X + 4, mid(y, rh, f), o, sel ? C_OR : C_WH);
 		if (on)
@@ -1969,7 +1990,7 @@ static void draw_toast(int y1, int foot)
 	char t[32], o[32];
 	bool more;
 	gfx_text_alt(ui_st.toast, 2, t, sizeof t, &more);
-	upper(t);
+	ui_side_upper(t);
 	gfx_text_fit(f, t, w - 8, o, sizeof o);
 	gfx_fill(0, y1 - 10, w, foot + 10, C_OR);
 	gfx_text(f, (w - gfx_text_width(f, o)) / 2, mid(y1 - 10, foot + 10, f), o, C_BK);
@@ -1982,7 +2003,7 @@ void __attribute__((noinline)) ui_side_draw(const radio_view_t *v)
 	gfx_clear(C_BK);
 	if (sd.nav == NONE)
 		sd.nav = mode_nav(v->ch.mode);
-	draw_strip(v, top - 2);
+	ui_side_strip(v, v->state, NULL, top - 2);
 	draw_menu(v, top, y1 - top);
 	int heard = y1 - 2 * ui_layout.tiny->h - 3;
 	if (sd.nav < SIDE_MODES) {
@@ -2023,10 +2044,10 @@ void __attribute__((noinline)) ui_side_quick_draw(const radio_view_t *v)
 	int top = ui_layout.small->h + 4, foot = lf->h + 2, y1 = h - foot;
 	char name[24], value[12], t[24];
 	gfx_clear(C_BK);
-	draw_strip(v, top - 2);
+	ui_side_strip(v, v->state, NULL, top - 2);
 	gfx_text(lf, 4, mid(top, 20, lf), "QUICK", C_OR);
 	str_copy(t, sizeof t, v->vfo ? "VFO" : v->ch.name);
-	upper(t);
+	ui_side_upper(t);
 	text_right(lf, w - 4, mid(top, 20, lf), t, C_GR);
 	top += 20;
 	int tw = (w - 4) / 3, th = (y1 - 2 - top - 4) / 3;
@@ -2034,7 +2055,7 @@ void __attribute__((noinline)) ui_side_quick_draw(const radio_view_t *v)
 		int x = i % 3 * (tw + 2), y = top + i / 3 * (th + 2);
 		bool sel = i == ui_st.quick_focus, edit = sel && ui_st.quick_edit;
 		bool ok = ui_quick_tile(i, v, &ui_st, name, sizeof name, value, sizeof value);
-		upper(value);
+		ui_side_upper(value);
 		gfx_fill(x, y, tw, th, edit ? C_AM : sel ? C_OR : C_PN);
 		if (edit) {
 			gfx_rect(x, y, tw, th, C_OR);
@@ -2044,7 +2065,7 @@ void __attribute__((noinline)) ui_side_quick_draw(const radio_view_t *v)
 		char num[2] = { name[0], 0 };
 		gfx_text(lf, x + 4, y + 4, num, sel && !edit ? C_BK : C_OR);
 		gfx_text_fit(lf, name + 1, tw - 16, t, sizeof t);
-		upper(t);
+		ui_side_upper(t);
 		gfx_text(lf, x + 14, y + 4, t, dark);
 		const font_t *vf = gfx_text_width(ui_layout.medium, value) <= tw - 6 ? ui_layout.medium :
 			gfx_text_width(ui_layout.small, value) <= tw - 6 ? ui_layout.small : lf;
@@ -2059,7 +2080,7 @@ void __attribute__((noinline)) ui_side_quick_draw(const radio_view_t *v)
 		l = "ON AIR";
 		r = "";
 	} else if (typed != NULL) {
-		upper(split);
+		ui_side_upper(split);
 		l = typed;
 		r = "";
 	}

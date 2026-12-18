@@ -47,6 +47,12 @@ static const struct { const char *name, *script; } flows[] = {
 	  "expect:shows=SAVE_IN_ZONE expect:shows=+_NEW_ZONE expect:writes=0" },
 	{ "a VFO save asks for the zone at once", "menu+ menu+ wait:600 4 3 3 5 ok long:ok expect:shows=SAVE_IN_ZONE "
 	  "expect:writes=0 back expect:writes=0 expect:freq=433500000" },
+	{ "holding # on DMR opens the talk target", "long:ctx wait:200 expect:shows=TALK_TO" },
+	{ "holding # on FM", "menu+ menu+ wait:700 long:ctx expect:toast=NOT_IN_USE" },
+	{ "holding # on SETUP", "menu- wait:300 long:ctx expect:toast=NOT_IN_USE" },
+	{ "holding # on ZONES", "menu- menu- wait:700 long:ctx expect:toast=NOT_IN_USE" },
+	{ "holding # on CHAN", "menu- menu- menu- wait:700 long:ctx expect:toast=NOT_IN_USE" },
+	{ "QUICK 0 opens the settings", "quick 0 wait:200 expect:shows=SETTINGS expect:shows=TALK_&_LISTEN" },
 	{ "QUICK: all four arrows walk the tiles", "quick right down expect:shows=DMON ok expect:toast=Digital" },
 	{ "QUICK: up from the top row is the bottom row", "quick up right ok expect:screen=picker" },
 	{ "QUICK: OK opens a value, right and up are more", "quick right right ok right up ok expect:cc=3 expect:writes=0" },
@@ -120,6 +126,10 @@ int main(void)
 		}
 		sprintf(s, "%s4 3 8 9 5 ok wait:4000 long:ok ok", worst ? "worst " : "");
 		layout("SAVE IN ZONE", s);
+		sprintf(s, "%squick 0", worst ? "worst " : "");
+		layout("SETTINGS", s);
+		sprintf(s, "%slong:ctx", worst ? "worst " : "");
+		layout("TALK TO", s);
 		sprintf(s, "%squick", worst ? "worst " : "");
 		layout("QUICK", s);
 		sprintf(s, "%smenu+ menu+ wait:700 quick", worst ? "worst " : "");

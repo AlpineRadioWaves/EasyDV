@@ -290,7 +290,7 @@ index f893f7a..16a174b 100644
  bool radio_req_ysf_wx(uint8_t command, uint32_t room, uint32_t rx_hz)
  {
 diff --git a/core/ui/ui_app.c b/core/ui/ui_app.c
-index da7f0f2..389aa5d 100644
+index da7f0f2..ad5f7f7 100644
 --- a/core/ui/ui_app.c
 +++ b/core/ui/ui_app.c
 @@ -20,6 +20,7 @@
@@ -381,7 +381,27 @@ index da7f0f2..389aa5d 100644
  		if (home_ev.action == ACT_NONE)
  			return;
  		ev = &home_ev;
-@@ -3256,6 +3293,15 @@ void ui_app_key(const input_event_t *ev)
+@@ -3240,6 +3277,11 @@ void ui_app_key(const input_event_t *ev)
+ 		return;
+ 	}
+ 	if (ev->action == ACT_CONTEXT && ev->gesture == GESTURE_LONG) {
++#if CONFIG_SIDE_MENU
++		if (view->ch.mode != RADIO_MODE_DMR || (sp == 0 && ui_side_on(view) && !ui_side_talk_page()))
++			ui_toast("NOT IN USE");
++		else
++#endif
+ 		if (!CONFIG_DMR || view->ch.mode != RADIO_MODE_DMR)
+ 			ui_toast(TR(TALK_WHY_DMR_CHANNELS_ONLY, "Talk target: DMR channels only"));
+ 		else if (stack[sp].scr != SCR_PICKER && stack[sp].scr != SCR_DMR_DIAL)
+@@ -3250,12 +3292,22 @@ void ui_app_key(const input_event_t *ev)
+ 		if (CONFIG_DMR && view->ch.mode == RADIO_MODE_DMR)
+ 			ui_push(SCR_PICKER, 0);
+ 		else
+-			ui_toast(TR(TALK_WHY_DMR_CHANNELS_ONLY, "Talk target: DMR channels only"));
++			ui_toast(CONFIG_SIDE_MENU ? "NOT IN USE" :
++				 TR(TALK_WHY_DMR_CHANNELS_ONLY, "Talk target: DMR channels only"));
+ 		return;
+ 	}
  	// A reassigned side key (core/input/keyassign.h): the same on a press and a long press, on any screen
  	if (ev->gesture == GESTURE_PRESS || ev->gesture == GESTURE_LONG) {
  		switch (ev->action) {
@@ -397,7 +417,7 @@ index da7f0f2..389aa5d 100644
  		case ACT_POWER:
  			radio_req_power(1);
  			return;
-@@ -3580,6 +3626,9 @@ bool ui_app_tick(const radio_view_t *v, uint32_t now_ms)
+@@ -3580,6 +3632,9 @@ bool ui_app_tick(const radio_view_t *v, uint32_t now_ms)
  #endif
  	ui_svc_poll();
  	ui_svc_keys_poll();
@@ -442,7 +462,7 @@ index dfa36b8..82bca9a 100644
  		return (s->id - UI_SET_KEY_FIRST) / 2 >= board.side_key_count + board.home_key_count;
  	}
 diff --git a/core/ui/ui_screens.c b/core/ui/ui_screens.c
-index f7c1c60..1863e3c 100644
+index f7c1c60..23d8a29 100644
 --- a/core/ui/ui_screens.c
 +++ b/core/ui/ui_screens.c
 @@ -7,6 +7,7 @@
@@ -453,16 +473,34 @@ index f7c1c60..1863e3c 100644
  #include "fmt.h"
  #include "i18n.h"
  #include "ui_nav.h"
-@@ -270,6 +271,16 @@ static const color_t acc[UI_ACCENT_COUNT] = {
+@@ -251,6 +252,17 @@ static void kawaii_boot(const char *board_name, const char *version, const char
+ #define factory_centered() false
+ #endif
+ 
++#if CONFIG_SIDE_MENU
++// The side menu's look on every screen: the dark theme as it comes, on a panel the side menu fits
++static bool side_look(void)
++{
++	return gfx_bpp() != 1 && gfx_width() >= 220 && gfx_height() >= 300 && ui_theme == UI_THEME_DARK &&
++	       ui_accent == UI_ACCENT_DEFAULT;
++}
++#else
++#define side_look() false
++#endif
++
+ static const color_t acc[UI_ACCENT_COUNT] = {
+ 	[UI_ACCENT_DEFAULT] = RGB565(216, 216, 216),
+ 	[UI_ACCENT_RED] = RGB565(240, 112, 112),
+@@ -270,6 +282,16 @@ static const color_t acc[UI_ACCENT_COUNT] = {
  // with only a monochrome screen) the theme's own colors stay
  static void accent_apply(void)
  {
 +#if CONFIG_SIDE_MENU
 +	// The dark theme as it comes is the side menu's look: black on orange for the focus, a dark gray strip
-+	if (gfx_bpp() != 1 && ui_theme == UI_THEME_DARK && ui_accent == UI_ACCENT_DEFAULT) {
-+		ui_col.focus = ui_col.chnum = ui_col.warn = RGB565(0xFF, 0x9A, 0x1F);
++	if (side_look()) {
++		ui_col.focus = ui_col.chnum = ui_col.warn = SIDE_ORANGE;
 +		ui_col.focus_fg = RGB565(0, 0, 0);
-+		ui_col.strip_bg = ui_col.hint_bg = RGB565(0x20, 0x20, 0x20);
++		ui_col.strip_bg = ui_col.hint_bg = SIDE_PANEL;
 +		ui_col.strip_warn = ui_col.focus;
 +		return;
 +	}
@@ -470,7 +508,16 @@ index f7c1c60..1863e3c 100644
  	ui_col.focus_fg = ui_col.fg;
  	ui_col.chnum = ui_col.dim;
  	if (!CONFIG_UI_COLOR)
-@@ -667,7 +678,7 @@ static const char *mode_word(const radio_view_t *v)
+@@ -480,7 +502,7 @@ void ui_layout_init(void)
+ 	// A pixel between the status strip and what is below it, and a pixel between list rows on displays 100 px and
+ 	// higher (3 on tall ones, 6 in the 240 px class): easy to read comes before one more row
+ 	bool tall = h >= UI_TALL_PX;
+-	L->strip_h = L->small->h + 1;
++	L->strip_h = L->small->h + (CONFIG_SIDE_MENU && gfx_bpp() != 1 && w >= 220 && h >= 300 ? 2 : 1);
+ 	L->hint_y = h - L->small->h;
+ 	int y = L->strip_h;
+ 	// Rows that are dropped when the display is short: the zone line, then the separator
+@@ -667,7 +689,7 @@ static const char *mode_word(const radio_view_t *v)
  		case MC_DPMR: return "dPMR";
  		case MC_YSF: return "YSF";
  		case MC_M17: return "M17";
@@ -479,17 +526,142 @@ index f7c1c60..1863e3c 100644
  		default: break;
  		}
  	}
-@@ -826,7 +837,8 @@ static int draw_top_as(const radio_view_t *v, radio_state_t st, const ui_state_t
+@@ -783,6 +805,33 @@ static void draw_gps(const font_t *f, int x, int y, color_t color)
+ }
+ #endif
+ 
++#if CONFIG_SIDE_MENU
++// The strip, and what the screen is in orange on the left, whose it is in gray on the right
++static void __attribute__((noinline)) side_title(const radio_view_t *v, radio_state_t st, const char *prefix,
++						 const char *name, const char *mode)
++{
++	const font_t *f = ui_layout.tiny;
++	int w = gfx_width(), y = ui_layout.strip_h, x = 4;
++	char t[32];
++	gfx_fill(0, 0, w, y + ui_layout.small->h + 2, ui_col.bg);
++	ui_side_strip(v, st, mode, y);
++	if (prefix == NULL) {
++		prefix = name;
++		name = NULL;
++	}
++	if (prefix == NULL)
++		return;
++	gfx_text_fit(f, prefix, w - 8, t, sizeof t);
++	ui_side_upper(t);
++	x = gfx_text(f, x, y + 2, t, SIDE_ORANGE) + f->w;
++	if (name == NULL || w - 4 - x < 3 * f->w)
++		return;
++	gfx_text_fit(f, name, w - 4 - x, t, sizeof t);
++	ui_side_upper(t);
++	gfx_text(f, w - 4 - gfx_text_width(f, t), y + 2, t, SIDE_GRAY);
++}
++#endif
++
+ // The pill shows st instead of v->state: the hotspot screen shows what the hotspot does without a copy of the whole
+ // view on the UI task's stack (the UI task's deepest path, stack check). mode, when not NULL, is the mode word instead
+ // of the channel's (the hotspot's M17 mode, while the radio core still has the board in DMR)
+@@ -799,6 +848,12 @@ static int draw_top_as(const radio_view_t *v, radio_state_t st, const ui_state_t
+ 	const font_t *f = L->small;
+ 	int w = gfx_width();
+ 	bool titled = prefix != NULL || name != NULL;
++#if CONFIG_SIDE_MENU
++	if (side_look()) {
++		side_title(v, st, prefix, name, mode);
++		return titled ? L->strip_h + f->h + 2 : L->strip_h;
++	}
++#endif
+ 	bool centered = centered_home() && !factory_centered() && !titled;
+ 	int ph = L->strip_h - 1;
+ 	bool merged = titled && gfx_height() < UI_TALL_PX;
+@@ -826,7 +881,8 @@ static int draw_top_as(const radio_view_t *v, radio_state_t st, const ui_state_t
  		pfg = ui_col.pill_dark_fg;
  	// A filled strip (Settings > Display) draws on its own background in black, warnings in a dark shade that reads on
  	// it (accent_apply); the idle pill turns inverse on it, RX / TX / NO TX keep their colors and words (P5)
 -	bool filled = CONFIG_UI_COLOR && ui_strip_fill && gfx_bpp() != 1 && ui_theme != UI_THEME_BLACK_ORANGE;
 +	bool filled = CONFIG_UI_COLOR && ui_strip_fill && gfx_bpp() != 1 && ui_theme != UI_THEME_BLACK_ORANGE &&
-+		!(CONFIG_SIDE_MENU && ui_theme == UI_THEME_DARK && ui_accent == UI_ACCENT_DEFAULT);
++		!side_look();
  	color_t sbg = filled ? ui_col.strip_bg : ui_col.bg, sfg = filled ? ui_col.pill_dark_fg : ui_col.fg;
  	color_t swarn = filled ? ui_col.strip_warn : ui_col.warn;
  	if (filled && st == RS_IDLE) {
-@@ -1523,6 +1535,12 @@ void ui_draw_builtin_splash(const char *board_name, const char *version, const c
+@@ -1201,6 +1257,16 @@ static const char *key_names(const char *text, char *out, size_t cap, bool hint)
+ 	return out;
+ }
+ 
++static void side_caps(char *s)
++{
++#if CONFIG_SIDE_MENU
++	if (side_look())
++		ui_side_upper(s);
++#else
++	(void)s;
++#endif
++}
++
+ // The hint row. Hints are groups separated by two spaces ("OK open  # more  Back"); the group for the Back key
+ // ("Back", "Back keeps", ...) is pinned to the right edge, under the key, and the others run from the left. A hint may
+ // hold text alternates (font.h): the longest form that fits is used. A toast is centered; one too long for the row
+@@ -1220,6 +1286,14 @@ void ui_draw_hint(const char *text, bool toast)
+ 	color_t fg = toast ? ui_col.bg : ui_col.dim;
+ 	if (gfx_bpp() == 1 && !toast)
+ 		fg = ui_col.fg;
++	bool side = side_look();
++	int hy = L->hint_y;
++	if (side) {		// black on white, a toast black on orange
++		f = L->tiny;
++		hy += (gfx_height() - hy - f->h) / 2;
++		bg = toast ? ui_col.focus : ui_col.fg;
++		fg = ui_col.bg;
++	}
+ 	if (toast) {
+ 		char first[64], second[64];	// second holds the raw alternate until the key names are in first
+ 		const char *line = first;	// the alternate with the key names: first, or second when there were none
+@@ -1239,7 +1313,9 @@ void ui_draw_hint(const char *text, bool toast)
+ 			memcpy(first, second, sizeof first);	// the rest below may point into it, and second is reused
+ 		}
+ 		const char *rest = wrap_line(f, first, w - 2, fit, sizeof fit);
+-		int y = L->hint_y, top = y;
++		int y = hy, top = side ? L->hint_y - 8 : y;
++		if (side && !*rest)
++			y = top + (gfx_height() - top - f->h) / 2;
+ 		second[0] = 0;
+ 		if (*rest) {
+ 			// Two lines: the first ends at a word, the rest goes below it
+@@ -1248,9 +1324,11 @@ void ui_draw_hint(const char *text, bool toast)
+ 			memcpy(second, rest, n);
+ 			second[n] = 0;
+ 			y -= f->h;
+-			top = overlay_top(y);
++			top = overlay_top(side ? y - 4 : y);
+ 		}
+ 		gfx_fill(0, top, w, gfx_height() - top, bg);
++		side_caps(fit);
++		side_caps(second);
+ 		gfx_text(f, (w - gfx_text_width(f, fit)) / 2, y, fit, fg);
+ 		if (second[0]) {
+ 			gfx_text_fit(f, second, w - 2, fit, sizeof fit);
+@@ -1284,15 +1362,19 @@ void ui_draw_hint(const char *text, bool toast)
+ 		lw = gfx_text_width(f, left);
+ 	}
+ 	int margin = lw + (rw && lw ? f->w : 0) + rw <= w - 2 ? 1 : 0;
++	if (side && lw + (rw && lw ? f->w : 0) + rw <= w - 8)
++		margin = 4;
+ 	if (rw > w - 2 * margin)
+ 		rw = w - 2 * margin;
+ 	if (right[0]) {
+ 		gfx_text_fit(f, right, rw, fit, sizeof fit);
+-		gfx_text(f, w - margin - gfx_text_width(f, fit), L->hint_y, fit, fg);
++		side_caps(fit);
++		gfx_text(f, w - margin - gfx_text_width(f, fit), hy, fit, fg);
+ 	}
+ 	if (left[0]) {
+ 		gfx_text_fit(f, left, w - 2 * margin - (right[0] ? rw + f->w : 0), fit, sizeof fit);
+-		gfx_text(f, margin, L->hint_y, fit, fg);
++		side_caps(fit);
++		gfx_text(f, margin, hy, fit, fg);
+ 	}
+ }
+ 
+@@ -1523,6 +1605,12 @@ void ui_draw_builtin_splash(const char *board_name, const char *version, const c
  void ui_draw_splash(const char *board_name, const char *version, const char *line1, const char *line2)
  {
  	int w = gfx_width(), h = gfx_height();
@@ -502,7 +674,7 @@ index f7c1c60..1863e3c 100644
  	const ui_layout_t *L = &ui_layout;
  	gfx_clear(ui_col.bg);
  
-@@ -2571,6 +2589,11 @@ static const char *deny_reason(const radio_view_t *v, char *buf, size_t len)
+@@ -2571,6 +2659,11 @@ static const char *deny_reason(const radio_view_t *v, char *buf, size_t len)
  	return buf;
  }
  
@@ -514,7 +686,40 @@ index f7c1c60..1863e3c 100644
  static const char *deny_action(const radio_view_t *v)
  {
  	switch (v->tx_deny) {
-@@ -6681,7 +6704,7 @@ static void quick_list_item(uint16_t i, ui_item_t *it)
+@@ -5540,6 +5633,7 @@ static int list_top(const radio_view_t *v, const ui_state_t *s, const ui_list_t
+ 		if (draw) {
+ 			char fit[48];
+ 			gfx_text_fit(ui_layout.small, l->header, gfx_width(), fit, sizeof fit);
++			side_caps(fit);
+ 			gfx_text(ui_layout.small, 0, y, fit, ui_col.warn);
+ 		}
+ 		y += ui_layout.small->h;
+@@ -5997,6 +6091,24 @@ void ui_draw_list(const radio_view_t *v, const ui_state_t *s, const ui_list_t *l
+ 			vfg = fg;
+ 		}
+ 		int x = 1, inset = kawaii() ? 8 : 0;
++		if (side_look()) {	// a card a row; an open value is framed
++			bool edit = focus && (it.flags & UI_ITEM_EDIT);
++			if (!(it.flags & UI_ITEM_INFO)) {
++				gfx_fill(0, ry, w, row_h, ui_col.bg);
++				gfx_fill(0, ry + 1, w, row_h - 2, edit ? RGB565(0x40, 0x28, 0x00) : focus ? ui_col.focus : ui_col.hint_bg);
++			}
++			if (edit) {
++				gfx_rect(0, ry + 1, w, row_h - 2, ui_col.focus);
++				fg = ui_col.fg;
++				vfg = ui_col.focus;
++			} else if (!focus && (it.flags & UI_ITEM_DIM)) {
++				fg = vfg = ui_col.idle;
++			}
++			x = inset = 5;
++			if (!(it.flags & UI_ITEM_PREVIEW))
++				side_caps(it.label);
++			side_caps(it.value);
++		}
+ #if CONFIG_UI_KAWAII && CONFIG_UI_BUBBLES && !CONFIG_UI_BUBBLE_FONT
+ 		if (compact) {
+ 			kawaii_card(2, ry + 1, w - 4, row_h - 2, focus ?
+@@ -6681,7 +6793,7 @@ static void quick_list_item(uint16_t i, ui_item_t *it)
  
  // The hint while the TX freq tile edits: what Up / Down and the digits do, or the TX frequency typed so far, whole
  // (blanks for the digits to come); NULL when that tile isn't editing
@@ -523,7 +728,7 @@ index f7c1c60..1863e3c 100644
  {
  	if (!s->quick_edit || ui_quick_kind(s->quick_focus, v) != QT_SPLIT)
  		return NULL;
-@@ -6719,7 +6742,7 @@ void __attribute__((noinline)) ui_draw_quick_list(const radio_view_t *v, const u
+@@ -6719,7 +6831,7 @@ void __attribute__((noinline)) ui_draw_quick_list(const radio_view_t *v, const u
  {
  	static uint16_t top;
  	char hint[32];
@@ -532,7 +737,7 @@ index f7c1c60..1863e3c 100644
  	quick_v = v;
  	quick_s = s;
  	quick_list_focus = s->quick_focus;
-@@ -6740,7 +6763,7 @@ static void __attribute__((noinline)) draw_quick_tiles(const radio_view_t *v, co
+@@ -6740,7 +6852,7 @@ static void __attribute__((noinline)) draw_quick_tiles(const radio_view_t *v, co
  	int w = gfx_width(), h = gfx_height();
  	const char *name = v->vfo ? "VFO" : v->ch.name;
  	char label[24];	// a tile's label, and the hint's text after the tiles (one buffer: the ui task's stack is tight)
@@ -541,7 +746,7 @@ index f7c1c60..1863e3c 100644
  
  	gfx_clear(ui_col.bg);
  	// Title row keeps the state pill (P2)
-@@ -6810,7 +6833,7 @@ static void __attribute__((noinline)) draw_quick_tiles(const radio_view_t *v, co
+@@ -6810,7 +6922,7 @@ static void __attribute__((noinline)) draw_quick_tiles(const radio_view_t *v, co
  	if (s->toast != NULL)
  		ui_draw_hint(s->toast, true);
  	else if (split_hint != NULL)

@@ -17,6 +17,12 @@
 #define SIDE_KV_VERSION	1u
 #define SIDE_KV_LEN	(2u + SIDE_MODES * 8u + 12u + 12u + 10u + 24u)
 
+#define SIDE_ORANGE	RGB565(0xFF, 0x9A, 0x1F)
+#define SIDE_AMBER	RGB565(0x40, 0x28, 0x00)
+#define SIDE_PANEL	RGB565(0x20, 0x20, 0x20)
+#define SIDE_WHITE	RGB565(0xF8, 0xF4, 0xF0)
+#define SIDE_GRAY	RGB565(0xB0, 0xB0, 0xB0)
+
 void ui_side_init(void);
 bool ui_side_on(const radio_view_t *v);		// false where the classic Home has to show (dual watch, small panels)
 bool ui_side_editing(void);			// P1 / P2 are arrows now, whatever they are set to
@@ -25,6 +31,10 @@ void ui_side_draw(const radio_view_t *v);
 bool ui_side_key(const radio_view_t *v, const input_event_t *ev);
 void ui_side_quick_move(uint8_t *focus, int dx, int dy);	// quick settings: the arrows on its tiles
 void ui_side_quick_draw(const radio_view_t *v);
+bool ui_side_talk_page(void);
+// the look, for the screens ui_screens.c draws: the strip (mode: a word instead of the channel), capitals
+void ui_side_strip(const radio_view_t *v, radio_state_t st, const char *mode, int h);
+void ui_side_upper(char *s);
 void ui_side_splash(const char *board_name, const char *version, const char *line1, const char *line2);
 void ui_side_menu_step(int dir);		// SK1 (-1) and SK2 (+1)
 
