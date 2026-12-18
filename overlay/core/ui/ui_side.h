@@ -23,6 +23,9 @@ bool ui_side_editing(void);			// P1 / P2 are arrows now, whatever they are set t
 void ui_side_tick(const radio_view_t *v, uint32_t now_ms);
 void ui_side_draw(const radio_view_t *v);
 bool ui_side_key(const radio_view_t *v, const input_event_t *ev);
+void ui_side_quick_move(uint8_t *focus, int dx, int dy);	// quick settings: the arrows on its tiles
+void ui_side_quick_draw(const radio_view_t *v);
+void ui_side_splash(const char *board_name, const char *version, const char *line1, const char *line2);
 void ui_side_menu_step(int dir);		// SK1 (-1) and SK2 (+1)
 
 // --- ui_svc_storage.c ---

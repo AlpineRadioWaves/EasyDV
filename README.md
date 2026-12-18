@@ -7,7 +7,7 @@ frequency, talk. By OE4JHW.
 
 ![The ten pages of the side menu](docs/modes.png)
 
-> **Experimental: version 0.1 has not run on a real radio yet.** It builds without warnings, and its screens and
+> **Experimental: version 0.2 has not run on a real radio yet.** It builds without warnings, and its screens and
 > logic pass the tests on a PC. Nobody has checked receive, transmit or audio with it. Back up your radio first, and
 > make the first transmissions at low power into a dummy load. You use it at your own risk and within your license.
 
@@ -16,7 +16,7 @@ frequency, talk. By OE4JHW.
 EasyDV is [DM32-nxdn-p25](https://github.com/donttellmeimcute/DM32-nxdn-p25) (built on RadioFoundry) with a new Home
 screen. The radio part, the modems and all the other menus are theirs.
 
-- The side menu is always visible: DMR, D-STAR, FM, M17, NXDN, P25, YSF, then CHAN, ZONES and SETUP.
+- The side menu is always visible: DMR, DSTAR, FM, M17, NXDN, P25, YSF, then CHAN, ZONES and SETUP.
 - **SK1** goes up and **SK2** goes down. The radio changes mode 0.4 s after the last press. These two short presses
   can't be reassigned; holding them can.
 - Every value is set on the Home screen: frequency, shift, timeslot, talkgroup, color code, tones, NAC, RAN, DG-ID,
@@ -37,7 +37,9 @@ screen. The radio part, the modems and all the other menus are theirs.
 | Menu held | save |
 | Back | delete a digit, go back |
 | # | change the sign of the shift |
-| * | quick settings; on the P25 NAC: A to F |
+| * | QUICK settings: the four arrows walk the tiles, Menu changes one; on the P25 NAC: A to F |
+
+![Start screen and QUICK](docs/quick.png)
 
 The shift is set for you on the usual repeater outputs in Austria and Germany: 145.575 to 145.79375 MHz gets
 -600 kHz, 438.650 to 439.425 MHz gets -7.6 MHz. Change it under SHIFT if your repeater differs.
@@ -98,4 +100,5 @@ The side menu is `overlay/core/ui/ui_side.c`. The GitHub workflow does the same 
 - [dm32-web-cps-flasher](https://github.com/donttellmeimcute/dm32-web-cps-flasher), the RadioFoundry Authors and lyra
   XE1POC (MIT, `flasher/LICENSE`): the web flasher
 - [Open25-DM32](https://github.com/tylerwatt12/Open25-DM32), tylerwatt12 KD8ZMM (GPL-3.0)
+- The name on the start screen is set in JetBrains Mono (OFL 1.1, `licenses/JetBrainsMono-OFL.txt`)
 - EasyDV: Copyright (c) 2026 OE4JHW, GPL-3.0-or-later, see `LICENSE`

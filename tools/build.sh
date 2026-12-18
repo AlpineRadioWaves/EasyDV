@@ -36,7 +36,7 @@ fi
 
 # The base's own tool makes the tree. Its make step is not wanted here: MAKEFLAGS=n only prints it
 stamp="$tree/.easydv"
-want=$(cat BASE patches/easydv.patch overlay/core/ui/* overlay/tests/host/* | sha256sum)
+want=$(cat BASE patches/easydv.patch overlay/core/ui/* overlay/tests/host/* overlay/tools/* | sha256sum)
 if [ "$(cat "$stamp" 2>/dev/null || true)" != "$want" ]; then
 	(cd "$base" && MAKEFLAGS=n python3 tools/build_current.py --lto --lang en --cross "${CROSS:-csky-elf-}" > "$root/.work/prepare.log" 2>&1) || {
 		tail -20 "$root/.work/prepare.log"

@@ -15,6 +15,7 @@
 #include <string.h>
 #include "board.h"
 #include "ui_side.h"
+#include "easydv_logo.h"
 #include "ui_nav.h"
 #include "ui_svc.h"
 #include "ui_app.h"
@@ -35,7 +36,7 @@
 enum { NAV_CHAN = SIDE_MODES, NAV_ZONES, NAV_SETUP, NAV_COUNT };
 static const uint8_t nav_mode[SIDE_MODES] = { RADIO_MODE_DMR, RADIO_MODE_DSTAR, RADIO_MODE_FM, RADIO_MODE_M17,
 					      RADIO_MODE_NXDN, RADIO_MODE_P25, RADIO_MODE_YSF };
-static const char *const nav_name[NAV_COUNT] = { "DMR", "D-STAR", "FM", "M17", "NXDN", "P25", "YSF",
+static const char *const nav_name[NAV_COUNT] = { "DMR", "DSTAR", "FM", "M17", "NXDN", "P25", "YSF",
 						 "CHAN", "ZONES", "SETUP" };
 
 typedef enum {
@@ -1562,8 +1563,8 @@ bool ui_side_on(const radio_view_t *v)
 #define C_BK	RGB565(0, 0, 0)
 #define C_RED	RGB565(0xFF, 0x60, 0x50)
 #define C_GRN	RGB565(0x50, 0xE0, 0x70)
-#define SIDE_W	58
-#define BOX_X	61
+#define SIDE_W	50
+#define BOX_X	53
 
 static int mid(int y, int h, const font_t *f) { return y + (h - f->h) / 2; }
 
@@ -1959,9 +1960,24 @@ static void draw_hint(const radio_view_t *v, int y, int h)
 	ui_hint_draws++;
 }
 
+static void draw_toast(int y1, int foot)
+{
+	if (ui_st.toast == NULL)
+		return;
+	const font_t *f = ui_layout.tiny;
+	int w = gfx_width();
+	char t[32], o[32];
+	bool more;
+	gfx_text_alt(ui_st.toast, 2, t, sizeof t, &more);
+	upper(t);
+	gfx_text_fit(f, t, w - 8, o, sizeof o);
+	gfx_fill(0, y1 - 10, w, foot + 10, C_OR);
+	gfx_text(f, (w - gfx_text_width(f, o)) / 2, mid(y1 - 10, foot + 10, f), o, C_BK);
+}
+
 void __attribute__((noinline)) ui_side_draw(const radio_view_t *v)
 {
-	int w = gfx_width(), h = gfx_height();
+	int h = gfx_height();
 	int top = ui_layout.small->h + 4, foot = ui_layout.tiny->h + 2, y1 = h - foot;
 	gfx_clear(C_BK);
 	if (sd.nav == NONE)
@@ -1987,16 +2003,148 @@ void __attribute__((noinline)) ui_side_draw(const radio_view_t *v)
 		draw_fields(v, top, y1);
 	}
 	draw_hint(v, y1, foot);
-	if (ui_st.toast != NULL) {
-		const font_t *f = ui_layout.tiny;
-		char t[32], o[32];
-		bool more;
-		gfx_text_alt(ui_st.toast, 2, t, sizeof t, &more);
-		upper(t);
-		gfx_text_fit(f, t, w - 8, o, sizeof o);
-		gfx_fill(0, y1 - 10, w, foot + 10, C_OR);
-		gfx_text(f, (w - gfx_text_width(f, o)) / 2, mid(y1 - 10, foot + 10, f), o, C_BK);
-	}
+	draw_toast(y1, foot);
 	ui_draw_banner(&ui_st);
+}
+
+// --- quick settings: the tiles in this look ---
+
+// The arrows walk the 3 by 3 tiles; each edge leads to the other side
+void ui_side_quick_move(uint8_t *focus, int dx, int dy)
+{
+	int x = (*focus % 3 + 3 + dx) % 3, y = (*focus / 3 + 3 + dy) % 3;
+	*focus = (uint8_t)(3 * y + x);
+}
+
+void __attribute__((noinline)) ui_side_quick_draw(const radio_view_t *v)
+{
+	const font_t *lf = ui_layout.tiny;
+	int w = gfx_width(), h = gfx_height();
+	int top = ui_layout.small->h + 4, foot = lf->h + 2, y1 = h - foot;
+	char name[24], value[12], t[24];
+	gfx_clear(C_BK);
+	draw_strip(v, top - 2);
+	gfx_text(lf, 4, mid(top, 20, lf), "QUICK", C_OR);
+	str_copy(t, sizeof t, v->vfo ? "VFO" : v->ch.name);
+	upper(t);
+	text_right(lf, w - 4, mid(top, 20, lf), t, C_GR);
+	top += 20;
+	int tw = (w - 4) / 3, th = (y1 - 2 - top - 4) / 3;
+	for (int i = 0; i < UI_QUICK_TILES; i++) {
+		int x = i % 3 * (tw + 2), y = top + i / 3 * (th + 2);
+		bool sel = i == ui_st.quick_focus, edit = sel && ui_st.quick_edit;
+		bool ok = ui_quick_tile(i, v, &ui_st, name, sizeof name, value, sizeof value);
+		upper(value);
+		gfx_fill(x, y, tw, th, edit ? C_AM : sel ? C_OR : C_PN);
+		if (edit) {
+			gfx_rect(x, y, tw, th, C_OR);
+			gfx_rect(x + 1, y + 1, tw - 2, th - 2, C_OR);
+		}
+		color_t dark = sel && !edit ? C_BK : C_GR;
+		char num[2] = { name[0], 0 };
+		gfx_text(lf, x + 4, y + 4, num, sel && !edit ? C_BK : C_OR);
+		gfx_text_fit(lf, name + 1, tw - 16, t, sizeof t);
+		upper(t);
+		gfx_text(lf, x + 14, y + 4, t, dark);
+		const font_t *vf = gfx_text_width(ui_layout.medium, value) <= tw - 6 ? ui_layout.medium :
+			gfx_text_width(ui_layout.small, value) <= tw - 6 ? ui_layout.small : lf;
+		gfx_text_fit(vf, value, tw - 4, t, sizeof t);
+		gfx_text(vf, x + (tw - gfx_text_width(vf, t)) / 2, y + 4 + lf->h + (th - 4 - lf->h - vf->h) / 2, t,
+			 edit ? C_OR : sel ? C_BK : ok ? C_WH : C_GR);
+	}
+	char split[32];
+	const char *l = ui_st.quick_edit ? "ARROWS CHANGE" : "OK CHANGES", *r = ui_st.quick_edit ? "OK SETS" : "0 ALL";
+	const char *typed = ui_st.entry_len > 0 ? ui_quick_split_hint(v, &ui_st, split, sizeof split) : NULL;
+	if (v->state == RS_TX) {
+		l = "ON AIR";
+		r = "";
+	} else if (typed != NULL) {
+		upper(split);
+		l = typed;
+		r = "";
+	}
+	gfx_fill(0, y1, w, foot, C_WH);
+	gfx_text(lf, 4, mid(y1, foot, lf), l, C_BK);
+	text_right(lf, w - 4, mid(y1, foot, lf), r, C_BK);
+	draw_toast(y1, foot);
+	ui_draw_banner(&ui_st);
+}
+
+// --- the start screen ---
+
+// A mountain with a mast on its summit that sends: the color at x, y of a 220 x 140 picture, or -1 for none
+static int alpine(int x, int y)
+{
+	static const struct { uint8_t x, y, left, right; } peak[] = {	// the slopes: pixels across for 64 down
+		{ 110, 58, 62, 66 }, { 44, 92, 58, 70 }, { 178, 84, 70, 60 } };
+	static const int8_t jag[8] = { 0, 4, 9, 4, 1, 6, 10, 5 };
+	for (int i = 0; i < 3; i++) {
+		int dy = y - peak[i].y, dx = x - peak[i].x;
+		if (dy < 0 || (dx < 0 ? -dx * 64 > dy * peak[i].left : dx * 64 > dy * peak[i].right))
+			continue;
+		int snow = (i == 0 ? 26 : 14) + jag[(x >> 1) & 7];
+		if (dy < snow)
+			return dx * 3 < dy ? C_WH : C_GR;	// light from the left
+		return i != 0 ? C_AM : dx * 4 < dy - 20 ? C_OR : RGB565(0xC0, 0x60, 0x08);
+	}
+	if (y >= 34 && y < 60 && x >= 109 && x <= 111)
+		return C_WH;
+	int dx = x - 110, dy = y - 34, d = dx * dx + dy * dy;
+	if (d <= 12)
+		return C_OR;
+	if (dy * 10 < (dx < 0 ? -dx : dx) * 6 && dx != 0 && -dy * 10 < (dx < 0 ? -dx : dx) * 12)
+		for (int r = 12; r <= 36; r += 12)
+			if (d >= r * r && d < (r + 3) * (r + 3))
+				return C_OR;
+	return -1;
+}
+
+void __attribute__((noinline)) ui_side_splash(const char *board_name, const char *version, const char *line1, const char *line2)
+{
+	const font_t *f = ui_layout.small, *s = ui_layout.tiny;
+	static const uint16_t orange[4] = { C_BK, RGB565(0x55, 0x33, 0x0A), RGB565(0xAA, 0x67, 0x15), C_OR };
+	static const uint16_t white[4] = { C_BK, RGB565(0x53, 0x51, 0x50), RGB565(0xA5, 0xA3, 0xA0), C_WH };
+	int w = gfx_width(), h = gfx_height(), x0 = (w - 220) / 2;
+	gfx_clear(C_BK);
+	for (int y = 0; y < 140; y++) {
+		for (int x = 0; x < 220; x++) {
+			int c = alpine(x, y);
+			if (c >= 0)
+				gfx_pixel(x0 + x, y, (color_t)c);
+		}
+	}
+	gfx_fill(0, 140, w, 2, C_OR);
+	int lx = (w - LOGO_W) / 2, y = 152;
+	for (int j = 0; j < LOGO_H; j++) {
+		for (int i = 0; i < LOGO_W; i++) {
+			unsigned c = logo_bits[j * ((LOGO_W * 2 + 7) / 8) + i / 4] >> (6 - 2 * (i % 4)) & 3u;
+			if (c != 0)
+				gfx_pixel(lx + i, y + j, i < LOGO_SPLIT ? orange[c] : white[c]);
+		}
+	}
+	y += LOGO_H + 8;
+	static const char *const modes[2] = { "DMR DSTAR FM M17", "NXDN P25 YSF" };
+	for (int i = 0; i < 2; i++, y += s->h)
+		gfx_text(s, (w - gfx_text_width(s, modes[i])) / 2, y, modes[i], C_GR);
+	// The owner's lines (the CPS boot text)
+	int y1 = h - s->h - 2;
+	const char *own[2] = { line1 != NULL ? line1 : "", line2 != NULL ? line2 : "" };
+	int n = (own[0][0] != 0) + (own[1][0] != 0);
+	y += (y1 - y - n * f->h) / 2;
+	for (int i = 0; i < 2; i++) {
+		if (own[i][0] == 0)
+			continue;
+		char t[32];
+		gfx_text_fit(f, own[i], w - 4, t, sizeof t);
+		gfx_text(f, (w - gfx_text_width(f, t)) / 2, y, t, C_WH);
+		y += f->h;
+	}
+	if (strncmp(version, "easydv-", 7) == 0)
+		version += 7;
+	(void)board_name;
+	gfx_text(s, 4, y1, "BY OE4JHW", C_GR);
+	char t[20];
+	gfx_text_fit(s, version, 100, t, sizeof t);
+	text_right(s, w - 4, y1, t, C_OR);
 }
 #endif

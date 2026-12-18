@@ -189,6 +189,9 @@ def flasher(src):
         if pic and (src / pic).exists():
             (OUT / pic).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(src / pic, OUT / pic)
+    # what the radio's screen shows on the flasher's picture of it
+    for own, pic in (("flasher-boot", "boot"), ("flasher-loader", "stub_entry")):
+        shutil.copy(ROOT / f"docs/images/{own}.png", OUT / f"static/img/screens/{radio['gallery']}/{pic}.png")
     fb = get("flash-boards.json")
     maps = lambda m: {k: v for k, v in m.items() if v.get("board") == "dm32"}
     fb["boards"] = {"dm32": fb["boards"]["dm32"]}
@@ -249,6 +252,8 @@ def release():
     mf.verify(man, image, "dm32")
     fw = ROOT / "firmware"
     fw.mkdir(exist_ok=True)
+    for old in fw.glob("easydv-*"):
+        old.unlink()
     (fw / f"{name}.bin").write_bytes(image)
     (fw / f"{name}.json").write_text(json.dumps(man, indent=2) + "\n")
     (fw / "SHA256SUMS").write_text("".join(f"{hashlib.sha256((fw / n).read_bytes()).hexdigest()}  {n}\n"

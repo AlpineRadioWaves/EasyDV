@@ -17,14 +17,17 @@ index b79365e..d4e12d4 100644
  };
  
 diff --git a/boards/dm32/config.mk b/boards/dm32/config.mk
-index 3ace6cd..c8ace59 100644
+index 3ace6cd..c6b87fa 100644
 --- a/boards/dm32/config.mk
 +++ b/boards/dm32/config.mk
-@@ -12,6 +12,7 @@ CONFIG_DIAG ?= n
+@@ -11,7 +11,9 @@ CONFIG_DIAG ?= n
+ # channel name; text is anti-aliased, and lists and labels are one size up (9x18)
  CONFIG_DSTAR ?= y
  CONFIG_FONT_XL ?= y
- CONFIG_UI_KAWAII ?= y
+-CONFIG_UI_KAWAII ?= y
 +CONFIG_SIDE_MENU ?= y
++# the side menu has its own look: without it, the base's pink one
++CONFIG_UI_KAWAII ?= $(if $(filter y,$(CONFIG_SIDE_MENU)),n,y)
  CONFIG_DMR_REPLAY ?= $(CONFIG_DMR)
  # The default image omits the single-frequency repeater to save main RAM.
  CONFIG_SFR ?= n
@@ -287,7 +290,7 @@ index f893f7a..16a174b 100644
  bool radio_req_ysf_wx(uint8_t command, uint32_t room, uint32_t rx_hz)
  {
 diff --git a/core/ui/ui_app.c b/core/ui/ui_app.c
-index da7f0f2..d4b5b8d 100644
+index da7f0f2..389aa5d 100644
 --- a/core/ui/ui_app.c
 +++ b/core/ui/ui_app.c
 @@ -20,6 +20,7 @@
@@ -322,7 +325,40 @@ index da7f0f2..d4b5b8d 100644
  	ui_draw_home(view, &ui_st);
  }
  
-@@ -2865,6 +2876,9 @@ static bool roams_known;
+@@ -2456,6 +2467,21 @@ bool ui_quick_key(const input_event_t *ev)
+ 	bool press = ev->gesture == GESTURE_PRESS;
+ 	int d = digit_of(ev);
+ 	uint8_t kind = ui_quick_kind(ui_st.quick_focus, view);
++#if CONFIG_SIDE_MENU
++	// All four arrows: they walk the tiles as they lie, and in an open value right and up are more
++	if (ev->action >= ACT_NAV_UP && ev->action <= ACT_NAV_RIGHT && ui_side_on(view) && ui_frame()->arg != 1) {
++		if (ev->gesture != GESTURE_PRESS && ev->gesture != GESTURE_REPEAT && ev->gesture != GESTURE_LONG)
++			return true;
++		int dx = (ev->action == ACT_NAV_RIGHT) - (ev->action == ACT_NAV_LEFT);
++		int dy = (ev->action == ACT_NAV_DOWN) - (ev->action == ACT_NAV_UP);
++		if (ui_st.quick_edit)
++			quick_change(kind, (int8_t)(dx - dy));
++		else
++			ui_side_quick_move(&ui_st.quick_focus, dx, dy);
++		dirty = true;
++		return true;
++	}
++#endif
+ 	if (is_nav(ev)) {
+ 		for (int i = steps(ev); i > 0; i--) {
+ 			if (ui_st.quick_edit)
+@@ -2598,6 +2624,10 @@ void ui_quick_draw(void)
+ {
+ 	if (ui_frame()->arg == 1)
+ 		ui_draw_quick_list(view, &ui_st, true);
++#if CONFIG_SIDE_MENU
++	else if (ui_side_on(view))
++		ui_side_quick_draw(view);
++#endif
+ 	else
+ 		ui_draw_quick(view, &ui_st);
+ }
+@@ -2865,6 +2895,9 @@ static bool roams_known;
  
  void ui_app_init(void)
  {
@@ -332,7 +368,7 @@ index da7f0f2..d4b5b8d 100644
  #if CONFIG_UI_KAWAII
  	ui_classic_recent_reset();
  #endif
-@@ -3146,7 +3160,11 @@ void ui_app_key(const input_event_t *ev)
+@@ -3146,7 +3179,11 @@ void ui_app_key(const input_event_t *ev)
  	input_event_t home_ev;
  	if (ev->action >= ACT_HOME_KEY_1 && ev->action <= ACT_HOME_KEY_4) {
  		home_ev = *ev;
@@ -345,7 +381,7 @@ index da7f0f2..d4b5b8d 100644
  		if (home_ev.action == ACT_NONE)
  			return;
  		ev = &home_ev;
-@@ -3256,6 +3274,15 @@ void ui_app_key(const input_event_t *ev)
+@@ -3256,6 +3293,15 @@ void ui_app_key(const input_event_t *ev)
  	// A reassigned side key (core/input/keyassign.h): the same on a press and a long press, on any screen
  	if (ev->gesture == GESTURE_PRESS || ev->gesture == GESTURE_LONG) {
  		switch (ev->action) {
@@ -361,7 +397,7 @@ index da7f0f2..d4b5b8d 100644
  		case ACT_POWER:
  			radio_req_power(1);
  			return;
-@@ -3580,6 +3607,9 @@ bool ui_app_tick(const radio_view_t *v, uint32_t now_ms)
+@@ -3580,6 +3626,9 @@ bool ui_app_tick(const radio_view_t *v, uint32_t now_ms)
  #endif
  	ui_svc_poll();
  	ui_svc_keys_poll();
@@ -372,9 +408,27 @@ index da7f0f2..d4b5b8d 100644
  	ui_svc_zone_poll();
  #endif
 diff --git a/core/ui/ui_menus.c b/core/ui/ui_menus.c
-index dfa36b8..a292f89 100644
+index dfa36b8..82bca9a 100644
 --- a/core/ui/ui_menus.c
 +++ b/core/ui/ui_menus.c
+@@ -3972,7 +3972,7 @@ static void chinfo_item(uint16_t i, ui_item_t *it)
+ 		else if (ced_is_m17(ch))
+ 			sb_str(&b, "M17");
+ 		else if (ced_is_dstar(ch))
+-			sb_str(&b, "D-STAR");
++			sb_str(&b, "DSTAR");
+ 		else if (ch->kind != CODEPLUG_KIND_NONE)
+ 			sb_str(&b, codeplug_kind_name(ch->kind));
+ 		else if (radio_am_tx_refused(ch->rx_hz))
+@@ -8471,7 +8471,7 @@ static const char *monitor_mode(const radio_monitor_view_t *m)
+ 	case MC_NXDN96: return m->control ? "NXDN96 trunk" : "NXDN96";
+ 	case MC_YSF: return "YSF";
+ 	case MC_M17: return "M17";
+-	case MC_DSTAR: return "D-STAR";
++	case MC_DSTAR: return "DSTAR";
+ 	case MC_CW: return "CW RSSI";
+ 	default: return TR(MSCAN_UNKNOWN, "Unidentified");
+ 	}
 @@ -9958,6 +9958,11 @@ static bool set_hidden(const set_item_t *s)
  #if CONFIG_KEY_ASSIGN
  	if (s->type != ST_ACTION && s->id >= UI_SET_KEY_FIRST && s->id <= UI_SET_KEY_LAST) {
@@ -388,10 +442,67 @@ index dfa36b8..a292f89 100644
  		return (s->id - UI_SET_KEY_FIRST) / 2 >= board.side_key_count + board.home_key_count;
  	}
 diff --git a/core/ui/ui_screens.c b/core/ui/ui_screens.c
-index f7c1c60..f4a82f9 100644
+index f7c1c60..1863e3c 100644
 --- a/core/ui/ui_screens.c
 +++ b/core/ui/ui_screens.c
-@@ -2571,6 +2571,11 @@ static const char *deny_reason(const radio_view_t *v, char *buf, size_t len)
+@@ -7,6 +7,7 @@
+ #include <string.h>
+ #include "board.h"
+ #include "ui_screens.h"
++#include "ui_side.h"
+ #include "fmt.h"
+ #include "i18n.h"
+ #include "ui_nav.h"
+@@ -270,6 +271,16 @@ static const color_t acc[UI_ACCENT_COUNT] = {
+ // with only a monochrome screen) the theme's own colors stay
+ static void accent_apply(void)
+ {
++#if CONFIG_SIDE_MENU
++	// The dark theme as it comes is the side menu's look: black on orange for the focus, a dark gray strip
++	if (gfx_bpp() != 1 && ui_theme == UI_THEME_DARK && ui_accent == UI_ACCENT_DEFAULT) {
++		ui_col.focus = ui_col.chnum = ui_col.warn = RGB565(0xFF, 0x9A, 0x1F);
++		ui_col.focus_fg = RGB565(0, 0, 0);
++		ui_col.strip_bg = ui_col.hint_bg = RGB565(0x20, 0x20, 0x20);
++		ui_col.strip_warn = ui_col.focus;
++		return;
++	}
++#endif
+ 	ui_col.focus_fg = ui_col.fg;
+ 	ui_col.chnum = ui_col.dim;
+ 	if (!CONFIG_UI_COLOR)
+@@ -667,7 +678,7 @@ static const char *mode_word(const radio_view_t *v)
+ 		case MC_DPMR: return "dPMR";
+ 		case MC_YSF: return "YSF";
+ 		case MC_M17: return "M17";
+-		case MC_DSTAR: return "D-STAR";
++		case MC_DSTAR: return "DSTAR";
+ 		default: break;
+ 		}
+ 	}
+@@ -826,7 +837,8 @@ static int draw_top_as(const radio_view_t *v, radio_state_t st, const ui_state_t
+ 		pfg = ui_col.pill_dark_fg;
+ 	// A filled strip (Settings > Display) draws on its own background in black, warnings in a dark shade that reads on
+ 	// it (accent_apply); the idle pill turns inverse on it, RX / TX / NO TX keep their colors and words (P5)
+-	bool filled = CONFIG_UI_COLOR && ui_strip_fill && gfx_bpp() != 1 && ui_theme != UI_THEME_BLACK_ORANGE;
++	bool filled = CONFIG_UI_COLOR && ui_strip_fill && gfx_bpp() != 1 && ui_theme != UI_THEME_BLACK_ORANGE &&
++		!(CONFIG_SIDE_MENU && ui_theme == UI_THEME_DARK && ui_accent == UI_ACCENT_DEFAULT);
+ 	color_t sbg = filled ? ui_col.strip_bg : ui_col.bg, sfg = filled ? ui_col.pill_dark_fg : ui_col.fg;
+ 	color_t swarn = filled ? ui_col.strip_warn : ui_col.warn;
+ 	if (filled && st == RS_IDLE) {
+@@ -1523,6 +1535,12 @@ void ui_draw_builtin_splash(const char *board_name, const char *version, const c
+ void ui_draw_splash(const char *board_name, const char *version, const char *line1, const char *line2)
+ {
+ 	int w = gfx_width(), h = gfx_height();
++#if CONFIG_SIDE_MENU
++	if (gfx_bpp() != 1 && w >= 220 && h >= 300) {
++		ui_side_splash(board_name, version, line1, line2);
++		return;
++	}
++#endif
+ 	const ui_layout_t *L = &ui_layout;
+ 	gfx_clear(ui_col.bg);
+ 
+@@ -2571,6 +2589,11 @@ static const char *deny_reason(const radio_view_t *v, char *buf, size_t len)
  	return buf;
  }
  
@@ -403,8 +514,44 @@ index f7c1c60..f4a82f9 100644
  static const char *deny_action(const radio_view_t *v)
  {
  	switch (v->tx_deny) {
+@@ -6681,7 +6704,7 @@ static void quick_list_item(uint16_t i, ui_item_t *it)
+ 
+ // The hint while the TX freq tile edits: what Up / Down and the digits do, or the TX frequency typed so far, whole
+ // (blanks for the digits to come); NULL when that tile isn't editing
+-static const char *quick_split_hint(const radio_view_t *v, const ui_state_t *s, char *buf, size_t len)
++const char *ui_quick_split_hint(const radio_view_t *v, const ui_state_t *s, char *buf, size_t len)
+ {
+ 	if (!s->quick_edit || ui_quick_kind(s->quick_focus, v) != QT_SPLIT)
+ 		return NULL;
+@@ -6719,7 +6742,7 @@ void __attribute__((noinline)) ui_draw_quick_list(const radio_view_t *v, const u
+ {
+ 	static uint16_t top;
+ 	char hint[32];
+-	const char *split_hint = quick_split_hint(v, s, hint, sizeof hint);
++	const char *split_hint = ui_quick_split_hint(v, s, hint, sizeof hint);
+ 	quick_v = v;
+ 	quick_s = s;
+ 	quick_list_focus = s->quick_focus;
+@@ -6740,7 +6763,7 @@ static void __attribute__((noinline)) draw_quick_tiles(const radio_view_t *v, co
+ 	int w = gfx_width(), h = gfx_height();
+ 	const char *name = v->vfo ? "VFO" : v->ch.name;
+ 	char label[24];	// a tile's label, and the hint's text after the tiles (one buffer: the ui task's stack is tight)
+-	const char *split_hint = quick_split_hint(v, s, label, sizeof label);
++	const char *split_hint = ui_quick_split_hint(v, s, label, sizeof label);
+ 
+ 	gfx_clear(ui_col.bg);
+ 	// Title row keeps the state pill (P2)
+@@ -6810,7 +6833,7 @@ static void __attribute__((noinline)) draw_quick_tiles(const radio_view_t *v, co
+ 	if (s->toast != NULL)
+ 		ui_draw_hint(s->toast, true);
+ 	else if (split_hint != NULL)
+-		ui_draw_hint(quick_split_hint(v, s, label, sizeof label), false);	// the tiles used label
++		ui_draw_hint(ui_quick_split_hint(v, s, label, sizeof label), false);	// the tiles used label
+ #if CONFIG_MONITOR_SCAN || CONFIG_CW
+ 	else if (quick_signal_hint(v, s))
+ 		ui_draw_hint(TR(SIGNAL_TOOLS_HINT, "# Signal tools"), false);
 diff --git a/core/ui/ui_screens.h b/core/ui/ui_screens.h
-index bcf8cfb..7fb6b72 100644
+index bcf8cfb..ce7580e 100644
 --- a/core/ui/ui_screens.h
 +++ b/core/ui/ui_screens.h
 @@ -251,6 +251,8 @@ extern uint32_t ui_strip_draws;
@@ -416,6 +563,14 @@ index bcf8cfb..7fb6b72 100644
  void ui_draw_title(const font_t *f, int x, int y, int max_w, const char *prefix, const char *name, color_t c);
  void ui_draw_hint(const char *text, bool toast);
  // The bottom row: the toast if there is one, else the hint (unless hints are off)
+@@ -329,6 +331,7 @@ void ui_draw_home_dual(const radio_view_t *v, const ui_state_t *s);
+ #endif
+ void ui_draw_quick_list(const radio_view_t *v, const ui_state_t *s, bool easy);
+ void ui_draw_quick(const radio_view_t *v, const ui_state_t *s);
++const char *ui_quick_split_hint(const radio_view_t *v, const ui_state_t *s, char *buf, size_t len);
+ #if CONFIG_HOTSPOT
+ // Hotspot mode (hostlink in MMDVM mode): frequencies, color code, TX / RX, last call, how to leave
+ void ui_draw_hotspot(const radio_view_t *v, const hotspot_view_t *h, const ui_state_t *s);
 diff --git a/core/ui/ui_svc_storage.c b/core/ui/ui_svc_storage.c
 index 82f90db..9fc39ea 100644
 --- a/core/ui/ui_svc_storage.c
@@ -602,7 +757,7 @@ index 6f7d7bb..07351bc 100644
  } input_action_t;
  
 diff --git a/tests/host/Makefile b/tests/host/Makefile
-index 31ed66d..d659130 100644
+index 31ed66d..86f6760 100644
 --- a/tests/host/Makefile
 +++ b/tests/host/Makefile
 @@ -929,6 +929,16 @@ check-bubble-ui: uiFlowTestBubble uiFlowTestBubbleCompact
@@ -610,7 +765,7 @@ index 31ed66d..d659130 100644
  	./uiFlowTestBubbleCompact --bubbles
  
 +# The side menu Home with the DM-32UV's fonts and modes: its flows, and uiSideSim to render them
-+SIDE_FLAGS := $(UIFLAGS) -DCONFIG_SIDE_MENU=1 -DCONFIG_UI_KAWAII=1 -DCONFIG_FONT_AA=1 -DCONFIG_FONT_BIG=1 -DCONFIG_P25=1 -DCONFIG_NXDN=1 \
++SIDE_FLAGS := $(UIFLAGS) -DCONFIG_SIDE_MENU=1 -DCONFIG_UI_KAWAII=0 -DCONFIG_FONT_AA=1 -DCONFIG_FONT_BIG=1 -DCONFIG_P25=1 -DCONFIG_NXDN=1 \
 +	-DCONFIG_YSF=1 -DCONFIG_M17=1 -DCONFIG_DSTAR=1 -DCONFIG_LANG_ES=0 -DCONFIG_LANG_IT=0 -DCONFIG_LANG_FR=0
 +SIDE_SRC := $(UIAPP) $(CORE)/ui/ui_side.c $(CORE)/dstar/dstar_codeplug.c $(CORE)/aprs/aprs_fmt.c
 +TESTS += uiSideTest

@@ -47,6 +47,13 @@ static const struct { const char *name, *script; } flows[] = {
 	  "expect:shows=SAVE_IN_ZONE expect:shows=+_NEW_ZONE expect:writes=0" },
 	{ "a VFO save asks for the zone at once", "menu+ menu+ wait:600 4 3 3 5 ok long:ok expect:shows=SAVE_IN_ZONE "
 	  "expect:writes=0 back expect:writes=0 expect:freq=433500000" },
+	{ "QUICK: all four arrows walk the tiles", "quick right down expect:shows=DMON ok expect:toast=Digital" },
+	{ "QUICK: up from the top row is the bottom row", "quick up right ok expect:screen=picker" },
+	{ "QUICK: OK opens a value, right and up are more", "quick right right ok right up ok expect:cc=3 expect:writes=0" },
+	{ "QUICK: left and down are less", "quick left ok right right left down ok expect:cc=1" },
+	{ "QUICK: * and Back close it", "quick expect:screen=quick quick expect:screen=home quick back expect:screen=home" },
+	{ "QUICK: the side keys go on in the menu", "quick menu+ expect:screen=home wait:600 expect:mode=dstar" },
+	{ "DSTAR, without the hyphen", "menu+ wait:600 expect:shows=DSTAR_VFO" },
 	{ "channels and zones", "menu- menu- ok expect:shows=LOCAL_REPEATERS down ok wait:900 expect:pos=2 "
 	  "expect:mode=fm expect:vfo=0" },
 	{ "SK1 and SK2 short are fixed", "menu- down down down down ok expect:shows=SK1_SHORT ok "
@@ -113,6 +120,11 @@ int main(void)
 		}
 		sprintf(s, "%s4 3 8 9 5 ok wait:4000 long:ok ok", worst ? "worst " : "");
 		layout("SAVE IN ZONE", s);
+		sprintf(s, "%squick", worst ? "worst " : "");
+		layout("QUICK", s);
+		sprintf(s, "%smenu+ menu+ wait:700 quick", worst ? "worst " : "");
+		layout("QUICK FM", s);
+		layout("START", "splash");
 		sprintf(s, "%smenu- down down down down ok", worst ? "worst " : "");
 		layout("KEYS", s);
 	}
