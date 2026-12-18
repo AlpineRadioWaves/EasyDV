@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.1
+
+- The menus keep the new look whatever theme or highlight color is stored in the radio. Before, a stored theme (from
+  another firmware, or set under Display) brought the old look back in the settings, the main menu and the talk target.
+- Theme, highlight color, filled status bar and Home text color are gone from Display: the new look has its own colors.
+
 ## 0.3.0
 
 - Holding Back switches between VFO and MEMORY (the stored channel). The VFO comes up in the same mode, on the

@@ -63,6 +63,13 @@ static const struct { const char *name, *script; } flows[] = {
 	  "expect:pos=3 expect:mode=dmr" },
 	{ "holding Back on SETUP", "menu- wait:300 long:back wait:900 expect:vfo=1 expect:shows=TIMESLOT" },
 	{ "holding Back in a menu only closes it", "quick 0 wait:200 long:back wait:900 expect:vfo=0 expect:shows=TIMESLOT" },
+	// A theme or a highlight color stored by another firmware doesn't bring the base's look back
+	{ "stored light theme: talk target", "theme:light long:ctx wait:200 expect:shows=TALK_TO" },
+	{ "stored light theme: main menu", "theme:light menu- wait:300 up up ok wait:200 expect:shows=CONTACTS" },
+	{ "stored light theme: settings", "theme:light menu- wait:300 up ok wait:200 expect:shows=SETTINGS" },
+	{ "stored night theme: settings", "theme:night quick 0 wait:200 expect:shows=SETTINGS" },
+	{ "stored highlight color: settings", "color:teal quick 0 wait:200 expect:shows=SETTINGS" },
+	{ "stored highlight color: main menu", "color:pink menu- wait:300 up up ok wait:200 expect:shows=CONTACTS" },
 	{ "QUICK: all four arrows walk the tiles", "quick right down expect:shows=DMON ok expect:toast=Digital" },
 	{ "QUICK: up from the top row is the bottom row", "quick up right ok expect:screen=picker" },
 	{ "QUICK: OK opens a value, right and up are more", "quick right right ok right up ok expect:cc=3 expect:writes=0" },

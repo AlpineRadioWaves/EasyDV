@@ -453,7 +453,7 @@ index da7f0f2..c52a802 100644
  	ui_svc_zone_poll();
  #endif
 diff --git a/core/ui/ui_menus.c b/core/ui/ui_menus.c
-index dfa36b8..82bca9a 100644
+index dfa36b8..ed278d1 100644
 --- a/core/ui/ui_menus.c
 +++ b/core/ui/ui_menus.c
 @@ -3972,7 +3972,7 @@ static void chinfo_item(uint16_t i, ui_item_t *it)
@@ -474,7 +474,42 @@ index dfa36b8..82bca9a 100644
  	case MC_CW: return "CW RSSI";
  	default: return TR(MSCAN_UNKNOWN, "Unidentified");
  	}
-@@ -9958,6 +9958,11 @@ static bool set_hidden(const set_item_t *s)
+@@ -9283,6 +9283,7 @@ static const tr_id_t n_style[] = {
+ };
+ _Static_assert(sizeof v_style / sizeof v_style[0] == sizeof n_style / sizeof n_style[0], "visual style labels");
+ #endif
++#if !CONFIG_SIDE_MENU
+ static const int16_t v_theme[] = { UI_THEME_DARK, UI_THEME_LIGHT, UI_THEME_HIGH_CONTRAST, UI_THEME_NIGHT,
+ 	UI_THEME_BLACK_ORANGE, UI_THEME_NIGHT_GREEN };
+ static const tr_id_t n_theme[] = {
+@@ -9302,6 +9303,7 @@ static const tr_id_t n_accent[] = { TRN(VALUE_DEFAULT, "Default"), TRN(SET_VALUE
+ 	TRN(SET_VALUE_ACCENT_TEAL, "Teal"), TRN(SET_VALUE_ACCENT_LIGHT_BLUE, "Light blue"),
+ 	TRN(SET_VALUE_ACCENT_PURPLE, "Purple"), TRN(SET_VALUE_ACCENT_PINK, "Pink") };
+ #endif
++#endif
+ static const int16_t v_tot[] = { 0, 30, 60, 120, 180, 300, 600 };
+ static const tr_id_t n_tot[] = { TRN(VALUE_OFF, "Off"), TRX(VALUE_30_S, "30 s"), TRN(VALUE_1_MIN, "1 min"),
+ 	TRN(VALUE_2_MIN, "2 min"), TRN(VALUE_3_MIN, "3 min"), TRN(VALUE_5_MIN, "5 min"), TRN(VALUE_10_MIN, "10 min") };
+@@ -9626,7 +9628,8 @@ static const set_item_t s_display[] = {
+ 	NUMBER(TRN(SET_LABEL_BRIGHTNESS, "Brightness"), "backlight", UI_SET_BRIGHTNESS, 10, 100, 10, "%"),
+ 	LIST(TRN(SET_LABEL_BACKLIGHT_DIM_OFF, "Backlight Dim/Off"), "timeout", UI_SET_BACKLIGHT_S, v_backlight,
+ 		n_backlight),
+-#if CONFIG_UI_COLOR	// a radio whose only screen is monochrome has no colors to set: no rows for them
++#if CONFIG_UI_COLOR && !CONFIG_SIDE_MENU	// a radio whose only screen is monochrome has no colors to set: no rows for
++						// them, and the side menu's look has its own
+ 	LIST(TRN(SET_LABEL_THEME, "Theme"), "contrast night green", UI_SET_THEME, v_theme, n_theme),
+ 	LIST(TRN(SET_LABEL_HIGHLIGHT_COLOR, "Highlight color"), "accent", UI_SET_ACCENT, v_accent, n_accent),
+ 	TOGGLE(TRN(SET_LABEL_FILLED_STATUS_BAR, "Filled status bar"), "top line", UI_SET_STRIP),
+@@ -9644,7 +9647,7 @@ static const set_item_t s_display[] = {
+ #endif
+ 	LIST(TRN(SET_LABEL_STATUS_LEDS, "Status LEDs"), "light amber blink scan", UI_SET_RADIO_LED_MODE, v_led_mode, n_led_mode),
+ 	TOGGLE(TRN(SET_LABEL_HOME_ZONE, "Zone name on Home"), "display current zone name", UI_SET_HOME_ZONE),
+-#if CONFIG_UI_COLOR
++#if CONFIG_UI_COLOR && !CONFIG_SIDE_MENU
+ 	LIST(TRN(SET_LABEL_HOME_TEXT_COLOR, "Home text color"), "home foreground", UI_SET_HOME_TEXT_COLOR, v_accent, n_accent),
+ #endif
+ #if CONFIG_DUAL_WATCH
+@@ -9958,6 +9961,11 @@ static bool set_hidden(const set_item_t *s)
  #if CONFIG_KEY_ASSIGN
  	if (s->type != ST_ACTION && s->id >= UI_SET_KEY_FIRST && s->id <= UI_SET_KEY_LAST) {
  		key_labels();
@@ -487,7 +522,7 @@ index dfa36b8..82bca9a 100644
  		return (s->id - UI_SET_KEY_FIRST) / 2 >= board.side_key_count + board.home_key_count;
  	}
 diff --git a/core/ui/ui_screens.c b/core/ui/ui_screens.c
-index f7c1c60..23d8a29 100644
+index f7c1c60..480fcc2 100644
 --- a/core/ui/ui_screens.c
 +++ b/core/ui/ui_screens.c
 @@ -7,6 +7,7 @@
@@ -503,11 +538,11 @@ index f7c1c60..23d8a29 100644
  #endif
  
 +#if CONFIG_SIDE_MENU
-+// The side menu's look on every screen: the dark theme as it comes, on a panel the side menu fits
++// The side menu's look on every screen, on a panel the side menu fits. The theme and the highlight color in the
++// settings don't count (ui_theme_set): another firmware may have left its own there
 +static bool side_look(void)
 +{
-+	return gfx_bpp() != 1 && gfx_width() >= 220 && gfx_height() >= 300 && ui_theme == UI_THEME_DARK &&
-+	       ui_accent == UI_ACCENT_DEFAULT;
++	return gfx_bpp() != 1 && gfx_width() >= 220 && gfx_height() >= 300;
 +}
 +#else
 +#define side_look() false
@@ -521,7 +556,7 @@ index f7c1c60..23d8a29 100644
  static void accent_apply(void)
  {
 +#if CONFIG_SIDE_MENU
-+	// The dark theme as it comes is the side menu's look: black on orange for the focus, a dark gray strip
++	// Black on orange for the focus, a dark gray strip
 +	if (side_look()) {
 +		ui_col.focus = ui_col.chnum = ui_col.warn = SIDE_ORANGE;
 +		ui_col.focus_fg = RGB565(0, 0, 0);
@@ -533,7 +568,18 @@ index f7c1c60..23d8a29 100644
  	ui_col.focus_fg = ui_col.fg;
  	ui_col.chnum = ui_col.dim;
  	if (!CONFIG_UI_COLOR)
-@@ -480,7 +502,7 @@ void ui_layout_init(void)
+@@ -321,6 +343,10 @@ void ui_theme_set(uint8_t theme)
+ {
+ 	if (!CONFIG_UI_COLOR || theme >= UI_THEME_COUNT)
+ 		theme = UI_THEME_DARK;
++	if (side_look()) {
++		theme = UI_THEME_DARK;
++		ui_accent = UI_ACCENT_DEFAULT;
++	}
+ 	ui_theme = theme;
+ 	if (gfx_bpp() == 1)
+ 		return;		// ink on paper whatever the theme
+@@ -480,7 +506,7 @@ void ui_layout_init(void)
  	// A pixel between the status strip and what is below it, and a pixel between list rows on displays 100 px and
  	// higher (3 on tall ones, 6 in the 240 px class): easy to read comes before one more row
  	bool tall = h >= UI_TALL_PX;
@@ -542,7 +588,7 @@ index f7c1c60..23d8a29 100644
  	L->hint_y = h - L->small->h;
  	int y = L->strip_h;
  	// Rows that are dropped when the display is short: the zone line, then the separator
-@@ -667,7 +689,7 @@ static const char *mode_word(const radio_view_t *v)
+@@ -667,7 +693,7 @@ static const char *mode_word(const radio_view_t *v)
  		case MC_DPMR: return "dPMR";
  		case MC_YSF: return "YSF";
  		case MC_M17: return "M17";
@@ -551,7 +597,7 @@ index f7c1c60..23d8a29 100644
  		default: break;
  		}
  	}
-@@ -783,6 +805,33 @@ static void draw_gps(const font_t *f, int x, int y, color_t color)
+@@ -783,6 +809,33 @@ static void draw_gps(const font_t *f, int x, int y, color_t color)
  }
  #endif
  
@@ -585,7 +631,7 @@ index f7c1c60..23d8a29 100644
  // The pill shows st instead of v->state: the hotspot screen shows what the hotspot does without a copy of the whole
  // view on the UI task's stack (the UI task's deepest path, stack check). mode, when not NULL, is the mode word instead
  // of the channel's (the hotspot's M17 mode, while the radio core still has the board in DMR)
-@@ -799,6 +848,12 @@ static int draw_top_as(const radio_view_t *v, radio_state_t st, const ui_state_t
+@@ -799,6 +852,12 @@ static int draw_top_as(const radio_view_t *v, radio_state_t st, const ui_state_t
  	const font_t *f = L->small;
  	int w = gfx_width();
  	bool titled = prefix != NULL || name != NULL;
@@ -598,7 +644,7 @@ index f7c1c60..23d8a29 100644
  	bool centered = centered_home() && !factory_centered() && !titled;
  	int ph = L->strip_h - 1;
  	bool merged = titled && gfx_height() < UI_TALL_PX;
-@@ -826,7 +881,8 @@ static int draw_top_as(const radio_view_t *v, radio_state_t st, const ui_state_t
+@@ -826,7 +885,8 @@ static int draw_top_as(const radio_view_t *v, radio_state_t st, const ui_state_t
  		pfg = ui_col.pill_dark_fg;
  	// A filled strip (Settings > Display) draws on its own background in black, warnings in a dark shade that reads on
  	// it (accent_apply); the idle pill turns inverse on it, RX / TX / NO TX keep their colors and words (P5)
@@ -608,7 +654,7 @@ index f7c1c60..23d8a29 100644
  	color_t sbg = filled ? ui_col.strip_bg : ui_col.bg, sfg = filled ? ui_col.pill_dark_fg : ui_col.fg;
  	color_t swarn = filled ? ui_col.strip_warn : ui_col.warn;
  	if (filled && st == RS_IDLE) {
-@@ -1201,6 +1257,16 @@ static const char *key_names(const char *text, char *out, size_t cap, bool hint)
+@@ -1201,6 +1261,16 @@ static const char *key_names(const char *text, char *out, size_t cap, bool hint)
  	return out;
  }
  
@@ -625,7 +671,7 @@ index f7c1c60..23d8a29 100644
  // The hint row. Hints are groups separated by two spaces ("OK open  # more  Back"); the group for the Back key
  // ("Back", "Back keeps", ...) is pinned to the right edge, under the key, and the others run from the left. A hint may
  // hold text alternates (font.h): the longest form that fits is used. A toast is centered; one too long for the row
-@@ -1220,6 +1286,14 @@ void ui_draw_hint(const char *text, bool toast)
+@@ -1220,6 +1290,14 @@ void ui_draw_hint(const char *text, bool toast)
  	color_t fg = toast ? ui_col.bg : ui_col.dim;
  	if (gfx_bpp() == 1 && !toast)
  		fg = ui_col.fg;
@@ -640,7 +686,7 @@ index f7c1c60..23d8a29 100644
  	if (toast) {
  		char first[64], second[64];	// second holds the raw alternate until the key names are in first
  		const char *line = first;	// the alternate with the key names: first, or second when there were none
-@@ -1239,7 +1313,9 @@ void ui_draw_hint(const char *text, bool toast)
+@@ -1239,7 +1317,9 @@ void ui_draw_hint(const char *text, bool toast)
  			memcpy(first, second, sizeof first);	// the rest below may point into it, and second is reused
  		}
  		const char *rest = wrap_line(f, first, w - 2, fit, sizeof fit);
@@ -651,7 +697,7 @@ index f7c1c60..23d8a29 100644
  		second[0] = 0;
  		if (*rest) {
  			// Two lines: the first ends at a word, the rest goes below it
-@@ -1248,9 +1324,11 @@ void ui_draw_hint(const char *text, bool toast)
+@@ -1248,9 +1328,11 @@ void ui_draw_hint(const char *text, bool toast)
  			memcpy(second, rest, n);
  			second[n] = 0;
  			y -= f->h;
@@ -664,7 +710,7 @@ index f7c1c60..23d8a29 100644
  		gfx_text(f, (w - gfx_text_width(f, fit)) / 2, y, fit, fg);
  		if (second[0]) {
  			gfx_text_fit(f, second, w - 2, fit, sizeof fit);
-@@ -1284,15 +1362,19 @@ void ui_draw_hint(const char *text, bool toast)
+@@ -1284,15 +1366,19 @@ void ui_draw_hint(const char *text, bool toast)
  		lw = gfx_text_width(f, left);
  	}
  	int margin = lw + (rw && lw ? f->w : 0) + rw <= w - 2 ? 1 : 0;
@@ -686,7 +732,7 @@ index f7c1c60..23d8a29 100644
  	}
  }
  
-@@ -1523,6 +1605,12 @@ void ui_draw_builtin_splash(const char *board_name, const char *version, const c
+@@ -1523,6 +1609,12 @@ void ui_draw_builtin_splash(const char *board_name, const char *version, const c
  void ui_draw_splash(const char *board_name, const char *version, const char *line1, const char *line2)
  {
  	int w = gfx_width(), h = gfx_height();
@@ -699,7 +745,7 @@ index f7c1c60..23d8a29 100644
  	const ui_layout_t *L = &ui_layout;
  	gfx_clear(ui_col.bg);
  
-@@ -2571,6 +2659,11 @@ static const char *deny_reason(const radio_view_t *v, char *buf, size_t len)
+@@ -2571,6 +2663,11 @@ static const char *deny_reason(const radio_view_t *v, char *buf, size_t len)
  	return buf;
  }
  
@@ -711,7 +757,7 @@ index f7c1c60..23d8a29 100644
  static const char *deny_action(const radio_view_t *v)
  {
  	switch (v->tx_deny) {
-@@ -5540,6 +5633,7 @@ static int list_top(const radio_view_t *v, const ui_state_t *s, const ui_list_t
+@@ -5540,6 +5637,7 @@ static int list_top(const radio_view_t *v, const ui_state_t *s, const ui_list_t
  		if (draw) {
  			char fit[48];
  			gfx_text_fit(ui_layout.small, l->header, gfx_width(), fit, sizeof fit);
@@ -719,7 +765,7 @@ index f7c1c60..23d8a29 100644
  			gfx_text(ui_layout.small, 0, y, fit, ui_col.warn);
  		}
  		y += ui_layout.small->h;
-@@ -5997,6 +6091,24 @@ void ui_draw_list(const radio_view_t *v, const ui_state_t *s, const ui_list_t *l
+@@ -5997,6 +6095,24 @@ void ui_draw_list(const radio_view_t *v, const ui_state_t *s, const ui_list_t *l
  			vfg = fg;
  		}
  		int x = 1, inset = kawaii() ? 8 : 0;
@@ -744,7 +790,7 @@ index f7c1c60..23d8a29 100644
  #if CONFIG_UI_KAWAII && CONFIG_UI_BUBBLES && !CONFIG_UI_BUBBLE_FONT
  		if (compact) {
  			kawaii_card(2, ry + 1, w - 4, row_h - 2, focus ?
-@@ -6681,7 +6793,7 @@ static void quick_list_item(uint16_t i, ui_item_t *it)
+@@ -6681,7 +6797,7 @@ static void quick_list_item(uint16_t i, ui_item_t *it)
  
  // The hint while the TX freq tile edits: what Up / Down and the digits do, or the TX frequency typed so far, whole
  // (blanks for the digits to come); NULL when that tile isn't editing
@@ -753,7 +799,7 @@ index f7c1c60..23d8a29 100644
  {
  	if (!s->quick_edit || ui_quick_kind(s->quick_focus, v) != QT_SPLIT)
  		return NULL;
-@@ -6719,7 +6831,7 @@ void __attribute__((noinline)) ui_draw_quick_list(const radio_view_t *v, const u
+@@ -6719,7 +6835,7 @@ void __attribute__((noinline)) ui_draw_quick_list(const radio_view_t *v, const u
  {
  	static uint16_t top;
  	char hint[32];
@@ -762,7 +808,7 @@ index f7c1c60..23d8a29 100644
  	quick_v = v;
  	quick_s = s;
  	quick_list_focus = s->quick_focus;
-@@ -6740,7 +6852,7 @@ static void __attribute__((noinline)) draw_quick_tiles(const radio_view_t *v, co
+@@ -6740,7 +6856,7 @@ static void __attribute__((noinline)) draw_quick_tiles(const radio_view_t *v, co
  	int w = gfx_width(), h = gfx_height();
  	const char *name = v->vfo ? "VFO" : v->ch.name;
  	char label[24];	// a tile's label, and the hint's text after the tiles (one buffer: the ui task's stack is tight)
@@ -771,7 +817,7 @@ index f7c1c60..23d8a29 100644
  
  	gfx_clear(ui_col.bg);
  	// Title row keeps the state pill (P2)
-@@ -6810,7 +6922,7 @@ static void __attribute__((noinline)) draw_quick_tiles(const radio_view_t *v, co
+@@ -6810,7 +6926,7 @@ static void __attribute__((noinline)) draw_quick_tiles(const radio_view_t *v, co
  	if (s->toast != NULL)
  		ui_draw_hint(s->toast, true);
  	else if (split_hint != NULL)
