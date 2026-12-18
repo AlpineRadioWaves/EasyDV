@@ -290,7 +290,7 @@ index f893f7a..16a174b 100644
  bool radio_req_ysf_wx(uint8_t command, uint32_t room, uint32_t rx_hz)
  {
 diff --git a/core/ui/ui_app.c b/core/ui/ui_app.c
-index da7f0f2..ad5f7f7 100644
+index da7f0f2..c52a802 100644
 --- a/core/ui/ui_app.c
 +++ b/core/ui/ui_app.c
 @@ -20,6 +20,7 @@
@@ -301,7 +301,20 @@ index da7f0f2..ad5f7f7 100644
  #include "ui_screens.h"		// ui_layout_init: a line of Chinese needs a taller font
  #include "fmt.h"
  #include "i18n.h"
-@@ -1428,6 +1429,10 @@ static bool talk_step(int dir)
+@@ -1299,6 +1300,12 @@ static void vfo_key(bool enter_only)
+ #if CONFIG_DUAL_WATCH
+ 	if (ui_dual_vfo_key(enter_only))
+ 		return;
++#endif
++#if CONFIG_SIDE_MENU
++	if (ui_side_on(view)) {
++		ui_side_vfo_toggle(view);
++		return;
++	}
+ #endif
+ 	if (enter_only && view->vfo)
+ 		return;
+@@ -1428,6 +1435,10 @@ static bool talk_step(int dir)
  
  bool ui_home_key(const input_event_t *ev)
  {
@@ -312,7 +325,7 @@ index da7f0f2..ad5f7f7 100644
  #if CONFIG_DUAL_WATCH
  	if (ui_dual_home_key(ev))
  		return true;
-@@ -1592,6 +1597,12 @@ bool ui_home_key(const input_event_t *ev)
+@@ -1592,6 +1603,12 @@ bool ui_home_key(const input_event_t *ev)
  
  void ui_home_draw(void)
  {
@@ -325,7 +338,7 @@ index da7f0f2..ad5f7f7 100644
  	ui_draw_home(view, &ui_st);
  }
  
-@@ -2456,6 +2467,21 @@ bool ui_quick_key(const input_event_t *ev)
+@@ -2456,6 +2473,21 @@ bool ui_quick_key(const input_event_t *ev)
  	bool press = ev->gesture == GESTURE_PRESS;
  	int d = digit_of(ev);
  	uint8_t kind = ui_quick_kind(ui_st.quick_focus, view);
@@ -347,7 +360,7 @@ index da7f0f2..ad5f7f7 100644
  	if (is_nav(ev)) {
  		for (int i = steps(ev); i > 0; i--) {
  			if (ui_st.quick_edit)
-@@ -2598,6 +2624,10 @@ void ui_quick_draw(void)
+@@ -2598,6 +2630,10 @@ void ui_quick_draw(void)
  {
  	if (ui_frame()->arg == 1)
  		ui_draw_quick_list(view, &ui_st, true);
@@ -358,7 +371,7 @@ index da7f0f2..ad5f7f7 100644
  	else
  		ui_draw_quick(view, &ui_st);
  }
-@@ -2865,6 +2895,9 @@ static bool roams_known;
+@@ -2865,6 +2901,9 @@ static bool roams_known;
  
  void ui_app_init(void)
  {
@@ -368,7 +381,7 @@ index da7f0f2..ad5f7f7 100644
  #if CONFIG_UI_KAWAII
  	ui_classic_recent_reset();
  #endif
-@@ -3146,7 +3179,11 @@ void ui_app_key(const input_event_t *ev)
+@@ -3146,7 +3185,11 @@ void ui_app_key(const input_event_t *ev)
  	input_event_t home_ev;
  	if (ev->action >= ACT_HOME_KEY_1 && ev->action <= ACT_HOME_KEY_4) {
  		home_ev = *ev;
@@ -381,7 +394,19 @@ index da7f0f2..ad5f7f7 100644
  		if (home_ev.action == ACT_NONE)
  			return;
  		ev = &home_ev;
-@@ -3240,6 +3277,11 @@ void ui_app_key(const input_event_t *ev)
+@@ -3234,12 +3277,23 @@ void ui_app_key(const input_event_t *ev)
+ #endif
+ 	// Long BACK opens the configured VFO on Home. Long CONTEXT opens the talk target picker.
+ 	if (ev->action == ACT_BACK && ev->gesture == GESTURE_LONG) {
++#if CONFIG_SIDE_MENU
++		if (sp > 0 && ui_side_on(view)) {
++			ui_go_home();	// out of a menu; on Home it goes between the channel and the VFO
++			return;
++		}
++#endif
+ 		ui_go_home();
+ 		if ((CONFIG_VFO_FM || CONFIG_VFO_DMR) && view->state != RS_TX && !ptt_held)
+ 			vfo_key(true);
  		return;
  	}
  	if (ev->action == ACT_CONTEXT && ev->gesture == GESTURE_LONG) {
@@ -393,7 +418,7 @@ index da7f0f2..ad5f7f7 100644
  		if (!CONFIG_DMR || view->ch.mode != RADIO_MODE_DMR)
  			ui_toast(TR(TALK_WHY_DMR_CHANNELS_ONLY, "Talk target: DMR channels only"));
  		else if (stack[sp].scr != SCR_PICKER && stack[sp].scr != SCR_DMR_DIAL)
-@@ -3250,12 +3292,22 @@ void ui_app_key(const input_event_t *ev)
+@@ -3250,12 +3304,22 @@ void ui_app_key(const input_event_t *ev)
  		if (CONFIG_DMR && view->ch.mode == RADIO_MODE_DMR)
  			ui_push(SCR_PICKER, 0);
  		else
@@ -417,7 +442,7 @@ index da7f0f2..ad5f7f7 100644
  		case ACT_POWER:
  			radio_req_power(1);
  			return;
-@@ -3580,6 +3632,9 @@ bool ui_app_tick(const radio_view_t *v, uint32_t now_ms)
+@@ -3580,6 +3644,9 @@ bool ui_app_tick(const radio_view_t *v, uint32_t now_ms)
  #endif
  	ui_svc_poll();
  	ui_svc_keys_poll();

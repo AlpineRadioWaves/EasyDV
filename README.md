@@ -7,9 +7,8 @@ frequency, talk. By OE4JHW.
 
 ![The ten pages of the side menu](docs/modes.png)
 
-> **Experimental: version 0.2 has not run on a real radio yet.** It builds without warnings, and its screens and
-> logic pass the tests on a PC. Nobody has checked receive, transmit or audio with it. Back up your radio first, and
-> make the first transmissions at low power into a dummy load. You use it at your own risk and within your license.
+> **Before you flash:** back up your radio, and make the first transmission at low power into a dummy load. You use
+> this firmware at your own risk and within your license.
 
 ## What is different
 
@@ -36,6 +35,7 @@ screen. The radio part, the modems and all the other menus are theirs.
 | Menu | open a list, confirm |
 | Menu held | save |
 | Back | delete a digit, go back |
+| Back held | switch between VFO and the stored channel (MEMORY); in a menu: back to Home |
 | # | change the sign of the shift |
 | * | QUICK settings: the four arrows walk the tiles, Menu changes one; on the P25 NAC: A to F |
 

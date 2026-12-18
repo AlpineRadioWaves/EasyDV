@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0
+
+- Holding Back switches between VFO and MEMORY (the stored channel). The VFO comes up in the same mode, on the
+  frequency that mode had last. A channel with edits (`CH3*`) becomes the VFO with them, and the next hold goes back to
+  the channel as it is stored. In a menu, holding Back only closes the menu.
+
 ## 0.2.1
 
 - The settings (QUICK, then 0), the talk target list (hold # on DMR) and all other menus have the look of the side

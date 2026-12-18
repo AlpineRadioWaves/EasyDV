@@ -32,6 +32,7 @@ bool ui_side_key(const radio_view_t *v, const input_event_t *ev);
 void ui_side_quick_move(uint8_t *focus, int dx, int dy);	// quick settings: the arrows on its tiles
 void ui_side_quick_draw(const radio_view_t *v);
 bool ui_side_talk_page(void);
+void ui_side_vfo_toggle(const radio_view_t *v);
 // the look, for the screens ui_screens.c draws: the strip (mode: a word instead of the channel), capitals
 void ui_side_strip(const radio_view_t *v, radio_state_t st, const char *mode, int h);
 void ui_side_upper(char *s);

@@ -260,15 +260,22 @@ static bool to_vfo(const radio_view_t *v)
 	return true;
 }
 
+static void enter_vfo(const radio_view_t *v);
+
 // The mode the side menu rests on: its own frequencies come back with it
 static void settle(const radio_view_t *v)
 {
 	sd.pending = false;
 	if (sd.nav >= SIDE_MODES)
 		return;
+	if (v->ch.mode != nav_mode[sd.nav] && v->state != RS_TX)
+		enter_vfo(v);
+}
+
+// The VFO in the side menu's mode, on the frequencies that mode had last
+static void enter_vfo(const radio_view_t *v)
+{
 	uint8_t mode = nav_mode[sd.nav];
-	if (v->ch.mode == mode || v->state == RS_TX)
-		return;
 	uint32_t rx = sd.rx[sd.nav], tx = sd.tx[sd.nav];
 	if (rx == 0) {
 		rx = v->ch.rx_hz;	// the first time in this mode: where the radio is
@@ -285,6 +292,43 @@ static void settle(const radio_view_t *v)
 	radio_req_vfo_tx(tx == rx ? 0 : tx);
 	sd.hold_ms = sd.now + HOLD_MS;
 	changed();
+}
+
+// Holding Back: from the stored channel to the VFO and back, in the mode the radio is in. The edited copy of a channel
+// (CH3*) is in the VFO already: it stays there as the VFO, so nothing typed is lost, and the next hold goes back to the
+// channel as it is stored
+void ui_side_vfo_toggle(const radio_view_t *v)
+{
+	if (v->state == RS_TX)
+		return;
+	close_all();
+	sd.keys = false;
+	sd.cur = 0;
+	if (sd.pending && sd.nav < SIDE_MODES && v->ch.mode != nav_mode[sd.nav]) {
+		settle(v);		// the mode scrolled to comes up in the VFO
+		ui_toast("VFO");
+		return;
+	}
+	sd.pending = false;
+	sd.nav = mode_nav(v->ch.mode);
+	if (ui_st.scanning) {
+		ui_svc_scan(false);
+		ui_st.scanning = false;
+	}
+	if (!v->vfo) {
+		enter_vfo(v);
+		ui_toast("VFO");
+	} else if (sd.src != 0) {
+		sd.src = 0;
+		changed();
+		ui_toast("VFO");
+	} else if (v->zone_size == 0) {
+		ui_toast("NO CHANNELS");
+	} else {
+		radio_req_vfo(false);
+		ui_toast("MEMORY");
+	}
+	ui_dirty();
 }
 
 void ui_side_menu_step(int dir)

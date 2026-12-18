@@ -53,6 +53,16 @@ static const struct { const char *name, *script; } flows[] = {
 	{ "holding # on ZONES", "menu- menu- wait:700 long:ctx expect:toast=NOT_IN_USE" },
 	{ "holding # on CHAN", "menu- menu- menu- wait:700 long:ctx expect:toast=NOT_IN_USE" },
 	{ "QUICK 0 opens the settings", "quick 0 wait:200 expect:shows=SETTINGS expect:shows=TALK_&_LISTEN" },
+	{ "holding Back: the VFO and back to the channel", "long:back wait:400 expect:toast=VFO expect:vfo=1 expect:mode=dmr "
+	  "wait:900 long:back wait:400 expect:toast=MEMORY expect:vfo=0 expect:pos=3 expect:writes=0" },
+	{ "holding Back brings the mode's own frequency", "4 3 8 9 5 ok long:back wait:900 long:back wait:900 expect:vfo=0 "
+	  "expect:freq=453625000 long:back wait:900 expect:vfo=1 expect:freq=438950000 expect:writes=0" },
+	{ "holding Back on an edited channel keeps the edit", "4 3 8 9 5 ok long:back wait:900 expect:toast=VFO "
+	  "expect:vfo=1 expect:freq=438950000" },
+	{ "holding Back from another mode's VFO", "menu+ menu+ wait:900 expect:mode=fm long:back wait:900 expect:vfo=0 "
+	  "expect:pos=3 expect:mode=dmr" },
+	{ "holding Back on SETUP", "menu- wait:300 long:back wait:900 expect:vfo=1 expect:shows=TIMESLOT" },
+	{ "holding Back in a menu only closes it", "quick 0 wait:200 long:back wait:900 expect:vfo=0 expect:shows=TIMESLOT" },
 	{ "QUICK: all four arrows walk the tiles", "quick right down expect:shows=DMON ok expect:toast=Digital" },
 	{ "QUICK: up from the top row is the bottom row", "quick up right ok expect:screen=picker" },
 	{ "QUICK: OK opens a value, right and up are more", "quick right right ok right up ok expect:cc=3 expect:writes=0" },
