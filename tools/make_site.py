@@ -1,0 +1,246 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 OE4JHW (EasyDV)
+"""Makes what the web flasher tab of the site needs, under flasher/ and firmware/.
+
+  python3 tools/make_site.py flasher DIR   copy the flasher from a clone of dm32-web-cps-flasher (FLASHER_PIN), cut down
+                                           to the DM-32UV and to the image in this repository
+  python3 tools/make_site.py release       after tools/build.sh: the image, its manifest and the flasher's catalog
+
+The flasher is MIT: RadioFoundry's, changed by lyra XE1POC. Every file keeps its header; what this script changes is in
+EDITS. An edit that no longer fits stops the script.
+"""
+import hashlib, json, os, re, shutil, subprocess, sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+OUT = ROOT / "flasher"
+FLASHER_PIN = "5735525"
+REPO = "https://github.com/AlpineRadioWaves/EasyDV"
+LANGS = ("en", "es", "ru", "ja", "ko")
+
+EDITS = {
+    # only this site's catalog, never another project's image
+    "js/flasher/releases.js": [(
+        "	return local ? [root] : [root, SYNCED_RELEASE_ROOT];", "	return [root];	// EasyDV: this site's catalog only"), (
+        '	const local = ["localhost", "127.0.0.1", "[::1]"].includes(globalThis.location?.hostname);\n', "")],
+    # one image, in English
+    "js/flasher/languages.js": [(
+        '	return [installed, page, "en"].find((code) => Object.hasOwn(languages, code));',
+        '	return "original";	// EasyDV: the image has one language')],
+    "js/flasher/custommodes.js": [(
+        "	const available = releases.filter((release) => release.board === board);\n",
+        '	if (releases.length) return "full";	// EasyDV: one image, also for a radio that runs a custom build\n'
+        "	const available = releases.filter((release) => release.board === board);\n")],
+    "js/flasher/app.js": [
+        # nothing is asked of RadioFoundry's build service
+        ('	if (S.sim || v.preset !== "custom" || v.off === undefined || !p.git) return null;\n',
+         '	if (FLASH_LOG === false) return null;	// EasyDV: no build service\n'
+         '	if (S.sim || v.preset !== "custom" || v.off === undefined || !p.git) return null;\n'),
+        ('function radioLanguagePicker(redraw) {\n', 'function radioLanguagePicker(redraw) {\n	if (firmwareReleases().length < 2) return null;	// EasyDV: one image\n'),
+        ('function firmwarePresetPicker(redraw) {\n', 'function firmwarePresetPicker(redraw) {\n	if (firmwareReleases().length < 2) return null;	// EasyDV: one image\n'),
+        # the codeplug editor isn't part of this site
+        ('choice("help", "?"), h("a", { class: "choice", href: HOME + "codeplug/index.html#dm32-clone" },\n'
+         '					h("strong", {}, t("flash.dm32.clone")), h("span", { class: "small muted" }, t("flash.dm32.clone_text"))), '
+         'h("a", { class: "choice", href: `${HOME}codeplug/index.html#startup-image` },\n'
+         '					h("strong", {}, t("flash.task.startup_image")), h("span", { class: "small muted" }, t("flash.task.startup_image.text"))))),',
+         'choice("help", "?"))),'),
+        # the practice links stay in the flasher tab
+        ('	return [link("#sim", t("flash.sim.try")), ...(open ? [" · ", link(`#sim=${open.id}-openfw`, t("flash.sim.try_openfw"))] : []),\n'
+         '		...(c7 ? [" · ", link(`#sim=${c7.id}-stock`, t("flash.sim.try_c7000", { name: c7.model })),\n'
+         '			" · ", link(`#sim=${c7.id}`, t("flash.sim.try_c7000_rfoundry"))] : [])];',
+         '	return [link(`#flasher&sim=${c7.id}-stock`, t("flash.sim.try_c7000", { name: c7.model })),\n'
+         '		" · ", link(`#flasher&sim=${c7.id}`, t("flash.sim.try_c7000_rfoundry"))];'),
+        # the command line kit isn't part of this site: say which browser works instead
+        ('		: kitView(missing))) ||', '		: panel(t("flash.support.none")))) ||'),
+        ('	if (support.length) support.push(notice(t("flash.kit.start"), "info"));\n', ''),
+        ('	if (S.sim || !S.radio) return null;\n	if (S.radio.id === "dm36")', '	if (S.radio?.id !== "dm36" || S.sim) return null;\n	if (S.radio.id === "dm36")'),
+        ('location.hash = ""; location.reload();', 'location.hash = "flasher"; location.reload();'),
+    ],
+}
+# what is different here (flasher/i18n/de.json is EasyDV's own)
+TEXTS = {
+    "en": {
+        "flash.task.install.text": "Put EasyDV on a DM-32UV that has its original firmware, step by step.",
+        "flash.task.update.text": "Put EasyDV on a DM-32UV that already runs EasyDV or another RadioFoundry firmware. Its channels and calibration stay.",
+        "flash.update.title": "Update to EasyDV",
+        "flash.update.lead": "The page reads which radio this is and what it runs, then installs EasyDV.",
+        "flash.start.privacy": "The firmware you select, your backups and your radio's data stay on your computer. This page uploads nothing and counts no visits.",
+        "flash.fw.lead": "The flasher checks size and SHA-256 before writing.",
+        "flash.fw.self_text": "You can also install your own build: pick the .bin without the codec and, if you have it, its manifest.",
+        "flash.done.ready": "EasyDV is running and P25, DMR and NXDN voice are available."},
+    "es": {
+        "flash.task.install.text": "Instala EasyDV paso a paso en un DM-32UV con su firmware original.",
+        "flash.task.update.text": "Instala EasyDV en un DM-32UV que ya tiene EasyDV u otro firmware RadioFoundry. Conserva los canales y la calibración.",
+        "flash.update.title": "Actualizar a EasyDV",
+        "flash.update.lead": "La página detecta la radio y su firmware, y después instala EasyDV.",
+        "flash.start.privacy": "El firmware que eliges, tus copias y los datos de la radio se quedan en tu computadora. Esta página no sube nada ni cuenta visitas.",
+        "flash.fw.lead": "El flasher comprueba el tamaño y el SHA-256 antes de escribir.",
+        "flash.fw.self_text": "También puedes instalar tu propia compilación: elige el .bin sin códec y, si lo tienes, su manifiesto.",
+        "flash.done.ready": "EasyDV está en marcha y hay voz en P25, DMR y NXDN."},
+    "ru": {
+        "flash.task.install.text": "Пошаговая установка EasyDV на DM-32UV с заводской прошивкой.",
+        "flash.task.update.text": "Установка EasyDV на DM-32UV, где уже есть EasyDV или другая прошивка RadioFoundry. Каналы и калибровка сохраняются.",
+        "flash.update.title": "Обновление до EasyDV",
+        "flash.update.lead": "Страница определит рацию и её прошивку, затем установит EasyDV.",
+        "flash.start.privacy": "Прошивка, резервные копии и данные рации остаются на вашем компьютере. Страница ничего не отправляет и не считает посещения.",
+        "flash.fw.lead": "Перед записью проверяются размер и SHA-256.",
+        "flash.fw.self_text": "Можно установить и свою сборку: выберите .bin без кодека и, если есть, её манифест.",
+        "flash.done.ready": "EasyDV работает, голос в P25, DMR и NXDN доступен."},
+    "ja": {
+        "flash.task.install.text": "純正ファームウェアの DM-32UV に EasyDV を手順に沿って書き込みます。",
+        "flash.task.update.text": "EasyDV またはほかの RadioFoundry 系ファームウェアの DM-32UV に EasyDV を書き込みます。チャンネルと校正データは残ります。",
+        "flash.update.title": "EasyDV に更新",
+        "flash.update.lead": "無線機と現在のファームウェアを読み取り、EasyDV を書き込みます。",
+        "flash.start.privacy": "選んだファームウェア、バックアップ、無線機のデータはお使いのコンピューターに残ります。このページは何も送信せず、訪問数も数えません。",
+        "flash.fw.lead": "書き込み前にサイズと SHA-256 を確認します。",
+        "flash.fw.self_text": "自分でビルドしたものも書き込めます。コーデックなしの .bin と、あればマニフェストを選んでください。",
+        "flash.done.ready": "EasyDV が動作中で、P25、DMR、NXDN の音声が使えます。"},
+    "ko": {
+        "flash.task.install.text": "원래 펌웨어의 DM-32UV에 EasyDV를 단계별로 설치합니다.",
+        "flash.task.update.text": "이미 EasyDV나 다른 RadioFoundry 펌웨어를 쓰는 DM-32UV에 EasyDV를 설치합니다. 채널과 보정 데이터는 유지됩니다.",
+        "flash.update.title": "EasyDV로 업데이트",
+        "flash.update.lead": "무전기와 현재 펌웨어를 확인한 다음 EasyDV를 설치합니다.",
+        "flash.start.privacy": "선택한 펌웨어, 백업, 무전기 데이터는 사용자의 컴퓨터에 남습니다. 이 페이지는 아무것도 업로드하지 않고 방문 수도 세지 않습니다.",
+        "flash.fw.lead": "쓰기 전에 크기와 SHA-256을 확인합니다.",
+        "flash.fw.self_text": "직접 빌드한 펌웨어도 설치할 수 있습니다. 코덱이 없는 .bin과, 있다면 매니페스트를 선택하십시오.",
+        "flash.done.ready": "EasyDV가 실행 중이며 P25, DMR, NXDN 음성을 사용할 수 있습니다."},
+}
+# strings of tools and radios that are not here
+DROP = ("editor.", "feature.", "variant.", "state.", "status.", "flash.md9600", "flash.dm1701", "flash.uv390", "flash.rt950",
+        "flash.rt10", "flash.dm36", "flash.db25d", "flash.dm1801pro", "flash.md380", "flash.f4", "flash.extended",
+        "flash.phase2", "flash.tle", "flash.multiboard", "flash.module", "flash.usmart", "flash.openfw")
+
+
+def imports(js, start):
+    seen, todo = set(), [start]
+    while todo:
+        p = todo.pop()
+        if p in seen:
+            continue
+        seen.add(p)
+        text = (js / p).read_text()
+        for m in re.finditer(r'(?:from|import)\s*\(?\s*"(\.[^"?]+)(?:\?[^"]*)?"', text):
+            todo.append(os.path.normpath(os.path.join(os.path.dirname(p), m.group(1))))
+    return sorted(seen)
+
+
+def scoped(css):
+    """The flasher's stylesheet for the flasher only: @scope keeps it off the rest of the page."""
+    css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+    css = re.sub(r"(^|\n)(html|body|main|:root)\s*\{[^}]*\}", "\n", css)
+    frames = re.findall(r"@keyframes [\w-]+ \{(?:[^{}]*\{[^{}]*\})*[^{}]*\}", css)
+    css = re.sub(r"@keyframes [\w-]+ \{(?:[^{}]*\{[^{}]*\})*[^{}]*\}", "", css)
+    return "\n".join(frames) + "\n@scope (.fl, dialog.confirm) {\n" + re.sub(r"\n\s*\n+", "\n", css).strip() + "\n}\n"
+
+
+def flasher(src):
+    head = subprocess.run(["git", "-C", src, "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout
+    if not head.startswith(FLASHER_PIN):
+        sys.exit(f"{src} is at {head[:7]}, not at {FLASHER_PIN}")
+    js = src / "static"
+    for d in ("js", "data", "static", "css"):
+        shutil.rmtree(OUT / d, ignore_errors=True)
+    for p in imports(js, "js/flasher/app.js"):
+        text = (js / p).read_text()
+        for old, new in EDITS.get(p, []):
+            if text.count(old) != 1:
+                sys.exit(f"{p}: an edit does not fit: {old[:60]!r}")
+            text = text.replace(old, new)
+        (OUT / p).parent.mkdir(parents=True, exist_ok=True)
+        (OUT / p).write_text(text)
+    (OUT / "css").mkdir(parents=True)
+    css = (js / "css/site.css").read_text() + "\n" + (js / "css/station.css").read_text()
+    (OUT / "css/flasher.css").write_text("/* SPDX-License-Identifier: MIT */\n/* Copyright (c) 2026 The RadioFoundry Authors; "
+                                         "changes lyra XE1POC. Scoped by tools/make_site.py */\n" + scoped(css))
+    shutil.copy(src / "LICENSE", OUT / "LICENSE")
+
+    data = OUT / "data"
+    data.mkdir()
+    get = lambda n: json.loads((src / "data" / n).read_text())
+    put = lambda n, d: (data / n).write_text(json.dumps(d, ensure_ascii=False, separators=(",", ":")) + "\n")
+    radio = next(r for r in get("radios.json")["radios"] if r["id"] == "dm32")
+    put("radios.json", {"radios": [radio], "planned": []})
+    for pic in [radio.get("frame_image"), "static/img/radios/dm32.svg"] + [f"static/img/screens/{radio['gallery']}/{n}.png" for n in ("boot", "stub_entry")]:
+        if pic and (src / pic).exists():
+            (OUT / pic).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(src / pic, OUT / pic)
+    fb = get("flash-boards.json")
+    maps = lambda m: {k: v for k, v in m.items() if v.get("board") == "dm32"}
+    fb["boards"] = {"dm32": fb["boards"]["dm32"]}
+    fb["profiles"] = {k: v for k, v in fb["profiles"].items() if v.get("board") == "dm32"}
+    fb["codec_maps"] = maps(fb["codec_maps"])
+    c7 = fb["c7000"]
+    c7["boards"] = {"dm32": c7["boards"]["dm32"]}
+    c7["profiles"] = [p for p in c7["profiles"] if p.get("board") == "dm32"]
+    c7["codec_maps"] = maps(c7["codec_maps"])
+    fb["f4stub"]["boards"] = {}
+    put("flash-boards.json", fb)
+    put("flash-dm36.json", {"boards": {}, "c7000": {"boards": {}, "profiles": [], "codec_maps": {}}})
+    for n in ("c7000-stub.json", "features.json", "variants.json"):
+        put(n, get(n))
+    put("firmware-languages.json", {})
+    put("extended-radio.json", {})
+    site = get("site.json")
+    site.update(repo=REPO, community=REPO + "/issues", branch="main", reports={"sentry_dsn": ""}, beta="", release="")
+    site.pop("tool", None)
+    put("site.json", site)
+
+    (OUT / "i18n").mkdir(exist_ok=True)
+    for code in LANGS:
+        page = (src / ("flash" if code == "es" else f"{code}/flash") / "index.html").read_text()
+        text = json.loads(re.search(r'id="i18n">(.*?)</script>', page, re.S).group(1))
+        for k in TEXTS[code]:
+            if k not in text:
+                sys.exit(f"{code}: no text {k}")
+        text.update(TEXTS[code])
+        (OUT / "i18n" / f"{code}.json").write_text(json.dumps(
+            {k: v for k, v in text.items() if not k.startswith(DROP)}, ensure_ascii=False, indent=0) + "\n")
+
+
+def release():
+    version = (ROOT / "VERSION").read_text().strip()
+    tree = ROOT / ".work/base/build/current"
+    name = f"easydv-{version}-dm32uv"
+    image = (ROOT / f"dist/{name}.bin").read_bytes()
+    git = f"easydv-{version}"       # what the radio reports (GITVERSION in tools/build.sh)
+    if git.encode() not in image:
+        sys.exit("dist/ holds another version: run tools/build.sh")
+    options = re.findall(r"CONFIG_\w+=[yn]", (ROOT / "tools/build.sh").read_text())
+    config = subprocess.run(["make", "-s", "-C", str(tree), "BOARD=dm32", "RFOUNDRY_PRESET=custom", *options, "print-config"],
+                            capture_output=True, text=True, check=True).stdout
+    switches = re.findall(r"^(\w+)=([yn])$", config, re.M)
+    if not switches:
+        sys.exit("no switches in make print-config:\n" + config[:400])
+    sys.path.insert(0, str(tree / "tools/rfoundry"))
+    from rfoundry import boards, manifest as mf
+    board = boards.BOARDS["dm32"]
+    compiler = subprocess.run([os.environ.get("CROSS", str(ROOT / ".work/base/toolchain/bin/csky-elf-")) + "gcc", "--version"],
+                              capture_output=True, text=True).stdout.splitlines()[0]
+    on = ",".join(n for n, v in switches if v == "y")
+    man = mf.generate(board, image, version, git, on, compiler, file_name=name + ".bin")
+    man.update(git=git, variant="full", off=",".join(n for n, v in switches if v == "n"),
+               git_time=int(subprocess.run(["git", "-C", str(ROOT), "log", "-1", "--format=%ct", "--", "VERSION"],
+                                           capture_output=True, text=True, check=True).stdout))
+    mf.verify(man, image, "dm32")
+    fw = ROOT / "firmware"
+    fw.mkdir(exist_ok=True)
+    (fw / f"{name}.bin").write_bytes(image)
+    (fw / f"{name}.json").write_text(json.dumps(man, indent=2) + "\n")
+    (fw / "SHA256SUMS").write_text("".join(f"{hashlib.sha256((fw / n).read_bytes()).hexdigest()}  {n}\n"
+                                           for n in (f"{name}.bin", f"{name}.json")))
+    entry = {"board": "dm32", "variant": "full", "version": version, "name": f"EasyDV {version}", "git": git,
+             "git_time": man["git_time"], "features": man["features"], "off": man["off"],
+             "image": f"../firmware/{name}.bin", "manifest": f"../firmware/{name}.json", "size": len(image),
+             "sha256": man["image"]["sha256"]}
+    (OUT / "data/releases.json").write_text(json.dumps({"releases": [entry]}, separators=(",", ":")) + "\n")
+    print(f"firmware/{name}.bin, {len(image)} bytes, {len(on.split(','))} switches on")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) == 3 and sys.argv[1] == "flasher":
+        flasher(Path(sys.argv[2]).resolve())
+    elif sys.argv[1:] == ["release"]:
+        release()
+    else:
+        sys.exit(__doc__)

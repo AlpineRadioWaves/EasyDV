@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EasyDV</title>
+<meta name="description" content="EasyDV: multimode firmware for the Baofeng DM-32UV. DMR, D-STAR, FM, M17, NXDN, P25 and YSF without programming. With web flasher.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%226%22 fill=%22%23ff8a0a%22/%3E%3Ctext x=%2216%22 y=%2222%22 font-family=%22Arial%22 font-weight=%22bold%22 font-size=%2215%22 text-anchor=%22middle%22%3EDV%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="site/style.css?v=1">
+<link rel="stylesheet" href="flasher/css/flasher.css?v=1">
+</head>
+<body data-root="flasher/" data-home="">
+<header>
+  <div class="top">
+    <h1>EasyDV</h1><span class="sub" data-t="site_sub"></span>
+    <span class="lang" id="langs"></span>
+  </div>
+  <nav class="tabs">
+    <a href="#home" data-tab="home" data-t="tab_home"></a>
+    <a href="#use" data-tab="use" data-t="tab_use"></a>
+    <a href="#flasher" data-tab="flasher" data-t="tab_flash"></a>
+    <a href="#credits" data-tab="credits" data-t="tab_credits"></a>
+  </nav>
+</header>
+
+<!-- ======================================================== overview -->
+<section id="t-home" class="tab narrow">
+  <div class="hero">
+    <div>
+      <h2>EasyDV</h2>
+      <p data-t="hm_intro"></p>
+      <p class="buttons">
+        <a class="btn" href="#flasher" data-t="tab_flash"></a>
+        <a class="btn ghost" id="dl" href="firmware/easydv-0.1.0-dm32uv.bin" download data-t="dl"></a>
+      </p>
+      <p class="mut" id="version"></p>
+    </div>
+    <div class="shots">
+      <img src="docs/images/dmr.png" alt="EasyDV, DMR" width="440" height="620">
+      <img src="docs/images/fm.png" alt="EasyDV, FM" width="440" height="620">
+      <img src="docs/images/chan.png" alt="EasyDV, CHAN" width="440" height="620">
+    </div>
+  </div>
+  <div class="card warn">
+    <h2 data-t="warn_h"></h2>
+    <p data-t="warn"></p>
+  </div>
+  <div class="card">
+    <h2 data-t="feat_h"></h2>
+    <ul class="feat">
+      <li data-t="f1"></li><li data-t="f2"></li><li data-t="f3"></li>
+      <li data-t="f4"></li><li data-t="f5"></li><li data-t="f6"></li>
+    </ul>
+  </div>
+  <div class="grid2">
+    <div class="card">
+      <h2 data-t="start_h"></h2>
+      <ol><li data-t="s1"></li><li data-t="s2"></li><li data-t="s3"></li><li data-t="s4"></li></ol>
+    </div>
+    <div class="card">
+      <h2 data-t="limits_h"></h2>
+      <ul><li data-t="l1"></li><li data-t="l2"></li><li data-t="l3"></li></ul>
+    </div>
+  </div>
+  <div class="card">
+    <h2 data-t="more_h"></h2>
+    <ul class="links">
+      <li><a href="https://github.com/AlpineRadioWaves/EasyDV" data-t="l_source"></a></li>
+      <li><a href="https://github.com/AlpineRadioWaves/EasyDV/issues" data-t="l_issues"></a></li>
+      <li><a href="https://alpineradiowaves.github.io/EasyVNA/">EasyVNA &amp; EasyVNA TNG</a></li>
+      <li><a href="https://youtube.com/@AH6UN_OE4JHW">YouTube: @AH6UN_OE4JHW</a></li>
+    </ul>
+  </div>
+</section>
+
+<!-- ======================================================== operation -->
+<section id="t-use" class="tab narrow" hidden>
+  <div class="card">
+    <h2 data-t="modes_h"></h2>
+    <p data-t="modes"></p>
+    <div class="gallery">
+      <figure><img src="docs/images/dmr.png" alt="" loading="lazy" width="440" height="620"><figcaption>DMR</figcaption></figure>
+      <figure><img src="docs/images/dstar.png" alt="" loading="lazy" width="440" height="620"><figcaption>D-STAR</figcaption></figure>
+      <figure><img src="docs/images/fm.png" alt="" loading="lazy" width="440" height="620"><figcaption>FM</figcaption></figure>
+      <figure><img src="docs/images/m17.png" alt="" loading="lazy" width="440" height="620"><figcaption>M17</figcaption></figure>
+      <figure><img src="docs/images/nxdn.png" alt="" loading="lazy" width="440" height="620"><figcaption>NXDN</figcaption></figure>
+      <figure><img src="docs/images/p25.png" alt="" loading="lazy" width="440" height="620"><figcaption>P25</figcaption></figure>
+      <figure><img src="docs/images/ysf.png" alt="" loading="lazy" width="440" height="620"><figcaption>YSF</figcaption></figure>
+      <figure><img src="docs/images/chan.png" alt="" loading="lazy" width="440" height="620"><figcaption>CHAN</figcaption></figure>
+      <figure><img src="docs/images/zones.png" alt="" loading="lazy" width="440" height="620"><figcaption>ZONES</figcaption></figure>
+      <figure><img src="docs/images/setup.png" alt="" loading="lazy" width="440" height="620"><figcaption>SETUP</figcaption></figure>
+    </div>
+  </div>
+  <div class="card">
+    <h2 data-t="keys_h"></h2>
+    <table class="keys">
+      <tr><td>SK1 / SK2</td><td data-t="k_sk"></td></tr>
+      <tr><td data-t="k_skh_l"></td><td data-t="k_skh"></td></tr>
+      <tr><td>▲ ▼</td><td data-t="k_ud"></td></tr>
+      <tr><td>P1 / P2</td><td data-t="k_p"></td></tr>
+      <tr><td>0–9</td><td data-t="k_num"></td></tr>
+      <tr><td>Menu</td><td data-t="k_menu"></td></tr>
+      <tr><td data-t="k_menuh_l"></td><td data-t="k_menuh"></td></tr>
+      <tr><td>Back</td><td data-t="k_back"></td></tr>
+      <tr><td>#</td><td data-t="k_hash"></td></tr>
+      <tr><td>*</td><td data-t="k_star"></td></tr>
+    </table>
+  </div>
+  <div class="card">
+    <h2 data-t="save_h"></h2>
+    <p data-t="save"></p>
+    <div class="steps3">
+      <figure><img src="docs/images/typing.png" alt="" loading="lazy" width="440" height="620"><figcaption data-t="save_1"></figcaption></figure>
+      <figure><img src="docs/images/save.png" alt="" loading="lazy" width="440" height="620"><figcaption data-t="save_2"></figcaption></figure>
+      <figure><img src="docs/images/save-zone.png" alt="" loading="lazy" width="440" height="620"><figcaption data-t="save_3"></figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<!-- ======================================================== web flasher -->
+<section id="t-flasher" class="tab narrow" hidden>
+  <p class="lead" data-t="fl_lead"></p>
+  <div class="card warn">
+    <h2 data-t="warn_h"></h2>
+    <p data-t="fl_warn"></p>
+  </div>
+  <p class="mut" id="fl-english" data-t="fl_english" hidden></p>
+  <div class="fl"><div id="flasher" class="flasher" aria-live="polite"></div></div>
+  <div class="card" id="fl-codec">
+    <h2 data-t="codec_h"></h2>
+    <p data-t="codec"></p>
+    <p class="mut" data-t="fl_rf"></p>
+  </div>
+</section>
+
+<!-- ======================================================== credits -->
+<section id="t-credits" class="tab narrow" hidden>
+  <div class="card">
+    <h2 data-t="cr_h"></h2>
+    <p data-t="cr_intro"></p>
+    <dl class="credits">
+      <dt>EasyDV · OE4JHW</dt><dd data-t="cr_easydv"></dd>
+      <dt><a href="https://github.com/donttellmeimcute/DM32-nxdn-p25">DM32-nxdn-p25</a> · lyra XE1POC</dt><dd data-t="cr_base"></dd>
+      <dt><a href="https://github.com/RadioFoundry/RadioFoundry">RadioFoundry</a> · The RadioFoundry Authors</dt><dd data-t="cr_rf"></dd>
+      <dt><a href="https://github.com/tylerwatt12/Open25-DM32">Open25-DM32</a> · tylerwatt12, KD8ZMM</dt><dd data-t="cr_open25"></dd>
+      <dt><a href="https://github.com/donttellmeimcute/dm32-web-cps-flasher">dm32-web-cps-flasher</a> · RadioFoundry, lyra XE1POC</dt><dd data-t="cr_flasher"></dd>
+      <dt>9V1BF, Jim Ancona N1ADJ, M17 Project</dt><dd data-t="cr_people"></dd>
+      <dt data-t="cr_others_l"></dt><dd><span data-t="cr_others"></span> <a href="https://github.com/AlpineRadioWaves/EasyDV/blob/main/licenses/base-sources.md" data-t="cr_list"></a></dd>
+    </dl>
+  </div>
+  <div class="card">
+    <h2 data-t="lic_h"></h2>
+    <p data-t="lic"></p>
+    <ul class="links">
+      <li><a href="https://github.com/AlpineRadioWaves/EasyDV/blob/main/LICENSE">GPL-3.0</a></li>
+      <li><a href="https://github.com/AlpineRadioWaves/EasyDV/blob/main/licenses/RadioFoundry-MIT.txt">MIT (RadioFoundry)</a></li>
+      <li><a href="flasher/LICENSE">MIT (Web Flasher)</a></li>
+    </ul>
+    <p class="mut" data-t="marks"></p>
+  </div>
+</section>
+
+<footer>
+  EasyDV · by OE4JHW · <a href="https://youtube.com/@AH6UN_OE4JHW">youtube.com/@AH6UN_OE4JHW</a> ·
+  <a href="https://github.com/AlpineRadioWaves/EasyDV">GitHub</a> ·
+  <span data-t="foot_base"></span> <a href="https://github.com/donttellmeimcute/DM32-nxdn-p25">DM32-nxdn-p25</a> &amp; <a href="https://github.com/RadioFoundry/RadioFoundry">RadioFoundry</a> ·
+  <a href="#credits" data-t="tab_credits"></a>
+</footer>
+
+<script src="site/i18n.js?v=1"></script>
+<script src="site/main.js?v=1"></script>
+</body>
+</html>

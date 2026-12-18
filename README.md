@@ -3,6 +3,8 @@
 Multimode firmware for the **Baofeng DM-32UV** that you can use without programming it first: pick a mode, type a
 frequency, talk. By OE4JHW.
 
+**[Website with web flasher](https://alpineradiowaves.github.io/EasyDV/)**
+
 ![The ten pages of the side menu](docs/modes.png)
 
 > **Experimental: version 0.1 has not run on a real radio yet.** It builds without warnings, and its screens and
@@ -52,12 +54,11 @@ be written, no channel is left behind and the radio says so.
 
 1. Read the codeplug with your CPS and keep the file. Let the flasher make its full backup too: it holds your radio's
    calibration, which can't be downloaded anywhere.
-2. Get `firmware/easydv-0.1.0-dm32uv.bin` from this repository.
-3. Switch the radio off, hold **PTT + SK1** and switch it on. The LED turns green.
-4. Open the [web flasher](https://donttellmeimcute.github.io/dm32-web-cps-flasher/) in desktop Chrome or Edge and
-   choose to use your own firmware build.
-5. The flasher takes the AMBE codec from your own radio, or from the original Baofeng firmware file you give it.
-6. Under SETUP, enter your call sign and DMR ID before you transmit in a digital mode.
+2. Open the [web flasher](https://alpineradiowaves.github.io/EasyDV/#flasher) in desktop Chrome or Edge and choose
+   Install. It brings the firmware with it.
+3. Follow the steps on the page. Save the backup when it offers it.
+4. The flasher takes the AMBE codec from your own radio, or from the original Baofeng firmware file you give it.
+5. Under SETUP, enter your call sign and DMR ID before you transmit in a digital mode.
 
 To go back, restore the backup or flash the original Baofeng firmware.
 
@@ -76,6 +77,13 @@ sh tools/build.sh test                             # the tests on the PC
 The script fetches the base at the commit in `BASE`, then adds `patches/easydv.patch` and the files in `overlay/`.
 The side menu is `overlay/core/ui/ui_side.c`. The GitHub workflow does the same and makes a release for each `v*` tag.
 
+## Website
+
+`index.html` and `site/` are the page, `flasher/` is the web flasher. GitHub Pages serves them from the `main` branch.
+`tools/make_site.py` copies the flasher from its project and cuts it down to the DM-32UV; after a new build,
+`python3 tools/make_site.py release` puts the image, its manifest and the checksum in place. Practice without a radio:
+`#flasher&sim=dm32-stock`.
+
 ## Known limits
 
 - Dual watch and hotspot mode still show the base's own Home screen.
@@ -87,4 +95,7 @@ The side menu is `overlay/core/ui/ui_side.c`. The GitHub workflow does the same 
 - [RadioFoundry](https://github.com/RadioFoundry/RadioFoundry), the RadioFoundry Authors (MIT, `licenses/`)
 - [DM32-nxdn-p25](https://github.com/donttellmeimcute/DM32-nxdn-p25), donttellmeimcute, lyra XE1POC and contributors
   (GPL-3.0-or-later). Its sources and their licenses: `licenses/base-sources.md`
+- [dm32-web-cps-flasher](https://github.com/donttellmeimcute/dm32-web-cps-flasher), the RadioFoundry Authors and lyra
+  XE1POC (MIT, `flasher/LICENSE`): the web flasher
+- [Open25-DM32](https://github.com/tylerwatt12/Open25-DM32), tylerwatt12 KD8ZMM (GPL-3.0)
 - EasyDV: Copyright (c) 2026 OE4JHW, GPL-3.0-or-later, see `LICENSE`
