@@ -1653,11 +1653,18 @@ void ui_side_strip(const radio_view_t *v, radio_state_t st, const char *mode, in
 		if (v->vfo || v->temporary)
 			sb_chr(&b, '*');
 	}
-	gfx_text(f, 31, mid(0, h, f), t, C_WH);
 	int x = w - 2;
 	if (!ui_st.no_battery) {
-		x -= 22;
-		gfx_icon_battery(x, (h - 11) / 2, 22, 11, ui_st.battery_pct, C_WH, ui_st.battery_pct <= 15 ? C_RED : C_WH);
+		const font_t *pf = ui_layout.tiny;
+		color_t c = ui_st.battery_pct <= 15 ? C_RED : C_WH;
+		char pct[6];
+		sb_init(&b, pct, sizeof pct);
+		sb_u32(&b, ui_st.battery_pct, 1);
+		sb_chr(&b, '%');
+		x -= gfx_text_width(pf, pct);
+		gfx_text(pf, x, mid(0, h, pf), pct, c);
+		x -= 25;
+		gfx_icon_battery(x, (h - 11) / 2, 22, 11, ui_st.battery_pct, C_WH, c);
 		x -= 5;
 	}
 	if (ui_st.locked) {
@@ -1677,8 +1684,16 @@ void ui_side_strip(const radio_view_t *v, radio_state_t st, const char *mode, in
 	}
 	if (st == RS_RX) {
 		int bars = v->rssi_dbm >= -70 ? 4 : v->rssi_dbm >= -90 ? 3 : v->rssi_dbm >= -105 ? 2 : 1;
-		gfx_icon_bars(x - 16, (h - 12) / 2, 16, 12, 4, (uint8_t)bars, C_WH, C_GR);
+		x -= 16;
+		gfx_icon_bars(x, (h - 12) / 2, 16, 12, 4, (uint8_t)bars, C_WH, C_GR);
 	}
+	// The mode and the channel take what is left, in the smaller font when the icons need the room
+	char fit[24];
+	int room = x - 4 - 31;
+	if (gfx_text_width(f, t) > room)
+		f = ui_layout.tiny;
+	gfx_text_fit(f, t, room, fit, sizeof fit);
+	gfx_text(f, 31, mid(0, h, f), fit, C_WH);
 	ui_strip_draws++;
 }
 

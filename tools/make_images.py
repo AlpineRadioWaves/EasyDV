@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Draws the screens shown on the site and in the README with the host UI simulator.
+
+usage: make_images.py path/to/uiSideSim     (made by "make uiSideSim" in the prepared tree's tests/host)
+"""
+import pathlib
+import subprocess
+import sys
+import tempfile
+
+from PIL import Image
+
+DOCS = pathlib.Path(__file__).resolve().parent.parent / "docs"
+EDIT = "4 3 8 9 5 ok wait:4000 long:ok"
+SHOTS = {
+    "dmr": "wait:100",
+    "dstar": "menu+ wait:900",
+    "fm": "menu+ menu+ wait:900 4 3 8 9 5 ok wait:4000",
+    "m17": "menu+ menu+ menu+ wait:900",
+    "nxdn": "menu+ menu+ menu+ menu+ wait:900",
+    "p25": "menu+ menu+ menu+ menu+ menu+ wait:900",
+    "ysf": "menu- menu- menu- menu- wait:900",
+    "chan": "menu- menu- menu- wait:900",
+    "zones": "menu- menu- wait:900",
+    "setup": "menu- wait:900",
+    "quick": "quick right wait:100",
+    "settings": "quick 0 wait:300",
+    "talk-to": "long:ctx wait:300",
+    "rx": "rx:9991234,91,g wait:300",
+    "typing": "4 3 8 9",
+    "save": EDIT,
+    "save-zone": EDIT + " ok down",
+    "start": "splash",
+    # only in the composed pictures
+    "_saved": EDIT + " ok down ok wait:700",
+    "_keys": "menu- wait:300 down down down down ok down down wait:100",
+}
+SHEETS = {
+    "modes": ["dmr", "dstar", "fm", "m17", "nxdn", "p25", "ysf", "chan", "zones", "setup"],
+    "save": ["typing", "save", "save-zone", "_saved", "_keys"],
+    "quick": ["start", "quick"],
+}
+
+
+def main():
+    sim = pathlib.Path(sys.argv[1]).resolve()
+    with tempfile.TemporaryDirectory() as tmp:
+        for name, script in SHOTS.items():
+            out = pathlib.Path(tmp) / f"{name}.png" if name[0] == "_" else DOCS / "images" / f"{name}.png"
+            subprocess.run([sim, "--geom", "240x320i10x5", "--map", "M", "--scale", "2", "--script", script,
+                            "--out", out], check=True, stdout=subprocess.DEVNULL, cwd=sim.parent)
+        for sheet, names in SHEETS.items():
+            cols = min(5, len(names))
+            rows = (len(names) + cols - 1) // cols
+            pic = Image.new("RGB", (12 + cols * 232, 12 + rows * 322), "#555")
+            for i, name in enumerate(names):
+                src = (pathlib.Path(tmp) if name[0] == "_" else DOCS / "images") / f"{name}.png"
+                shot = Image.open(src).convert("RGB").resize((220, 310), Image.NEAREST)
+                pic.paste(shot, (12 + i % cols * 232, 12 + i // cols * 322))
+            pic.save(DOCS / f"{sheet}.png")
+
+
+main()

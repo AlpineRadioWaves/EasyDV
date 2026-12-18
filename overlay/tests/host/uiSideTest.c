@@ -70,6 +70,8 @@ static const struct { const char *name, *script; } flows[] = {
 	{ "stored night theme: settings", "theme:night quick 0 wait:200 expect:shows=SETTINGS" },
 	{ "stored highlight color: settings", "color:teal quick 0 wait:200 expect:shows=SETTINGS" },
 	{ "stored highlight color: main menu", "color:pink menu- wait:300 up up ok wait:200 expect:shows=CONTACTS" },
+	{ "battery charge in percent", "battery:57 expect:shows=57%" },
+	{ "battery charge in percent in a menu", "battery:100 quick 0 wait:200 expect:shows=100%" },
 	{ "QUICK: all four arrows walk the tiles", "quick right down expect:shows=DMON ok expect:toast=Digital" },
 	{ "QUICK: up from the top row is the bottom row", "quick up right ok expect:screen=picker" },
 	{ "QUICK: OK opens a value, right and up are more", "quick right right ok right up ok expect:cc=3 expect:writes=0" },

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.2
+
+- The battery charge stands in percent next to the battery at the top right, on every screen. It turns red at 15 %.
+
 ## 0.3.1
 
 - The menus keep the new look whatever theme or highlight color is stored in the radio. Before, a stored theme (from
