@@ -1,0 +1,70 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 OE4JHW (EasyDV)
+# Builds the EasyDV image: the pinned base (BASE) with its own patches, then patches/easydv.patch and overlay/.
+#   CROSS=/path/bin/csky-elf- sh tools/build.sh     with a C-SKY toolchain you have
+#   sh tools/build.sh                               builds the toolchain first (an hour or so)
+#   sh tools/build.sh prepare | test                only the source tree | the host tests
+# The image holds no AMBE codec: the web flasher takes it from your own radio.
+set -eu
+cd "$(dirname "$0")/.."
+root=$(pwd)
+base="$root/.work/base"
+tree="$base/build/current"
+url=${BASE_URL:-https://github.com/donttellmeimcute/DM32-nxdn-p25.git}
+pin=$(cat BASE)
+version=$(cat VERSION)
+jobs=${JOBS:-$(nproc)}
+
+if [ ! -d "$base/.git" ]; then
+	mkdir -p "$base"
+	git -C "$base" init -q
+	git -C "$base" remote add origin "$url"
+fi
+if [ "$(git -C "$base" rev-parse -q --verify HEAD || true)" != "$pin" ]; then
+	git -C "$base" fetch -q --depth 1 origin "$pin"
+	git -C "$base" checkout -q "$pin"
+fi
+
+if [ -z "${CROSS:-}" ] && [ "${1:-}" != prepare ] && [ "${1:-}" != test ]; then
+	CROSS="$base/toolchain/bin/csky-elf-"
+	if [ ! -x "${CROSS}gcc" ]; then
+		(cd "$base" && SOURCES_ONLY=research/toolchain JOBS=$jobs sh tools/bootstrap_toolchain.sh &&
+			SOURCES_ONLY=research/toolchain JOBS=$jobs sh tools/bootstrap_newlib.sh)
+	fi
+fi
+
+# The base's own tool makes the tree. Its make step is not wanted here: MAKEFLAGS=n only prints it
+stamp="$tree/.easydv"
+want=$(cat BASE patches/easydv.patch overlay/core/ui/* overlay/tests/host/* | sha256sum)
+if [ "$(cat "$stamp" 2>/dev/null || true)" != "$want" ]; then
+	(cd "$base" && MAKEFLAGS=n python3 tools/build_current.py --lto --lang en --cross "${CROSS:-csky-elf-}" > "$root/.work/prepare.log" 2>&1) || {
+		tail -20 "$root/.work/prepare.log"
+		exit 1
+	}
+	git -C "$tree" apply "$root/patches/easydv.patch"
+	cp -R overlay/. "$tree/"
+	echo "$want" > "$stamp"
+fi
+[ "${1:-}" = prepare ] && exit 0
+
+if [ "${1:-}" = test ]; then
+	cd "$tree/tests/host"
+	make -j"$jobs" uiSideTest radioCoreTestSide radioCoreTest uiFlowTest keyassignTest zoneEditTest
+	for t in uiSideTest radioCoreTestSide radioCoreTest uiFlowTest keyassignTest zoneEditTest; do
+		./$t | tail -1
+	done
+	exit 0
+fi
+
+id=$(git rev-parse HEAD 2>/dev/null || echo 0000000000000000000000000000000000000000)
+time=$(git log -1 --format=%ct 2>/dev/null || date +%s)
+set -- -C "$tree" BOARD=dm32 "CROSS=$CROSS" "GITVERSION=easydv-$version" GITDIRTY= "RFOUNDRY_GIT_TIME=$time" \
+	RFOUNDRY_PRESET=custom LTO=1 CONFIG_SIDE_MENU=y CONFIG_M17=y CONFIG_DSTAR=y CONFIG_MDC1200=y CONFIG_MONITOR_SCAN=y \
+	CONFIG_CW=y CONFIG_SATELLITE_TLE=n CONFIG_NET_HTTP=n CONFIG_SFR=n CONFIG_LANG_ES=n CONFIG_LANG_IT=n \
+	CONFIG_LANG_FR=n CONFIG_LANG_ZH=n
+make -j"$jobs" "$@" all stack-check
+mkdir -p dist
+cp "$tree/build/dm32/rfoundry_dm32.bin" "dist/easydv-$version-dm32uv.bin"
+(cd dist && sha256sum "easydv-$version-dm32uv.bin" > SHA256SUMS)
+echo "dist/easydv-$version-dm32uv.bin (commit $id), without the AMBE codec"

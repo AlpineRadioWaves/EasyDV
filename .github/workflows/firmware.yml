@@ -1,0 +1,42 @@
+# Builds the image and runs the host tests. Fetches compiler and firmware sources only: never stock firmware, never
+# anything of the AMBE codec.
+name: firmware
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential bison flex texinfo zlib1g-dev \
+            libgmp-dev libmpfr-dev libmpc-dev clang python3 python3-pil nlohmann-json3-dev
+      - name: Source tree
+        run: sh tools/build.sh prepare
+      - name: Host tests
+        run: sh tools/build.sh test
+      - name: C-SKY toolchain (kept between runs)
+        uses: actions/cache@v4
+        with:
+          path: .work/base/toolchain
+          key: csky-${{ runner.os }}-${{ hashFiles('BASE') }}
+      - name: Firmware
+        run: sh tools/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: easydv-dm32uv
+          path: dist/
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --title "EasyDV $GITHUB_REF_NAME" --notes "Image without the AMBE codec. See README, Install."

@@ -1,0 +1,2002 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 OE4JHW (EasyDV)
+// The side menu Home (ui_side.h). Keys:
+//   SK1 / SK2        the side menu, up and down; the radio follows SETTLE_MS after the last step
+//   Up / Down        the field
+//   digits           replace the field's value (letters on call signs, as on a phone)
+//   P1 / P2, knob    step the value
+//   OK / hold OK     open the field's list or take what was typed / save as a channel
+//   Back             delete, cancel, leave
+//   #                the shift's sign;  *  A-F in a NAC, else quick settings
+// A channel that is on stays as it is stored: a change lives in the radio (a temporary change, or the channel's copy
+// in the VFO) until it is saved on purpose.
+#include "config.h"
+#if CONFIG_SIDE_MENU
+#include <string.h>
+#include "board.h"
+#include "ui_side.h"
+#include "ui_nav.h"
+#include "ui_svc.h"
+#include "ui_app.h"
+#include "fmt.h"
+#include "gfx.h"
+#include "codeplug/codeplug_kv.h"
+#include "codeplug/codeplug_modes.h"
+#include "input/keyassign.h"
+#include "radio/tones.h"
+
+#define SETTLE_MS	400u	// the side menu rests on a mode this long before the radio goes there
+#define HOLD_MS		700u	// after a mode change: the view may still show the old frequency
+#define TAP_MS		1000u	// the same key again within this time types its next letter
+#define STORE_MS	5000u	// quiet this long before the modes' values are written
+#define GOTO_MS		400u	// a channel just saved: the radio core has followed the zone edit by then
+#define NONE		0xFFu
+
+enum { NAV_CHAN = SIDE_MODES, NAV_ZONES, NAV_SETUP, NAV_COUNT };
+static const uint8_t nav_mode[SIDE_MODES] = { RADIO_MODE_DMR, RADIO_MODE_DSTAR, RADIO_MODE_FM, RADIO_MODE_M17,
+					      RADIO_MODE_NXDN, RADIO_MODE_P25, RADIO_MODE_YSF };
+static const char *const nav_name[NAV_COUNT] = { "DMR", "D-STAR", "FM", "M17", "NXDN", "P25", "YSF",
+						 "CHAN", "ZONES", "SETUP" };
+
+typedef enum {
+	F_NONE, F_FREQ, F_SHIFT, F_TS, F_TG, F_CC, F_LISTEN, F_POWER, F_TXTONE, F_RXTONE, F_WIDTH, F_SQUELCH,
+	F_CAN, F_DEST, F_RATE, F_RAN, F_NAC, F_TYPE, F_DGID, F_UR, F_RPT1, F_RPT2,
+	F_CALL, F_DMRID, F_NXDNID, F_P25ID, F_KEYS, F_LIGHT, F_MIC, F_MENU, F_MORE, F_COUNT
+} field_t;
+static const char *const label[F_COUNT] = {
+	"", "", "SHIFT", "TIMESLOT", "TALKGROUP", "COLOR CODE", "LISTEN", "POWER", "TX TONE", "RX TONE", "WIDTH",
+	"SQUELCH", "CAN", "DEST", "RATE", "RAN", "NAC", "TYPE", "DG-ID", "URCALL", "RPT1", "RPT2",
+	"CALLSIGN", "DMR ID", "NXDN ID", "P25 ID", "KEYS", "LIGHT", "MIC GAIN", "MAIN MENU", "ALL SETTINGS",
+};
+#define FIELDS_MAX	9
+static const uint8_t fields[NAV_COUNT][FIELDS_MAX] = {
+	{ F_FREQ, F_SHIFT, F_TS, F_TG, F_CC, F_LISTEN, F_POWER },
+	{ F_FREQ, F_SHIFT, F_UR, F_RPT1, F_RPT2, F_POWER },
+	{ F_FREQ, F_SHIFT, F_TXTONE, F_RXTONE, F_WIDTH, F_SQUELCH, F_POWER },
+	{ F_FREQ, F_SHIFT, F_CAN, F_DEST, F_POWER },
+	{ F_FREQ, F_SHIFT, F_RATE, F_RAN, F_TG, F_LISTEN, F_POWER },
+	{ F_FREQ, F_SHIFT, F_NAC, F_TG, F_LISTEN, F_POWER },
+	{ F_FREQ, F_SHIFT, F_TYPE, F_DGID, F_DEST, F_POWER },
+	{ F_NONE }, { F_NONE },
+	{ F_CALL, F_DMRID, F_NXDNID, F_P25ID, F_KEYS, F_LIGHT, F_MIC, F_MENU, F_MORE },
+};
+
+enum { LIST_NONE, LIST_FIELD, LIST_SAVE, LIST_ZONE };
+#define ENTRY_MAX	10
+static struct {
+	uint8_t nav;		// the side menu's row
+	uint8_t cur;		// the field or list row
+	uint8_t list;		// LIST_*: what is open over the fields
+	uint8_t pick;		// its row
+	bool keys;		// Setup > Keys
+	bool pending;		// the radio is not on nav's mode yet
+	bool typing;
+	bool loaded, changed;
+	uint8_t len;
+	char text[ENTRY_MAX + 1];
+	uint8_t tap;		// the digit key typed last + 1, 0 none
+	uint8_t tap_i;
+	uint16_t src;		// the channel the VFO is a changed copy of, 0 none
+	uint16_t seen_ch;	// the channel last seen on
+	uint16_t goto_ch, goto_zone;	// the channel just saved, to go to at goto_ms
+	uint32_t goto_ms;
+	uint32_t nav_ms, tap_ms, hold_ms, change_ms;
+	uint32_t now;
+	uint32_t rx[SIDE_MODES], tx[SIDE_MODES];	// each mode's own frequencies
+} sd;
+#ifdef UI_ZONE_WORK_SECTION
+__attribute__((section(UI_ZONE_WORK_SECTION)))
+#endif
+static zone_t zone_work;	// filled before each use
+static char msg[40];		// a toast keeps the pointer
+
+// --- helpers ---
+
+static void toast2(const char *a, const char *b)
+{
+	sbuf_t s;
+	sb_init(&s, msg, sizeof msg);
+	sb_str(&s, a);
+	sb_str(&s, b);
+	ui_toast(msg);
+}
+
+static void upper(char *s)
+{
+	for (; *s; s++)
+		if (*s >= 'a' && *s <= 'z')
+			*s = (char)(*s - 'a' + 'A');
+}
+
+static uint8_t mode_nav(uint8_t mode)
+{
+	for (uint8_t i = 0; i < SIDE_MODES; i++)
+		if (nav_mode[i] == mode)
+			return i;
+	return 2;	// AUTO and the rest: FM's fields
+}
+
+static field_t field(void)
+{
+	if (sd.keys || sd.nav == NAV_CHAN || sd.nav == NAV_ZONES || sd.cur >= FIELDS_MAX)
+		return F_NONE;
+	return (field_t)fields[sd.nav][sd.cur];
+}
+
+static uint8_t key_rows(void)
+{
+	return (uint8_t)(2u * (board.side_key_count + board.home_key_count));
+}
+
+static uint16_t rows(const radio_view_t *v)
+{
+	if (sd.nav == NAV_CHAN)
+		return v->zone_size;
+	if (sd.nav == NAV_ZONES)
+		return codeplug_zone_count();
+	if (sd.keys)
+		return key_rows();
+	uint8_t n = 0;
+	while (n < FIELDS_MAX && fields[sd.nav][n] != F_NONE)
+		n++;
+	return n;
+}
+
+static void close_all(void)
+{
+	sd.typing = false;
+	sd.len = 0;
+	sd.text[0] = 0;
+	sd.tap = 0;
+	sd.list = LIST_NONE;
+}
+
+static void changed(void)
+{
+	sd.changed = true;
+	sd.change_ms = sd.now;
+}
+
+static uint32_t talk_id(const radio_view_t *v)
+{
+	switch (v->ch.mode) {
+#if CONFIG_DMR
+	case RADIO_MODE_DMR: return v->dmr.target_private ? 0 : v->dmr.target_id;
+#endif
+#if CONFIG_P25
+	case RADIO_MODE_P25: return (v->p25.flags & RADIO_P25_TALK_UNIT) ? 0 : v->p25.talk;
+#endif
+#if CONFIG_NXDN
+	case RADIO_MODE_NXDN: return (v->nxdn.flags & RADIO_NXDN_TALK_UNIT) ? 0 : v->nxdn.talk;
+#endif
+	default: return 0;
+	}
+}
+
+// --- leaving the stored channel ---
+
+// The fields that a stored channel can't change for now (frequency, shift, and M17's and D-STAR's) work on its copy in
+// the VFO. The channel itself is never touched
+static bool to_vfo(const radio_view_t *v)
+{
+	if (v->vfo)
+		return true;
+	uint16_t num = v->channel_number;
+	uint8_t nav = mode_nav(v->ch.mode);
+	if (v->ch.kind == CODEPLUG_KIND_NONE) {
+		if (ui_svc_vfo_copy(v) != VFO_COPY_OK) {
+			ui_toast("NOT ON THIS CHANNEL");
+			return false;
+		}
+	} else {
+		switch (v->ch.kind) {
+#if CONFIG_P25
+		case CODEPLUG_KIND_P25: {
+			radio_p25_settings_t s;
+			radio_p25_settings(&s);
+			s.rx_nac = v->p25.rx_nac;
+			s.tx_nac = v->p25.tx_nac;
+			s.tx_dst = v->p25.talk;
+			s.unit_call = (v->p25.flags & RADIO_P25_TALK_UNIT) != 0;
+			radio_req_p25_settings(&s);
+			break;
+		}
+#endif
+#if CONFIG_NXDN
+		case CODEPLUG_KIND_NXDN: {
+			radio_nxdn_settings_t s;
+			radio_nxdn_settings(&s);
+			s.rate9600 = (v->nxdn.flags & RADIO_NXDN_9600) != 0;
+			s.rx_ran = v->nxdn.rx_ran;
+			s.tx_ran = v->nxdn.tx_ran;
+			s.tx_dst = v->nxdn.talk;
+			s.unit_call = (v->nxdn.flags & RADIO_NXDN_TALK_UNIT) != 0;
+			radio_req_nxdn_settings(&s);
+			break;
+		}
+#endif
+#if CONFIG_YSF
+		case CODEPLUG_KIND_YSF: {
+			radio_ysf_settings_t s;
+			radio_ysf_settings(&s);
+			s.rx_dgid = v->ysf.rx_dgid;
+			s.tx_dgid = v->ysf.tx_dgid;
+			s.dt = v->ysf.tx_dt;
+			str_copy(s.dest, sizeof s.dest, v->ysf.talk);
+			radio_req_ysf_settings(&s);
+			break;
+		}
+#endif
+#if CONFIG_M17
+		case CODEPLUG_KIND_M17: {
+			radio_m17_settings_t s = { .can = v->m17.tx_can };
+			str_copy(s.dest, sizeof s.dest, v->m17.talk);
+			radio_req_m17_settings(&s);
+			break;
+		}
+#endif
+#if CONFIG_DSTAR
+		case CODEPLUG_KIND_DSTAR: {
+			dstar_route_t r;
+			dstar_channel_read(num, &v->ch, &r);
+			dstar_vfo_route_set(&r);
+			break;
+		}
+#endif
+		default:
+			ui_toast("NOT ON THIS CHANNEL");
+			return false;
+		}
+		radio_req_vfo(true);
+		ui_svc_vfo_mode(v->ch.mode, VFO_VARIANT_DEFAULT);
+		radio_req_vfo_set(v->ch.rx_hz);
+		radio_req_vfo_tx(v->ch.tx_hz == v->ch.rx_hz ? 0 : v->ch.tx_hz);
+	}
+	sd.src = num;
+	sd.rx[nav] = v->ch.rx_hz;
+	sd.tx[nav] = v->ch.tx_hz != 0 ? v->ch.tx_hz : v->ch.rx_hz;
+	sd.hold_ms = sd.now + HOLD_MS;
+	return true;
+}
+
+// The mode the side menu rests on: its own frequencies come back with it
+static void settle(const radio_view_t *v)
+{
+	sd.pending = false;
+	if (sd.nav >= SIDE_MODES)
+		return;
+	uint8_t mode = nav_mode[sd.nav];
+	if (v->ch.mode == mode || v->state == RS_TX)
+		return;
+	uint32_t rx = sd.rx[sd.nav], tx = sd.tx[sd.nav];
+	if (rx == 0) {
+		rx = v->ch.rx_hz;	// the first time in this mode: where the radio is
+		tx = v->ch.tx_hz != 0 ? v->ch.tx_hz : rx;
+	}
+	sd.src = 0;
+	if (!v->vfo)
+		radio_req_vfo(true);
+	if (!ui_svc_vfo_mode(mode, VFO_VARIANT_DEFAULT)) {
+		ui_toast("MODE NOT AVAILABLE");
+		return;
+	}
+	radio_req_vfo_set(rx);
+	radio_req_vfo_tx(tx == rx ? 0 : tx);
+	sd.hold_ms = sd.now + HOLD_MS;
+	changed();
+}
+
+void ui_side_menu_step(int dir)
+{
+	close_all();
+	sd.keys = false;
+	sd.cur = 0;
+	sd.nav = (uint8_t)((sd.nav + NAV_COUNT + dir) % NAV_COUNT);
+	sd.pending = sd.nav < SIDE_MODES;
+	sd.nav_ms = sd.now;
+	ui_dirty();
+}
+
+// --- the stored values ---
+
+static uint8_t *put32(uint8_t *p, uint32_t x)
+{
+	for (int i = 0; i < 4; i++)
+		*p++ = (uint8_t)(x >> (8 * i));
+	return p;
+}
+
+static uint32_t get32(const uint8_t *p)
+{
+	return p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+}
+
+static void store(void)
+{
+	uint8_t b[SIDE_KV_LEN];
+	uint8_t *p = b;
+	memset(b, 0, sizeof b);
+	*p++ = SIDE_KV_VERSION;
+	*p++ = sd.nav;
+	for (int i = 0; i < SIDE_MODES; i++) {
+		p = put32(p, sd.rx[i]);
+		p = put32(p, sd.tx[i]);
+	}
+	uint8_t *m = p;
+#if CONFIG_P25
+	radio_p25_settings_t p25;
+	radio_p25_settings(&p25);
+	m = put32(put32(put32(m, p25.rx_nac | (uint32_t)p25.tx_nac << 16), p25.tx_dst), p25.rx_tgid);
+#endif
+	p += 12;
+	m = p;
+#if CONFIG_NXDN
+	radio_nxdn_settings_t nx;
+	radio_nxdn_settings(&nx);
+	m = put32(put32(put32(m, nx.rx_ran | (uint32_t)nx.tx_ran << 8 | (nx.rate9600 ? 1u << 16 : 0)), nx.tx_dst), nx.rx_gid);
+#endif
+	p += 12;
+	m = p;
+#if CONFIG_M17
+	radio_m17_settings_t m17;
+	radio_m17_settings(&m17);
+	*m++ = m17.can;
+	memcpy(m, m17.dest, strlen(m17.dest) < 9 ? strlen(m17.dest) : 9);
+#endif
+	p += 10;
+#if CONFIG_DSTAR
+	dstar_route_t r;
+	dstar_vfo_route_get(&r);
+	for (int i = 0; i < DSTAR_ROUTE_FIELDS; i++)
+		memcpy(p + 8 * i, r.call[i], strlen(r.call[i]));
+#endif
+	(void)m;
+	if (ui_svc_side_store(b, sizeof b))
+		sd.changed = false;
+	else
+		sd.change_ms = sd.now;	// a write is going on: later
+}
+
+static void load(void)
+{
+	uint8_t b[SIDE_KV_LEN];
+	sd.loaded = true;
+	int n = codeplug_kv_get(SIDE_KV_KEY, b, sizeof b);
+	if (n != (int)sizeof b || b[0] != SIDE_KV_VERSION) {
+		// The first start: hear every talkgroup, as nothing is programmed that could pick them
+#if CONFIG_DMR
+		ui_svc_setting_set(UI_SET_HEAR_ALL_DEFAULT, 1);
+		ui_apply_setting(UI_SET_HEAR_ALL_DEFAULT, 1);
+#endif
+		return;
+	}
+	const uint8_t *p = b + 2;
+	for (int i = 0; i < SIDE_MODES; i++, p += 8) {
+		uint32_t rx = get32(p), tx = get32(p + 4);
+		if (board_in_band(rx, false)) {
+			sd.rx[i] = rx;
+			sd.tx[i] = tx;
+		}
+	}
+#if CONFIG_P25
+	radio_p25_settings_t p25;
+	radio_p25_settings(&p25);
+	p25.rx_nac = (uint16_t)(get32(p) & 0xFFFu);
+	p25.tx_nac = (uint16_t)(get32(p) >> 16 & 0xFFFu);
+	p25.tx_dst = get32(p + 4);
+	p25.rx_tgid = (uint16_t)get32(p + 8);
+	p25.unit_call = false;
+	radio_req_p25_settings(&p25);
+#endif
+	p += 12;
+#if CONFIG_NXDN
+	radio_nxdn_settings_t nx;
+	radio_nxdn_settings(&nx);
+	nx.rx_ran = p[0] & 63u;
+	nx.tx_ran = p[1] & 63u;
+	nx.rate9600 = (p[2] & 1u) != 0;
+	nx.tx_dst = (uint16_t)get32(p + 4);
+	nx.rx_gid = (uint16_t)get32(p + 8);
+	nx.unit_call = false;
+	radio_req_nxdn_settings(&nx);
+#endif
+	p += 12;
+#if CONFIG_M17
+	radio_m17_settings_t m17;
+	m17.can = p[0] & 15u;
+	memcpy(m17.dest, p + 1, 9);
+	m17.dest[9] = 0;
+	radio_req_m17_settings(&m17);
+#endif
+	p += 10;
+#if CONFIG_DSTAR
+	dstar_route_t r;
+	for (int i = 0; i < DSTAR_ROUTE_FIELDS; i++) {
+		memcpy(r.call[i], p + 8 * i, 8);
+		r.call[i][8] = 0;
+	}
+	dstar_vfo_route_set(&r);
+#endif
+}
+
+// --- values ---
+
+static uint32_t freq_rx(const radio_view_t *v)
+{
+	return sd.pending && sd.nav < SIDE_MODES && sd.rx[sd.nav] != 0 && v->ch.mode != nav_mode[sd.nav] ?
+		sd.rx[sd.nav] : v->ch.rx_hz;
+}
+
+static uint32_t freq_tx(const radio_view_t *v)
+{
+	if (sd.pending && sd.nav < SIDE_MODES && sd.rx[sd.nav] != 0 && v->ch.mode != nav_mode[sd.nav])
+		return sd.tx[sd.nav];
+	uint32_t tx = radio_tx_frequency(v);
+	return tx != 0 ? tx : v->ch.rx_hz;
+}
+
+static void sb_freq5(sbuf_t *b, uint32_t hz)
+{
+	sb_u32(b, hz / 1000000u, 3);
+	sb_chr(b, '.');
+	sb_u32(b, hz % 1000000u / 10u, 5);
+}
+
+static void sb_shift(sbuf_t *b, int32_t khz)
+{
+	if (khz == 0) {
+		sb_str(b, "SIMPLEX");
+		return;
+	}
+	sb_chr(b, khz < 0 ? '-' : '+');
+	uint32_t a = (uint32_t)(khz < 0 ? -khz : khz);
+	sb_u32(b, a / 1000u, 1);
+	sb_chr(b, '.');
+	sb_u32(b, a % 1000u, 3);
+}
+
+static int32_t shift_khz(const radio_view_t *v)
+{
+	return ((int32_t)freq_tx(v) - (int32_t)freq_rx(v)) / 1000;
+}
+
+static const int16_t shifts[] = { 0, -600, -7600, 600, 7600 };
+
+// The usual repeater offsets of the IARU Region 1 band plans in Austria and Germany, by the repeater's output
+static int32_t auto_shift(uint32_t hz)
+{
+	if (hz >= 145575000u && hz <= 145793750u)
+		return -600;
+	if (hz >= 438650000u && hz <= 439425000u)
+		return -7600;
+	return 0;
+}
+
+static bool listen_all(const radio_view_t *v)
+{
+#if CONFIG_P25
+	if (v->ch.mode == RADIO_MODE_P25) {
+		radio_p25_settings_t s;
+		radio_p25_settings(&s);
+		return s.rx_tgid == 0;
+	}
+#endif
+#if CONFIG_NXDN
+	if (v->ch.mode == RADIO_MODE_NXDN) {
+		radio_nxdn_settings_t s;
+		radio_nxdn_settings(&s);
+		return s.rx_gid == 0;
+	}
+#endif
+#if CONFIG_DMR
+	return v->dmr.hear_all_latch;
+#else
+	return true;
+#endif
+}
+
+static void field_text(const radio_view_t *v, field_t f, char *out, size_t len)
+{
+	sbuf_t b;
+	sb_init(&b, out, len);
+	// Not on the mode yet: its values are not known
+	if (sd.nav < SIDE_MODES && v->ch.mode != nav_mode[sd.nav] && f != F_SHIFT && f != F_POWER) {
+		sb_str(&b, "-");
+		return;
+	}
+	switch (f) {
+	case F_SHIFT: sb_shift(&b, shift_khz(v)); break;
+#if CONFIG_DMR
+	case F_TS:
+		sb_str(&b, "TS ");
+		sb_u32(&b, v->dmr.active && v->dmr.ts ? v->dmr.ts : v->ch.timeslot == 2 ? 2u : 1u, 1);
+		break;
+	case F_CC: sb_u32(&b, v->dmr.active ? v->dmr.cc : v->ch.color_code, 1); break;
+#endif
+	case F_TG: {
+		uint32_t id = talk_id(v);
+		if (id != 0)
+			sb_u32(&b, id, 1);
+		else
+			sb_str(&b, "PRIVATE");
+		break;
+	}
+	case F_LISTEN: sb_str(&b, listen_all(v) ? "ALL TGS" : "TG ONLY"); break;
+	case F_POWER: sb_str(&b, ui_power_name(v->power, v->ch.tx_hz)); break;
+	case F_TXTONE:
+	case F_RXTONE: {
+		const subtone_t *t = f == F_TXTONE ? &v->ch.tx_tone : &v->ch.rx_tone;
+		if (t->type == TONE_NONE)
+			sb_str(&b, "OFF");
+		else
+			sb_tone(&b, t);
+		break;
+	}
+	case F_WIDTH: sb_str(&b, v->ch.bw == RADIO_BW_25K ? "25 KHZ" : "12.5 KHZ"); break;
+	case F_SQUELCH: sb_u32(&b, v->squelch, 1); break;
+#if CONFIG_M17
+	case F_CAN: sb_u32(&b, v->m17.tx_can, 1); break;
+#endif
+	case F_DEST:
+#if CONFIG_M17
+		if (v->ch.mode == RADIO_MODE_M17)
+			sb_str(&b, v->m17.talk[0] ? v->m17.talk : "ALL");
+#endif
+#if CONFIG_YSF
+		if (v->ch.mode == RADIO_MODE_YSF)
+			sb_str(&b, v->ysf.talk[0] ? v->ysf.talk : "ALL");
+#endif
+		break;
+#if CONFIG_NXDN
+	case F_RATE: sb_str(&b, (v->nxdn.flags & RADIO_NXDN_9600) ? "NXDN96" : "NXDN48"); break;
+	case F_RAN:
+		if (v->nxdn.rx_ran == 0)
+			sb_str(&b, "ANY");
+		else
+			sb_u32(&b, v->nxdn.tx_ran, 1);
+		break;
+#endif
+#if CONFIG_P25
+	case F_NAC:
+		if (v->p25.rx_nac == P25_NAC_ANY)
+			sb_str(&b, "ANY");
+		else
+			sb_hex(&b, v->p25.tx_nac, 3);
+		break;
+#endif
+#if CONFIG_YSF
+	case F_TYPE:
+		sb_str(&b, v->ysf.tx_dt == YSF_DT_VD_MODE1 ? "V/D-1" : v->ysf.tx_dt == YSF_DT_VOICE_FR ? "VW" : "DN");
+		break;
+	case F_DGID: sb_u32(&b, v->ysf.tx_dgid, 2); break;
+#endif
+#if CONFIG_DSTAR
+	case F_UR:
+	case F_RPT1:
+	case F_RPT2: {
+		dstar_route_t r;
+		if (v->vfo)
+			dstar_vfo_route_get(&r);
+		else
+			dstar_channel_read(v->channel_number, &v->ch, &r);
+		const char *c = r.call[f - F_UR];
+		sb_str(&b, c[0] ? c : f == F_UR ? "CQCQCQ" : "DIRECT");
+		break;
+	}
+#endif
+	case F_CALL: {
+		char n[17];
+		ui_svc_name_get(UI_NAME_RADIO, n);
+		sb_str(&b, n[0] ? n : "SET IT");
+		break;
+	}
+	case F_DMRID: {
+		int32_t id = ui_svc_setting_get(UI_SET_DMR_ID);
+		if (id == 0)
+			sb_str(&b, "SET IT");
+		else
+			sb_u32(&b, (uint32_t)id, 1);
+		break;
+	}
+	case F_NXDNID: sb_u32(&b, ui_svc_mode_id_get(CODEPLUG_KIND_NXDN), 1); break;
+	case F_P25ID: sb_u32(&b, ui_svc_mode_id_get(CODEPLUG_KIND_P25), 1); break;
+	case F_LIGHT:
+		sb_u32(&b, ui_st.brightness, 1);
+		sb_str(&b, " %");
+		break;
+	case F_MIC: sb_i32(&b, ui_svc_setting_get(UI_SET_MIC_GAIN)); break;
+	case F_KEYS:
+	case F_MENU:
+	case F_MORE: sb_chr(&b, '>'); break;
+	default: break;
+	}
+	upper(out);
+}
+
+// --- changing values ---
+
+static void set_listen(const radio_view_t *v, bool all)
+{
+	uint32_t tg = talk_id(v);
+	(void)tg;
+#if CONFIG_P25
+	if (v->ch.mode == RADIO_MODE_P25) {
+		radio_p25_settings_t s;
+		if (!to_vfo(v))
+			return;
+		radio_p25_settings(&s);
+		s.tx_dst = tg != 0 ? tg : s.tx_dst;
+		s.rx_tgid = all ? 0 : (uint16_t)s.tx_dst;
+		radio_req_p25_settings(&s);
+		changed();
+		return;
+	}
+#endif
+#if CONFIG_NXDN
+	if (v->ch.mode == RADIO_MODE_NXDN) {
+		radio_nxdn_settings_t s;
+		if (!to_vfo(v))
+			return;
+		radio_nxdn_settings(&s);
+		s.tx_dst = tg != 0 ? (uint16_t)tg : s.tx_dst;
+		s.rx_gid = all ? 0 : s.tx_dst;
+		radio_req_nxdn_settings(&s);
+		changed();
+		return;
+	}
+#endif
+#if CONFIG_DMR
+	ui_svc_hear_all(all);
+	ui_st.hear_all = all;
+	ui_svc_setting_set(UI_SET_HEAR_ALL_DEFAULT, all);
+	ui_apply_setting(UI_SET_HEAR_ALL_DEFAULT, all);
+#endif
+}
+
+static void set_tg(const radio_view_t *v, uint32_t id)
+{
+	uint32_t max = v->ch.mode == RADIO_MODE_DMR ? CODEPLUG_DMR_ID_MAX : 0xFFFFu;
+	if (id == 0 || id > max) {
+		ui_toast("NOT A TALKGROUP");
+		return;
+	}
+	if (v->ch.mode == RADIO_MODE_DMR) {
+		ui_svc_talk_to(id, false, UI_TALK_TEMPORARY);
+		return;
+	}
+	bool follow = !listen_all(v);
+	if (!ui_svc_air_target(id)) {
+		ui_toast("NOT ON THIS CHANNEL");
+		return;
+	}
+	if (follow && v->vfo) {		// "TG only" means the one PTT calls
+#if CONFIG_P25
+		if (v->ch.mode == RADIO_MODE_P25) {
+			radio_p25_settings_t s;
+			radio_p25_settings(&s);
+			s.tx_dst = id;
+			s.rx_tgid = (uint16_t)id;
+			radio_req_p25_settings(&s);
+		}
+#endif
+#if CONFIG_NXDN
+		if (v->ch.mode == RADIO_MODE_NXDN) {
+			radio_nxdn_settings_t s;
+			radio_nxdn_settings(&s);
+			s.tx_dst = s.rx_gid = (uint16_t)id;
+			radio_req_nxdn_settings(&s);
+		}
+#endif
+	}
+	changed();
+}
+
+static void set_shift(const radio_view_t *v, int32_t khz)
+{
+	uint32_t rx = v->ch.rx_hz, tx = (uint32_t)((int32_t)rx + khz * 1000);
+	if (khz != 0 && !board_in_band(tx, true)) {
+		ui_toast("TX OUT OF BAND");
+		return;
+	}
+	if (!to_vfo(v))
+		return;
+	radio_req_vfo_tx(khz == 0 ? 0 : tx);
+	sd.rx[mode_nav(v->ch.mode)] = rx;
+	sd.tx[mode_nav(v->ch.mode)] = tx;
+	changed();
+}
+
+static void set_freq(const radio_view_t *v, uint32_t hz)
+{
+	if (!to_vfo(v))
+		return;
+	int32_t khz = auto_shift(hz);
+	uint32_t tx = (uint32_t)((int32_t)hz + khz * 1000);
+	radio_req_vfo_set(hz);
+	radio_req_vfo_tx(khz == 0 ? 0 : tx);
+	sd.rx[mode_nav(v->ch.mode)] = hz;
+	sd.tx[mode_nav(v->ch.mode)] = tx;
+	sd.hold_ms = sd.now + HOLD_MS;
+	changed();
+	if (khz != 0) {
+		sbuf_t b;
+		sb_init(&b, msg, sizeof msg);
+		sb_str(&b, "AUTO SHIFT ");
+		sb_shift(&b, khz);
+		ui_toast(msg);
+	}
+}
+
+#if CONFIG_M17
+static void set_m17(const radio_view_t *v, int can, const char *dest)
+{
+	radio_m17_settings_t s = { .can = v->m17.tx_can };
+	str_copy(s.dest, sizeof s.dest, v->m17.talk);
+	if (!to_vfo(v))
+		return;
+	if (can >= 0)
+		s.can = (uint8_t)can;
+	if (dest != NULL)
+		str_copy(s.dest, sizeof s.dest, dest);
+	radio_req_m17_settings(&s);
+	changed();
+}
+#endif
+
+#if CONFIG_DSTAR
+static void set_route(const radio_view_t *v, int which, const char *text)
+{
+	if (!to_vfo(v))
+		return;
+	dstar_route_t r;
+	dstar_vfo_route_get(&r);
+	str_copy(r.call[which], sizeof r.call[which], text);
+	if (which == DSTAR_RPT1 && text[0] && r.call[DSTAR_RPT2][0] == 0) {
+		// The gateway goes with the repeater: RPT2 is its call with module G
+		size_t n = strlen(text);
+		memcpy(r.call[DSTAR_RPT2], r.call[DSTAR_RPT1], sizeof r.call[DSTAR_RPT2]);
+		if (n >= 2 && text[n - 2] == ' ')
+			r.call[DSTAR_RPT2][n - 1] = 'G';
+	}
+	if (which != DSTAR_UR && text[0] == 0)	// both or none
+		r.call[DSTAR_RPT1][0] = r.call[DSTAR_RPT2][0] = 0;
+	if (!dstar_vfo_route_set(&r)) {
+		ui_toast("CALL, SPACE, MODULE");	// "OE4XYZ B"
+		return;
+	}
+	changed();
+}
+#endif
+
+static void zone_go(const radio_view_t *v, int dir)
+{
+	uint16_t n = codeplug_zone_count();
+	if (n == 0)
+		return;
+	uint16_t z = (uint16_t)((v->zone_index + n + dir) % n);
+	char name[CODEPLUG_NAME_LEN + 1];
+	radio_req_zone(z);
+	sd.src = 0;
+	if (codeplug_zone_name(z, name)) {
+		upper(name);
+		toast2("ZONE ", name);
+	}
+}
+
+static void set_setting(uint8_t id, int32_t val, int32_t lo, int32_t hi)
+{
+	val = val < lo ? lo : val > hi ? hi : val;
+	ui_svc_setting_set(id, val);
+	ui_apply_setting(id, val);
+}
+
+static void step_key_fn(int dir)
+{
+	uint8_t id = (uint8_t)(UI_SET_KEY_FIRST + sd.cur);
+	int32_t val = ui_svc_setting_get(id);
+	for (int i = 0; i < KEYFN_COUNT; i++) {
+		val = (val + KEYFN_COUNT + dir) % KEYFN_COUNT;
+		if (ui_svc_key_offered(id, val)) {
+			ui_svc_setting_set(id, val);
+			return;
+		}
+	}
+}
+
+static bool key_fixed(uint8_t row)
+{
+	return row < 2u * KEYASSIGN_MENU_KEYS && (row & 1u) == 0;
+}
+
+static void step(const radio_view_t *v, int dir)
+{
+	if (sd.keys) {
+		if (key_fixed(sd.cur))
+			ui_toast("FIXED: SIDE MENU");
+		else
+			step_key_fn(dir);
+		return;
+	}
+	field_t f = field();
+	switch (f) {
+	case F_FREQ:
+		if (v->vfo)
+			radio_req_vfo_step((int8_t)dir);
+		else
+			radio_req_channel_step((int8_t)dir);
+		changed();
+		break;
+	case F_SHIFT: {
+		int32_t k = shift_khz(v);
+		int n = sizeof shifts / sizeof shifts[0], i = 0;
+		while (i < n && shifts[i] != k)
+			i++;
+		set_shift(v, shifts[i == n ? 0 : (i + n + dir) % n]);
+		break;
+	}
+#if CONFIG_DMR
+	case F_TS: ui_svc_dmr_timeslot((v->dmr.active && v->dmr.ts ? v->dmr.ts : v->ch.timeslot) == 2 ? 1 : 2); break;
+	case F_CC: ui_svc_dmr_color_code((uint8_t)(((v->dmr.active ? v->dmr.cc : v->ch.color_code) + 16 + dir) & 15)); break;
+#endif
+	case F_TG: {
+		uint32_t id = talk_id(v) + (uint32_t)dir;
+		if (id != 0)
+			set_tg(v, id);
+		break;
+	}
+	case F_LISTEN: set_listen(v, !listen_all(v)); break;
+	case F_POWER: radio_req_power((int8_t)dir); break;
+	case F_TXTONE:
+	case F_RXTONE:
+		radio_req_tone(f == F_TXTONE ? RADIO_TONE_TX : RADIO_TONE_RX,
+			       tones_step(f == F_TXTONE ? &v->ch.tx_tone : &v->ch.rx_tone, dir));
+		break;
+	case F_WIDTH: radio_req_bandwidth(v->ch.bw == RADIO_BW_25K ? RADIO_BW_12K5 : RADIO_BW_25K); break;
+	case F_SQUELCH:
+		if ((dir > 0 && v->squelch < 9) || (dir < 0 && v->squelch > 0))
+			radio_req_squelch((int8_t)dir);
+		break;
+#if CONFIG_M17
+	case F_CAN: set_m17(v, (v->m17.tx_can + 16 + dir) & 15, NULL); break;
+#endif
+#if CONFIG_NXDN
+	case F_RATE:
+		if (to_vfo(v)) {
+			ui_svc_vfo_mode(RADIO_MODE_NXDN, (v->nxdn.flags & RADIO_NXDN_9600) ? VFO_VARIANT_FIRST :
+					VFO_VARIANT_SECOND);
+			changed();
+		}
+		break;
+	case F_RAN:
+		ui_svc_air_code((uint32_t)(((v->nxdn.rx_ran == 0 ? 0 : v->nxdn.tx_ran) + 64 + dir) & 63));
+		changed();
+		break;
+#endif
+#if CONFIG_P25
+	case F_NAC: {
+		uint32_t nac = (uint32_t)(v->p25.tx_nac + dir) & 0xFFFu;
+		if (nac == P25_NAC_REPEAT_ANY)
+			nac = (nac + (uint32_t)dir) & 0xFFFu;
+		ui_svc_air_code(nac);
+		changed();
+		break;
+	}
+#endif
+#if CONFIG_YSF
+	case F_TYPE: {
+		static const uint8_t t[] = { YSF_DT_VD_MODE2, YSF_DT_VOICE_FR, YSF_DT_VD_MODE1 };
+		int i = v->ysf.tx_dt == YSF_DT_VOICE_FR ? 1 : v->ysf.tx_dt == YSF_DT_VD_MODE1 ? 2 : 0;
+		if (!v->vfo)
+			ui_toast("SET IN CHANNEL EDITOR");
+		else if (ui_svc_ysf_dt(t[(i + 3 + dir) % 3]))
+			changed();
+		break;
+	}
+	case F_DGID: ui_svc_air_code((uint32_t)((v->ysf.tx_dgid + 100 + dir) % 100)); break;
+#endif
+	case F_LIGHT: set_setting(UI_SET_BRIGHTNESS, ui_st.brightness + 10 * dir, 10, 100); break;
+	case F_MIC: set_setting(UI_SET_MIC_GAIN, ui_svc_setting_get(UI_SET_MIC_GAIN) + dir, 1, 9); break;
+	default: break;
+	}
+}
+
+// --- typing ---
+
+static bool is_text(const radio_view_t *v, field_t f)
+{
+	(void)v;
+	return f == F_UR || f == F_RPT1 || f == F_RPT2 || f == F_DEST || f == F_CALL;
+}
+
+static uint8_t entry_max(const radio_view_t *v, field_t f)
+{
+	switch (f) {
+	case F_FREQ: return 8;
+	case F_SHIFT: return 6;		// the sign and 5 digits of kHz
+	case F_TG: return v->ch.mode == RADIO_MODE_DMR ? 8 : 5;
+	case F_CC: case F_CAN: case F_RAN: case F_DGID: return 2;
+	case F_NAC: return 3;
+	case F_TXTONE: case F_RXTONE: return 4;
+	case F_UR: case F_RPT1: case F_RPT2: case F_CALL: return 8;
+	case F_DEST: return v->ch.mode == RADIO_MODE_M17 ? 9 : 10;
+	case F_DMRID: case F_P25ID: return 8;
+	case F_NXDNID: return 5;
+	default: return 0;
+	}
+}
+
+static void entry_start(void)
+{
+	sd.typing = true;
+	sd.len = 0;
+	sd.text[0] = 0;
+	sd.tap = 0;
+}
+
+static void entry_add(char c, uint8_t max)
+{
+	if (sd.len < max) {
+		sd.text[sd.len++] = c;
+		sd.text[sd.len] = 0;
+	}
+}
+
+static const char *const tap_keys[10] = { " 0", "1/", "ABC2", "DEF3", "GHI4", "JKL5", "MNO6", "PQRS7", "TUV8", "WXYZ9" };
+
+static void type_letter(int d, uint8_t max)
+{
+	const char *set = tap_keys[d];
+	if (sd.tap == d + 1 && sd.now - sd.tap_ms < TAP_MS && sd.len > 0) {
+		sd.tap_i = (uint8_t)((sd.tap_i + 1u) % strlen(set));
+		sd.text[sd.len - 1] = set[sd.tap_i];
+	} else {
+		sd.tap_i = 0;
+		entry_add(set[0], max);
+	}
+	sd.tap = (uint8_t)(d + 1);
+	sd.tap_ms = sd.now;
+}
+
+static void type_digit(const radio_view_t *v, int d)
+{
+	if (sd.keys) {
+		if (key_fixed(sd.cur))
+			ui_toast("FIXED: SIDE MENU");
+		return;
+	}
+	field_t f = field();
+	uint8_t max = entry_max(v, f);
+	// The values with a key of their own
+	if (f == F_TS && (d == 1 || d == 2)) {
+		ui_svc_dmr_timeslot((uint8_t)d);
+		return;
+	}
+	if (f == F_SQUELCH) {
+		for (int n = d - v->squelch; n != 0; n += n > 0 ? -1 : 1)
+			radio_req_squelch(n > 0 ? 1 : -1);
+		return;
+	}
+	if (max == 0)
+		return;
+	if (!sd.typing) {
+		entry_start();
+		if (f == F_SHIFT)
+			entry_add('-', max);
+	}
+	if (is_text(v, f))
+		type_letter(d, max);
+	else
+		entry_add((char)('0' + d), max);
+}
+
+static uint32_t entry_number(uint32_t base)
+{
+	uint32_t n = 0;
+	for (uint8_t i = 0; i < sd.len; i++) {
+		char c = sd.text[i];
+		if (c >= '0' && c <= '9')
+			n = n * base + (uint32_t)(c - '0');
+		else if (base == 16 && c >= 'A' && c <= 'F')
+			n = n * base + (uint32_t)(c - 'A' + 10);
+	}
+	return n;
+}
+
+static void commit(const radio_view_t *v)
+{
+	field_t f = field();
+	uint32_t n = entry_number(f == F_NAC ? 16 : 10);
+	char text[ENTRY_MAX + 1];
+	uint8_t len = sd.len;
+	while (len > 0 && sd.text[len - 1] == ' ')
+		len--;
+	memcpy(text, sd.text, len);
+	text[len] = 0;
+	bool empty = len == 0 || (f == F_SHIFT && len < 2);
+	close_all();
+	if (empty && !is_text(v, f))
+		return;
+	switch (f) {
+	case F_FREQ: {
+		for (uint8_t i = len; i < 8; i++)
+			n *= 10u;
+		uint32_t hz = n * 10u;
+		if (len < 3 || n > 99999999u || !board_in_band(hz, false))
+			ui_toast("OUT OF BAND");
+		else
+			set_freq(v, hz);
+		break;
+	}
+	case F_SHIFT: set_shift(v, text[0] == '-' ? -(int32_t)n : (int32_t)n); break;
+	case F_TG: set_tg(v, n); break;
+#if CONFIG_DMR
+	case F_CC:
+		if (!ui_svc_dmr_color_code((uint8_t)(n > 15 ? 16 : n)))
+			ui_toast("0 TO 15");
+		break;
+#endif
+#if CONFIG_M17
+	case F_CAN:
+		if (n > 15)
+			ui_toast("0 TO 15");
+		else
+			set_m17(v, (int)n, NULL);
+		break;
+#endif
+	case F_RAN:
+	case F_DGID:
+	case F_NAC:
+		if (!ui_svc_air_code(n))
+			ui_toast("NOT POSSIBLE");
+		changed();
+		break;
+	case F_TXTONE:
+	case F_RXTONE: {
+		subtone_t t = { .type = n == 0 ? TONE_NONE : TONE_CTCSS, .value = (uint16_t)n };
+		if (!tones_valid(&t))
+			ui_toast("NOT A CTCSS TONE");
+		else
+			radio_req_tone(f == F_TXTONE ? RADIO_TONE_TX : RADIO_TONE_RX, t);
+		break;
+	}
+	case F_DEST:
+#if CONFIG_M17
+		if (v->ch.mode == RADIO_MODE_M17) {
+			set_m17(v, -1, text[0] ? text : "ALL");
+			break;
+		}
+#endif
+		ui_svc_ysf_destination(text);
+		break;
+#if CONFIG_DSTAR
+	case F_UR:
+	case F_RPT1:
+	case F_RPT2: set_route(v, f - F_UR, text); break;
+#endif
+	case F_CALL:
+		if (!empty && !ui_svc_name_set(UI_NAME_RADIO, text))
+			ui_toast("BUSY: TRY AGAIN");
+		break;
+	case F_DMRID:
+		if (n > CODEPLUG_DMR_ID_MAX)
+			ui_toast("NOT A DMR ID");
+		else
+			ui_svc_setting_set(UI_SET_DMR_ID, (int32_t)n);
+		break;
+	case F_NXDNID:
+	case F_P25ID:
+		if (!ui_svc_mode_id_set(f == F_P25ID ? CODEPLUG_KIND_P25 : CODEPLUG_KIND_NXDN, n))
+			ui_toast("NOT POSSIBLE");
+		break;
+	default: break;
+	}
+}
+
+// --- lists over the fields ---
+
+static uint16_t list_count(const radio_view_t *v)
+{
+	(void)v;
+	if (sd.list == LIST_SAVE)
+		return 3;
+	if (sd.list == LIST_ZONE)
+		return (uint16_t)(codeplug_zone_count() + 1u);
+	switch (field()) {
+	case F_SHIFT: return sizeof shifts / sizeof shifts[0];
+	case F_TS: case F_LISTEN: case F_WIDTH: case F_RATE: return 2;
+	case F_POWER: return board.power_count;
+	case F_TYPE: return 3;
+	default: return 0;
+	}
+}
+
+static void list_text(const radio_view_t *v, uint16_t i, char *out, size_t len)
+{
+	sbuf_t b;
+	sb_init(&b, out, len);
+	if (sd.list == LIST_SAVE) {
+		sb_str(&b, i == 0 ? "SAVE AS NEW" : i == 1 ? "OVERWRITE" : "UNDO EDITS");
+		return;
+	}
+	if (sd.list == LIST_ZONE) {
+		char name[CODEPLUG_NAME_LEN + 1] = "";
+		if (i >= codeplug_zone_count())
+			sb_str(&b, "+ NEW ZONE");
+		else if (codeplug_zone_name(i, name))
+			sb_str(&b, name);
+		upper(out);
+		return;
+	}
+	switch (field()) {
+	case F_SHIFT: sb_shift(&b, shifts[i]); break;
+	case F_TS: sb_str(&b, i ? "TS 2" : "TS 1"); break;
+	case F_LISTEN: sb_str(&b, i ? "TG ONLY" : "ALL TGS"); break;
+	case F_WIDTH: sb_str(&b, i ? "25 KHZ" : "12.5 KHZ"); break;
+	case F_RATE: sb_str(&b, i ? "NXDN96" : "NXDN48"); break;
+	case F_TYPE: sb_str(&b, i == 0 ? "DN" : i == 1 ? "VW" : "V/D-1"); break;
+	case F_POWER: sb_str(&b, ui_power_name((uint8_t)i, v->ch.tx_hz)); break;
+	default: break;
+	}
+	upper(out);
+}
+
+static void list_open(const radio_view_t *v)
+{
+	sd.list = LIST_FIELD;
+	char now[20], row[20];
+	field_text(v, field(), now, sizeof now);
+	sd.pick = 0;
+	for (uint16_t i = 0; i < list_count(v); i++) {
+		list_text(v, i, row, sizeof row);
+		if (strcmp(now, row) == 0)
+			sd.pick = (uint8_t)i;
+	}
+}
+
+static void save_now(const radio_view_t *v, uint16_t number, uint16_t zone)
+{
+	static channel_t ch;	// too big for the UI task's stack
+	ch = v->ch;
+	ch.power = v->power;
+	uint32_t tg = talk_id(v);
+	sbuf_t b;
+	sb_init(&b, ch.name, sizeof ch.name);
+	sb_str(&b, nav_name[mode_nav(v->ch.mode)]);
+	sb_chr(&b, ' ');
+	if (tg != 0) {
+		sb_u32(&b, tg, 1);
+	} else {
+		sb_u32(&b, v->ch.rx_hz / 1000000u, 3);
+		sb_chr(&b, '.');
+		sb_u32(&b, v->ch.rx_hz % 1000000u / 1000u, 3);
+	}
+	ui_toast(ui_svc_side_save(&ch, number, zone, tg) ? "SAVING" : "BUSY: TRY AGAIN");
+}
+
+static void undo(const radio_view_t *v)
+{
+	if (v->vfo) {
+		radio_req_vfo(false);
+	} else {
+		radio_req_clear_temporary();
+		ui_svc_talk_to(0, false, UI_TALK_DEFAULT);
+	}
+	sd.src = 0;
+	ui_toast("EDITS UNDONE");
+}
+
+static void list_take(const radio_view_t *v)
+{
+	uint8_t i = sd.pick, list = sd.list;
+	field_t f = field();
+	sd.list = LIST_NONE;
+	if (list == LIST_SAVE) {
+		if (i == 0) {
+			if (!to_vfo(v))
+				return;
+			sd.list = LIST_ZONE;
+			sd.pick = (uint8_t)v->zone_index;
+		} else if (i == 1) {
+			uint16_t num = v->vfo ? sd.src : v->channel_number;
+			if (v->vfo)
+				save_now(v, num, 0);
+			else
+				ui_try_save_channel();
+		} else {
+			undo(v);
+		}
+		return;
+	}
+	if (list == LIST_ZONE) {
+		save_now(v, 0, i >= codeplug_zone_count() ? SIDE_ZONE_NEW : i);
+		return;
+	}
+	switch (f) {
+	case F_SHIFT: set_shift(v, shifts[i]); break;
+#if CONFIG_DMR
+	case F_TS: ui_svc_dmr_timeslot((uint8_t)(i + 1u)); break;
+#endif
+	case F_LISTEN: set_listen(v, i == 0); break;
+	case F_WIDTH: radio_req_bandwidth(i ? RADIO_BW_25K : RADIO_BW_12K5); break;
+	case F_POWER:
+		for (int n = i - v->power; n != 0; n += n > 0 ? -1 : 1)
+			radio_req_power(n > 0 ? 1 : -1);
+		break;
+#if CONFIG_NXDN
+	case F_RATE:
+		if (to_vfo(v)) {
+			ui_svc_vfo_mode(RADIO_MODE_NXDN, i ? VFO_VARIANT_SECOND : VFO_VARIANT_FIRST);
+			changed();
+		}
+		break;
+#endif
+#if CONFIG_YSF
+	case F_TYPE:
+		if (!v->vfo)
+			ui_toast("SET IN CHANNEL EDITOR");
+		else if (ui_svc_ysf_dt(i == 0 ? YSF_DT_VD_MODE2 : i == 1 ? YSF_DT_VOICE_FR : YSF_DT_VD_MODE1))
+			changed();
+		break;
+#endif
+	default: break;
+	}
+}
+
+// --- keys ---
+
+static void select_key(const radio_view_t *v)
+{
+	if (sd.typing) {
+		commit(v);
+		return;
+	}
+	if (sd.list != LIST_NONE) {
+		list_take(v);
+		return;
+	}
+	if (sd.nav == NAV_ZONES) {
+		radio_req_vfo(false);
+		radio_req_zone(sd.cur);
+		sd.src = 0;
+		sd.nav = NAV_CHAN;
+		sd.cur = 0;
+		return;
+	}
+	if (sd.nav == NAV_CHAN) {
+		if (sd.cur >= v->zone_size)
+			return;
+		radio_req_vfo(false);
+		radio_req_zone_pos(sd.cur);
+		sd.src = 0;
+		sd.seen_ch = 0;		// the menu follows to the channel's mode (tick)
+		sd.hold_ms = sd.now + HOLD_MS;
+		return;
+	}
+	if (sd.keys) {
+		step(v, 1);
+		return;
+	}
+	field_t f = field();
+	if (f == F_KEYS) {
+		sd.keys = true;
+		sd.cur = 0;
+	} else if (f == F_MENU) {
+		ui_push(SCR_HUB, 0);
+	} else if (f == F_MORE) {
+		ui_push(SCR_SETTINGS, 0);
+	} else if (f == F_TG && v->ch.mode == RADIO_MODE_DMR && CONFIG_DMR) {
+		ui_push(SCR_PICKER, 0);		// the contacts and the calls heard
+	} else if (list_count(v) != 0) {
+		list_open(v);
+	} else if (entry_max(v, f) != 0) {
+		entry_start();
+	}
+}
+
+static void hold_select(const radio_view_t *v)
+{
+	if (sd.nav >= SIDE_MODES || sd.pending)
+		return;
+	if (sd.typing)
+		commit(v);
+	if (!v->vfo && !v->temporary) {
+		ui_toast("NOTHING CHANGED");
+		return;
+	}
+	sd.pick = 0;
+	if (!v->vfo || sd.src != 0) {
+		sd.list = LIST_SAVE;
+	} else {
+		sd.list = LIST_ZONE;
+		sd.pick = (uint8_t)v->zone_index;
+	}
+}
+
+static void back_key(const radio_view_t *v)
+{
+	if (sd.typing) {
+		sd.tap = 0;
+		if (sd.len > 0)
+			sd.text[--sd.len] = 0;
+		if (sd.len == 0 || (field() == F_SHIFT && sd.len == 1))
+			close_all();
+	} else if (sd.list != LIST_NONE) {
+		sd.list = LIST_NONE;
+	} else if (ui_st.banner.kind != UI_BANNER_NONE) {
+		ui_st.banner.kind = UI_BANNER_NONE;
+	} else if (ui_st.scanning) {
+		ui_svc_scan(false);
+		ui_st.scanning = false;
+		ui_toast("SCAN STOPPED");
+#if CONFIG_DMR
+	} else if (v->ch.mode == RADIO_MODE_DMR && v->dmr.reply_active) {
+		radio_req_reply_cancel();
+#endif
+	} else if (sd.keys) {
+		sd.keys = false;
+		sd.cur = 4;
+	} else if (sd.nav >= SIDE_MODES) {
+		sd.nav = mode_nav(v->ch.mode);
+		sd.cur = 0;
+	} else {
+		sd.cur = 0;
+	}
+}
+
+static void move(const radio_view_t *v, int dir)
+{
+	if (sd.list != LIST_NONE) {
+		uint16_t n = list_count(v);
+		sd.pick = (uint8_t)((sd.pick + n + dir) % n);
+		return;
+	}
+	if (sd.typing)
+		commit(v);
+	uint16_t n = rows(v);
+	if (n != 0)
+		sd.cur = (uint8_t)((sd.cur + n + dir) % n);
+}
+
+bool ui_side_editing(void)
+{
+	return sd.typing || sd.list != LIST_NONE || sd.nav >= SIDE_MODES;
+}
+
+bool ui_side_key(const radio_view_t *v, const input_event_t *ev)
+{
+	bool press = ev->gesture == GESTURE_PRESS || ev->gesture == GESTURE_REPEAT;
+	ui_dirty();
+	if (sd.pending && ev->action != ACT_MENU_UP && ev->action != ACT_MENU_DOWN)
+		settle(v);
+	if (ev->action >= ACT_DIGIT_0 && ev->action <= ACT_DIGIT_9) {
+		if (ev->gesture != GESTURE_PRESS)
+			return true;
+		int d = ev->action - ACT_DIGIT_0;
+		if (sd.list != LIST_NONE) {
+			if (sd.list != LIST_FIELD)
+				return true;
+			sd.list = LIST_NONE;	// typed over the list
+		}
+		if (sd.nav == NAV_CHAN || sd.nav == NAV_ZONES) {
+			if (d > 0 && d <= rows(v))
+				sd.cur = (uint8_t)(d - 1);
+			return true;
+		}
+		type_digit(v, d);
+		return true;
+	}
+	switch (ev->action) {
+	case ACT_NAV_UP:
+	case ACT_NAV_DOWN:
+		if (press || ev->gesture == GESTURE_LONG)
+			move(v, ev->action == ACT_NAV_UP ? -1 : 1);
+		return true;
+	case ACT_NAV_LEFT:
+	case ACT_NAV_RIGHT:
+	case ACT_ENC_STEP: {
+		int dir = ev->action == ACT_NAV_LEFT ? -1 : ev->action == ACT_NAV_RIGHT ? 1 : ev->value < 0 ? -1 : 1;
+		if (ui_st.scanning) {
+			ui_svc_scan_next();
+			return true;
+		}
+		if (sd.list != LIST_NONE || sd.nav == NAV_CHAN || sd.nav == NAV_ZONES) {
+			move(v, dir);
+			return true;
+		}
+		if (sd.typing)
+			commit(v);
+		for (int n = ev->action == ACT_ENC_STEP ? (ev->value < 0 ? -ev->value : ev->value) : 1; n > 0; n--)
+			step(v, dir);
+		return true;
+	}
+	case ACT_USER_1:	// P1 and P2 held
+	case ACT_USER_4:
+		if (ev->gesture == GESTURE_LONG)
+			zone_go(v, ev->action == ACT_USER_1 ? -1 : 1);
+		return true;
+	case ACT_SELECT:
+		if (ev->gesture == GESTURE_LONG)
+			hold_select(v);
+		else if (ev->gesture == GESTURE_PRESS)
+			select_key(v);
+		return true;
+	case ACT_BACK:
+		if (ev->gesture == GESTURE_PRESS)
+			back_key(v);
+		return true;
+	case ACT_CONTEXT:
+		if (ev->gesture != GESTURE_PRESS)
+			return false;
+		if (field() == F_SHIFT && sd.typing) {
+			sd.text[0] = sd.text[0] == '-' ? '+' : '-';
+		} else if (field() == F_SHIFT) {
+			set_shift(v, -shift_khz(v));
+		} else {
+			return false;	// the last caller's actions
+		}
+		return true;
+	case ACT_QUICK:
+		if (field() == F_NAC && ev->gesture == GESTURE_PRESS) {
+			if (!sd.typing)
+				entry_start();
+			char *c = sd.len > 0 ? &sd.text[sd.len - 1] : NULL;
+			if (c != NULL && *c >= 'A' && *c <= 'F')
+				*c = *c == 'F' ? 'A' : (char)(*c + 1);
+			else
+				entry_add('A', 3);
+			return true;
+		}
+		close_all();
+		return false;
+	default:
+		return false;
+	}
+}
+
+// --- every UI pass ---
+
+void ui_side_init(void)
+{
+	memset(&sd, 0, sizeof sd);
+	sd.nav = NONE;
+}
+
+static void goto_saved(void)
+{
+	radio_req_vfo(false);		// overwritten: back on the channel the VFO was a copy of
+	sd.src = 0;
+	sd.hold_ms = sd.now + HOLD_MS;
+	if (sd.goto_zone == SIDE_ZONE_NEW || !codeplug_zone(sd.goto_zone, &zone_work))
+		return;
+	radio_req_zone(sd.goto_zone);
+	for (uint16_t i = 0; i < zone_work.count; i++) {
+		if (zone_work.channels[i] == sd.goto_ch) {
+			radio_req_zone_pos(i);
+			return;
+		}
+	}
+}
+
+void ui_side_tick(const radio_view_t *v, uint32_t now_ms)
+{
+	sd.now = now_ms;
+	if (v->ch.rx_hz == 0)
+		return;			// the radio core hasn't published yet
+	if (!sd.loaded) {
+		load();
+		sd.nav = mode_nav(v->ch.mode);
+		ui_dirty();
+	}
+	uint8_t at = mode_nav(v->ch.mode);
+	if (sd.pending) {
+		if (now_ms - sd.nav_ms >= SETTLE_MS) {
+			settle(v);
+			ui_dirty();
+		}
+	} else if ((int32_t)(now_ms - sd.hold_ms) >= 0) {
+		if (v->vfo) {
+			if (sd.rx[at] != v->ch.rx_hz || sd.tx[at] != v->ch.tx_hz) {
+				sd.rx[at] = v->ch.rx_hz;
+				sd.tx[at] = v->ch.tx_hz;
+				changed();
+			}
+		}
+		// A mode changed elsewhere (a channel step, quick settings): the menu follows
+		if (sd.nav < SIDE_MODES && sd.nav != at) {
+			sd.nav = at;
+			sd.cur = 0;
+			close_all();
+			ui_dirty();
+		}
+	}
+	if (!v->vfo) {
+		if (v->channel_number != sd.seen_ch) {
+			bool loaded_here = sd.seen_ch == 0 && sd.nav == NAV_CHAN;
+			sd.seen_ch = v->channel_number;
+			if (loaded_here) {
+				sd.nav = at;
+				sd.cur = 0;
+			}
+			ui_dirty();
+		}
+		if ((int32_t)(now_ms - sd.hold_ms) >= 0)
+			sd.src = 0;
+	}
+	uint16_t zone, num = ui_svc_side_saved(&zone);
+	if (num != 0) {
+		sbuf_t b;
+		sb_init(&b, msg, sizeof msg);
+		sb_str(&b, "SAVED AS CH ");
+		sb_u32(&b, num, 1);
+		ui_toast(msg);
+		sd.goto_ch = num;
+		sd.goto_zone = zone;
+		sd.goto_ms = now_ms + GOTO_MS;
+	}
+	if (sd.goto_ch != 0 && (int32_t)(now_ms - sd.goto_ms) >= 0 && v->state != RS_TX) {
+		// Not from the save itself: the radio core first has to follow what the edit did to the zone indexes
+		goto_saved();
+		sd.goto_ch = 0;
+		ui_dirty();
+	}
+	if (sd.changed && now_ms - sd.change_ms >= STORE_MS && v->state != RS_TX)
+		store();
+}
+
+bool ui_side_on(const radio_view_t *v)
+{
+#if CONFIG_DUAL_WATCH
+	if (ui_st.dual.on)
+		return false;
+#endif
+	return !v->hotspot && gfx_bpp() != 1 && gfx_width() >= 220 && gfx_height() >= 300;
+}
+
+// --- drawing ---
+
+#define C_OR	RGB565(0xFF, 0x9A, 0x1F)
+#define C_AM	RGB565(0x40, 0x28, 0x00)
+#define C_PN	RGB565(0x20, 0x20, 0x20)
+#define C_WH	RGB565(0xF8, 0xF4, 0xF0)
+#define C_GR	RGB565(0xB0, 0xB0, 0xB0)
+#define C_BK	RGB565(0, 0, 0)
+#define C_RED	RGB565(0xFF, 0x60, 0x50)
+#define C_GRN	RGB565(0x50, 0xE0, 0x70)
+#define SIDE_W	58
+#define BOX_X	61
+
+static int mid(int y, int h, const font_t *f) { return y + (h - f->h) / 2; }
+
+static void text_right(const font_t *f, int x1, int y, const char *s, color_t c)
+{
+	gfx_text(f, x1 - gfx_text_width(f, s), y, s, c);
+}
+
+static void draw_strip(const radio_view_t *v, int h)
+{
+	const font_t *f = ui_layout.small;
+	int w = gfx_width();
+	bool wait = sd.pending && v->ch.mode != nav_mode[sd.nav < SIDE_MODES ? sd.nav : 0];
+	const char *pill = v->state == RS_TX ? "TX" : v->state == RS_TX_DENIED ? "NO" : wait ? ".." : "RX";
+	color_t pc = v->state == RS_TX || v->state == RS_TX_DENIED ? C_RED : v->state == RS_RX ? C_GRN : C_WH;
+	gfx_fill(0, 0, w, h, C_PN);
+	gfx_fill(0, 0, 26, h, pc);
+	gfx_text(f, (26 - gfx_text_width(f, pill)) / 2, mid(0, h, f), pill, C_BK);
+	char t[24];
+	sbuf_t b;
+	sb_init(&b, t, sizeof t);
+	sb_str(&b, nav_name[mode_nav(v->ch.mode)]);
+	if (ui_st.scanning) {
+		sb_str(&b, " SCAN");
+	} else if (v->vfo && sd.src == 0) {
+		sb_str(&b, " VFO");
+	} else {
+		sb_str(&b, " CH");
+		sb_u32(&b, v->vfo ? sd.src : v->channel_number, 1);
+		if (v->vfo || v->temporary)
+			sb_chr(&b, '*');
+	}
+	gfx_text(f, 31, mid(0, h, f), t, C_WH);
+	int x = w - 2;
+	if (!ui_st.no_battery) {
+		x -= 22;
+		gfx_icon_battery(x, (h - 11) / 2, 22, 11, ui_st.battery_pct, C_WH, ui_st.battery_pct <= 15 ? C_RED : C_WH);
+		x -= 5;
+	}
+	if (ui_st.locked) {
+		x -= 9;
+		gfx_fill(x, h / 2 - 1, 9, 7, C_OR);
+		gfx_rect(x + 2, h / 2 - 6, 5, 6, C_OR);
+		x -= 4;
+	}
+	if (v->state == RS_RX) {
+		int bars = v->rssi_dbm >= -70 ? 4 : v->rssi_dbm >= -90 ? 3 : v->rssi_dbm >= -105 ? 2 : 1;
+		gfx_icon_bars(x - 16, (h - 12) / 2, 16, 12, 4, (uint8_t)bars, C_WH, C_GR);
+	}
+	ui_strip_draws++;
+}
+
+static void draw_menu(const radio_view_t *v, int y, int h)
+{
+	const font_t *f = ui_layout.small;
+	int n = NAV_COUNT, rh = (h - 2) / n;
+	uint8_t at = mode_nav(v->ch.mode);
+	for (int i = 0; i < n; i++) {
+		int ry = y + i * rh + (i >= SIDE_MODES ? 2 : 0);
+		bool sel = i == sd.nav, on = i == at;
+		gfx_fill(0, ry, SIDE_W, rh - 1, sel ? C_OR : on ? C_AM : C_PN);
+		gfx_text(f, 3, mid(ry, rh - 1, f), nav_name[i], sel ? C_BK : on ? C_OR : C_WH);
+	}
+}
+
+static void draw_row(int y, int h, const char *l, const char *val, bool sel, bool lock)
+{
+	const font_t *lf = ui_layout.tiny, *vf = ui_layout.small;
+	int w = gfx_width();
+	if (sel)
+		gfx_fill(BOX_X, y, w - BOX_X, h, C_AM);
+	gfx_text(lf, BOX_X + 4, mid(y, h, lf), l, sel ? C_WH : C_GR);
+	int x1 = w - 4;
+	if (lock) {
+		x1 -= 9;
+		gfx_fill(x1, y + h / 2 - 1, 9, 7, C_GR);
+		gfx_rect(x1 + 2, y + h / 2 - 6, 5, 6, C_GR);
+		x1 -= 4;
+	}
+	int room = x1 - (BOX_X + 4 + gfx_text_width(lf, l) + 6);
+	const font_t *f = gfx_text_width(vf, val) <= room ? vf : lf;
+	char out[24];
+	gfx_text_fit(f, val, room, out, sizeof out);
+	text_right(f, x1, mid(y, h, f), out, lock ? C_GR : sel ? C_OR : C_WH);
+}
+
+static void draw_freq(const radio_view_t *v, int y, int h)
+{
+	const font_t *f = ui_layout.large, *s = ui_layout.tiny;
+	bool sel = sd.cur == 0 && sd.list == LIST_NONE, tx = v->state == RS_TX;
+	char t[16];
+	sbuf_t b;
+	if (sel)
+		gfx_fill(BOX_X, y, gfx_width() - BOX_X, h, C_AM);
+	sb_init(&b, t, sizeof t);
+	if (sel && sd.typing) {
+		for (int i = 0; i < 8; i++) {
+			if (i == 3)
+				sb_chr(&b, '.');
+			sb_chr(&b, i < sd.len ? sd.text[i] : '-');
+		}
+	} else {
+		sb_freq5(&b, tx ? freq_tx(v) : freq_rx(v));
+	}
+	gfx_text(f, BOX_X + 5, y + 3, t, tx ? C_RED : sel ? C_OR : C_WH);
+	sb_init(&b, t, sizeof t);
+	sb_str(&b, tx ? "RX " : "TX ");
+	sb_freq5(&b, tx ? freq_rx(v) : freq_tx(v));
+	gfx_text(s, BOX_X + 5, y + h - s->h - 1, t, sel ? C_WH : C_GR);
+}
+
+// Who talks now or talked last
+static bool caller(const radio_view_t *v, char *out, size_t len)
+{
+	sbuf_t b;
+	sb_init(&b, out, len);
+	const char *name = "";
+	uint32_t src = 0, dst = 0;
+	bool rx = false;
+	switch (v->ch.mode) {
+#if CONFIG_DMR
+	case RADIO_MODE_DMR: {
+		rx = v->state == RS_RX && v->dmr.state != RDMR_IDLE;
+		const radio_dmr_call_t *c = rx ? &v->dmr.call : &v->dmr.last;
+		if (!rx && v->dmr.last_ms == 0)
+			return false;
+		name = rx && v->dmr.alias[0] ? v->dmr.alias : c->src_name;
+		src = c->src;
+		dst = c->dst;
+		break;
+	}
+#endif
+#if CONFIG_P25
+	case RADIO_MODE_P25:
+		rx = (v->p25.flags & RADIO_P25_RX) != 0;
+		name = rx ? v->air_src_name : "";
+		src = rx ? v->p25.src : 0;
+		dst = v->p25.dst;
+		break;
+#endif
+#if CONFIG_NXDN
+	case RADIO_MODE_NXDN:
+		rx = (v->nxdn.flags & RADIO_NXDN_RX) != 0;
+		name = rx ? v->air_src_name : "";
+		src = rx ? v->nxdn.src : 0;
+		dst = v->nxdn.dst;
+		break;
+#endif
+#if CONFIG_YSF
+	case RADIO_MODE_YSF: rx = (v->ysf.flags & RADIO_YSF_RX) != 0; name = v->ysf.src; break;
+#endif
+#if CONFIG_M17
+	case RADIO_MODE_M17: rx = (v->m17.flags & RADIO_M17_RX) != 0; name = v->m17.src; break;
+#endif
+#if CONFIG_DSTAR
+	case RADIO_MODE_DSTAR: rx = v->dstar.rx; name = v->dstar.source; break;
+#endif
+	default: return false;
+	}
+	if (name[0])
+		sb_str(&b, name);
+	else if (src != 0)
+		sb_u32(&b, src, 1);
+	else if (!rx)
+		return false;
+	if (dst != 0) {
+		sb_str(&b, " ");
+		sb_u32(&b, dst, 1);
+	}
+	upper(out);
+	return true;
+}
+
+static void draw_heard(const radio_view_t *v, int y)
+{
+	const font_t *f = ui_layout.tiny;
+	char t[48], fit[24];
+	int w = gfx_width() - BOX_X - 8;
+	bool rx = v->state == RS_RX;
+	if (v->state == RS_TX_DENIED) {
+		gfx_text(f, BOX_X + 4, y, "TX NOT POSSIBLE", C_RED);
+		ui_deny_text(v, t, sizeof t);
+		upper(t);
+		gfx_text_fit(f, t, w, fit, sizeof fit);
+		gfx_text(f, BOX_X + 4, y + f->h, fit, C_WH);
+		return;
+	}
+	if (v->ch.mode == RADIO_MODE_FM) {
+		sbuf_t b;
+		gfx_text(f, BOX_X + 4, y, v->monitor ? "SQUELCH OPEN" : "SIGNAL", C_GR);
+		sb_init(&b, t, sizeof t);
+		if (rx || v->monitor) {
+			sb_i32(&b, v->rssi_dbm);
+			sb_str(&b, " dBm");
+		} else {
+			sb_str(&b, "-");
+		}
+		gfx_text(f, BOX_X + 4, y + f->h, t, rx ? C_GRN : C_WH);
+		return;
+	}
+	gfx_text(f, BOX_X + 4, y, rx ? "HEARING" : "LAST HEARD", C_GR);
+	if (!caller(v, t, sizeof t))
+		strcpy(t, "-");
+	gfx_text_fit(f, t, w, fit, sizeof fit);
+	gfx_text(f, BOX_X + 4, y + f->h, fit, rx ? C_GRN : C_WH);
+}
+
+static void draw_list(const radio_view_t *v, const char *title, int y, int y1)
+{
+	const font_t *f = ui_layout.small, *s = ui_layout.tiny;
+	int w = gfx_width(), rh = f->h + 10;
+	gfx_text(s, BOX_X + 4, y + 4, title, C_GR);
+	y += s->h + 8;
+	int n = list_count(v), fit = (y1 - y) / (rh + 2);
+	int top = n <= fit || sd.pick < fit / 2 ? 0 : sd.pick - fit / 2 > n - fit ? n - fit : sd.pick - fit / 2;
+	for (int i = top; i < n && i < top + fit; i++, y += rh + 2) {
+		char t[20], o[20];
+		list_text(v, (uint16_t)i, t, sizeof t);
+		gfx_text_fit(f, t, w - BOX_X - 20, o, sizeof o);
+		gfx_fill(BOX_X + 4, y, w - BOX_X - 8, rh, i == sd.pick ? C_OR : C_PN);
+		gfx_text(f, BOX_X + 10, mid(y, rh, f), o, i == sd.pick ? C_BK : C_WH);
+	}
+}
+
+static void draw_channels(const radio_view_t *v, int y, int y1)
+{
+	static channel_t ch;	// too big for the stack
+	const font_t *f = ui_layout.small, *s = ui_layout.tiny;
+	int w = gfx_width(), rh = f->h + s->h + 8;
+	char t[28], o[20];
+	str_copy(t, sizeof t, v->zone_name);
+	upper(t);
+	gfx_text_fit(s, t, w - BOX_X - 8, o, sizeof o);
+	gfx_text(s, BOX_X + 4, y + 4, o, C_GR);
+	y += s->h + 8;
+	if (!codeplug_zone(v->zone_index, &zone_work) || zone_work.count == 0) {
+		gfx_text(s, BOX_X + 4, y + 4, "NO CHANNELS", C_WH);
+		return;
+	}
+	int n = zone_work.count, fit = (y1 - y) / rh;
+	if (sd.cur >= n)
+		sd.cur = (uint8_t)(n - 1);
+	int top = sd.cur < fit ? 0 : sd.cur - fit + 1;
+	for (int i = top; i < n && i < top + fit; i++, y += rh) {
+		bool sel = i == sd.cur;
+		if (sel)
+			gfx_fill(BOX_X, y, w - BOX_X, rh, C_AM);
+		if (!codeplug_channel(zone_work.channels[i], &ch))
+			continue;
+		sbuf_t b;
+		sb_init(&b, t, sizeof t);
+		sb_u32(&b, zone_work.channels[i], 1);
+		sb_chr(&b, ' ');
+		sb_str(&b, ch.name);
+		upper(t);
+		gfx_text_fit(f, t, w - BOX_X - 8, o, sizeof o);
+		gfx_text(f, BOX_X + 4, y + 3, o, sel ? C_OR : C_WH);
+		sb_init(&b, t, sizeof t);
+		sb_str(&b, ch.kind != CODEPLUG_KIND_NONE ? codeplug_kind_name(ch.kind) : ui_mode_name(ch.mode));
+		sb_chr(&b, ' ');
+		sb_freq5(&b, ch.rx_hz);
+		gfx_text_fit(s, t, w - BOX_X - 8, o, sizeof o);
+		gfx_text(s, BOX_X + 4, y + 4 + f->h, o, sel ? C_WH : C_GR);
+	}
+}
+
+static void draw_zones(const radio_view_t *v, int y, int y1)
+{
+	const font_t *f = ui_layout.small, *s = ui_layout.tiny;
+	int w = gfx_width(), rh = f->h + 10, n = codeplug_zone_count();
+	gfx_text(s, BOX_X + 4, y + 4, "SELECT ZONE", C_GR);
+	y += s->h + 8;
+	int fit = (y1 - y) / rh, top = sd.cur < fit ? 0 : sd.cur - fit + 1;
+	for (int i = top; i < n && i < top + fit; i++, y += rh) {
+		char t[CODEPLUG_NAME_LEN + 1] = "", o[20];
+		bool sel = i == sd.cur, on = i == v->zone_index;
+		if (sel)
+			gfx_fill(BOX_X, y, w - BOX_X, rh, C_AM);
+		codeplug_zone_name((uint16_t)i, t);
+		upper(t);
+		gfx_text_fit(f, t, w - BOX_X - 18, o, sizeof o);
+		gfx_text(f, BOX_X + 4, mid(y, rh, f), o, sel ? C_OR : C_WH);
+		if (on)
+			gfx_fill(w - 10, y + rh / 2 - 3, 6, 6, C_OR);
+	}
+}
+
+static const char *key_fn_text(uint8_t row)
+{
+	static const char *const n[KEYFN_COUNT] = {
+		[KEYFN_NONE] = "NOTHING", [KEYFN_MONITOR] = "MONITOR", [KEYFN_TALK_TARGET] = "TALK TO",
+		[KEYFN_POWER] = "POWER", [KEYFN_ZONE_UP] = "NEXT ZONE", [KEYFN_ZONE_DOWN] = "PREV ZONE",
+		[KEYFN_SCAN] = "SCAN", [KEYFN_EMERGENCY] = "EMERGENCY", [KEYFN_KEY_LOCK] = "KEY LOCK",
+		[KEYFN_CALL_BACK] = "CALL BACK", [KEYFN_HOME_ZONE] = "HOME ZONE", [KEYFN_COPY_VFO] = "COPY VFO",
+		[KEYFN_DUAL_WATCH] = "DUAL WATCH", [KEYFN_AB] = "A/B", [KEYFN_VFO_TOGGLE] = "VFO/CHAN",
+		[KEYFN_TONE_BURST] = "1750 HZ", [KEYFN_TALK_LABEL] = "TG NAME", [KEYFN_DMR_REPLAY] = "REPLAY",
+		[KEYFN_SCAN_SKIP] = "SCAN SKIP", [KEYFN_MONITOR_TOGGLE] = "MONITOR", [KEYFN_DGID_UP] = "DG-ID +",
+		[KEYFN_DGID_DOWN] = "DG-ID -", [KEYFN_TALKAROUND] = "TALKAROUND", [KEYFN_BCAST_FM] = "FM RADIO",
+	};
+	static const char *const def[] = { "UP", "MONITOR", "DOWN", "SCAN", "VALUE -", "PREV ZONE", "VALUE +",
+					   "NEXT ZONE" };
+	int32_t fn = ui_svc_setting_get((uint8_t)(UI_SET_KEY_FIRST + row));
+	if (key_fixed(row) || fn == KEYFN_DEFAULT)
+		return row < sizeof def / sizeof def[0] ? def[row] : "DEFAULT";
+	return fn > 0 && fn < KEYFN_COUNT && n[fn] != NULL ? n[fn] : "?";
+}
+
+static void draw_fields(const radio_view_t *v, int y, int y1)
+{
+	const font_t *s = ui_layout.tiny;
+	bool mode = sd.nav < SIDE_MODES;
+	int n = rows(v), first = mode ? 1 : 0, rh = mode ? 26 : 27;
+	char t[24];
+	if (!mode) {
+		sbuf_t b;
+		sb_init(&b, t, sizeof t);
+		sb_str(&b, sd.keys ? "KEYS " : "SETUP ");
+		sb_u32(&b, sd.cur + 1u, 1);
+		sb_chr(&b, '/');
+		sb_u32(&b, (uint32_t)n, 1);
+		gfx_text(s, BOX_X + 4, y + 4, t, C_GR);
+		y += s->h + 8;
+	}
+	int fit = (y1 - y) / rh, top = first;
+	if (sd.cur >= fit + first)
+		top = sd.cur - fit + 1;
+	for (int i = top; i < n && i < top + fit; i++, y += rh) {
+		bool sel = i == sd.cur;
+		if (sd.keys) {
+			char l[16];
+			sbuf_t b;
+			uint8_t role = (uint8_t)(i / 2);
+			sb_init(&b, l, sizeof l);
+			sb_str(&b, role < board.side_key_count ? board.side_key_names[role] :
+				board.home_key_names[role - board.side_key_count]);
+			sb_str(&b, (i & 1) ? " HOLD" : " SHORT");
+			draw_row(y, rh, l, key_fn_text((uint8_t)i), sel, key_fixed((uint8_t)i));
+			continue;
+		}
+		field_t f = (field_t)fields[sd.nav][i];
+		if (sel && sd.typing) {
+			str_copy(t, sizeof t - 1, sd.text);
+			strcat(t, "_");
+		} else {
+			field_text(v, f, t, sizeof t);
+		}
+		draw_row(y, rh, label[f], t, sel, false);
+	}
+}
+
+static void draw_hint(const radio_view_t *v, int y, int h)
+{
+	const font_t *f = ui_layout.tiny;
+	const char *l = "OK SELECT", *r = "HOLD: SAVE";
+	field_t fl = field();
+	if (v->state == RS_TX) {
+		l = "ON AIR";
+		r = "";
+	} else if (ui_st.locked) {
+		l = "LOCKED";
+		r = "HOLD * OPENS";
+	} else if (sd.typing) {
+		l = "OK DONE";
+		r = fl == F_NAC ? "* A-F" : fl == F_SHIFT ? "# +/-" : "BACK DELETES";
+	} else if (sd.list == LIST_ZONE) {
+		l = "OK SAVE HERE";
+		r = "BACK";
+	} else if (sd.list != LIST_NONE) {
+		r = "BACK CANCELS";
+	} else if (ui_st.scanning) {
+		l = "SCANNING";
+		r = "BACK STOPS";
+	} else if (sd.nav == NAV_CHAN) {
+		l = "OK LOADS";
+		r = "BACK";
+	} else if (sd.nav == NAV_ZONES) {
+		l = "OK OPENS";
+		r = "BACK";
+	} else if (sd.keys) {
+		l = key_fixed(sd.cur) ? "FIXED" : "P1/P2 CHANGE";
+		r = "BACK";
+	} else if (sd.nav == NAV_SETUP) {
+		l = fl == F_KEYS || fl == F_MENU || fl == F_MORE ? "OK OPENS" : "TYPE OR P1/P2";
+		r = "BACK";
+	} else if (sd.cur == 0) {
+		l = v->vfo ? "TYPE FREQ" : "P1/P2 CHAN";
+		r = "* QUICK";
+	}
+	int w = gfx_width();
+	gfx_fill(0, y, w, h, C_WH);
+	gfx_text(f, 4, mid(y, h, f), l, C_BK);
+	text_right(f, w - 4, mid(y, h, f), r, C_BK);
+	ui_hint_draws++;
+}
+
+void __attribute__((noinline)) ui_side_draw(const radio_view_t *v)
+{
+	int w = gfx_width(), h = gfx_height();
+	int top = ui_layout.small->h + 4, foot = ui_layout.tiny->h + 2, y1 = h - foot;
+	gfx_clear(C_BK);
+	if (sd.nav == NONE)
+		sd.nav = mode_nav(v->ch.mode);
+	draw_strip(v, top - 2);
+	draw_menu(v, top, y1 - top);
+	int heard = y1 - 2 * ui_layout.tiny->h - 3;
+	if (sd.nav < SIDE_MODES) {
+		int fh = ui_layout.large->h + ui_layout.tiny->h + 6;
+		draw_freq(v, top, fh);
+		if (sd.list != LIST_NONE) {
+			draw_list(v, sd.list == LIST_SAVE ? "CHANNEL WAS EDITED" : sd.list == LIST_ZONE ? "SAVE IN ZONE" :
+				  label[field()], top + fh, y1);
+		} else {
+			draw_fields(v, top + fh, heard);
+			draw_heard(v, heard);
+		}
+	} else if (sd.nav == NAV_CHAN) {
+		draw_channels(v, top, y1);
+	} else if (sd.nav == NAV_ZONES) {
+		draw_zones(v, top, y1);
+	} else {
+		draw_fields(v, top, y1);
+	}
+	draw_hint(v, y1, foot);
+	if (ui_st.toast != NULL) {
+		const font_t *f = ui_layout.tiny;
+		char t[32], o[32];
+		bool more;
+		gfx_text_alt(ui_st.toast, 2, t, sizeof t, &more);
+		upper(t);
+		gfx_text_fit(f, t, w - 8, o, sizeof o);
+		gfx_fill(0, y1 - 10, w, foot + 10, C_OR);
+		gfx_text(f, (w - gfx_text_width(f, o)) / 2, mid(y1 - 10, foot + 10, f), o, C_BK);
+	}
+	ui_draw_banner(&ui_st);
+}
+#endif

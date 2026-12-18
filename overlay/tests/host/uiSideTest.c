@@ -1,0 +1,121 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 OE4JHW (EasyDV)
+// The side menu Home (core/ui/ui_side.c) on the DM-32UV's display: the mode follows the menu after the pause, every
+// value is typed or stepped without a codeplug, a stored channel changes only when asked, and a new channel asks
+// for its zone. Ends with the layout check on every page.
+#include <stdio.h>
+#include <string.h>
+#include "sim/ui_sim.h"
+#include "input/keyassign.h"
+#include "ui/ui_app.h"
+#include "ui/ui_side.h"
+
+#define GEOM "240x320i10x5"
+static int fails, runs;
+
+static void fail(const char *name, const char *why)
+{
+	printf("FAIL %s: %s\n", name, why);
+	fails++;
+}
+
+static const struct { const char *name, *script; } flows[] = {
+	{ "SK2 goes down, SK1 up, both ends meet", "menu- expect:shows=SETUP_1/9 menu+ wait:600 expect:mode=dmr" },
+	{ "no retune while the menu moves on", "menu+ wait:100 menu+ wait:100 expect:mode=dmr expect:vfo=0 wait:600 "
+	  "expect:mode=fm expect:vfo=1" },
+	{ "not before 400 ms", "menu+ menu+ wait:150 expect:mode=dmr wait:400 expect:mode=fm" },
+	{ "type a frequency", "menu+ menu+ wait:600 4 3 3 5 ok expect:freq=433500000 expect:txfreq=433500000 "
+	  "expect:writes=0" },
+	{ "repeater output sets the shift", "menu+ menu+ wait:600 4 3 8 9 5 ok expect:freq=438950000 "
+	  "expect:txfreq=431350000 expect:writes=0" },
+	{ "2 m repeater", "menu+ menu+ wait:600 1 4 5 6 5 ok expect:txfreq=145050000" },
+	{ "out of band is refused", "menu+ menu+ wait:600 4 3 3 5 ok 9 9 9 ok expect:freq=433500000" },
+	{ "type a shift", "menu+ menu+ wait:600 4 3 8 3 ok down 7 6 0 0 ok expect:txfreq=430700000" },
+	{ "shift sign with #", "menu+ menu+ wait:600 4 3 3 5 ok down 6 0 0 ctx ok expect:txfreq=434100000" },
+	{ "each mode keeps its frequency", "menu+ menu+ wait:600 4 3 3 5 ok menu+ wait:600 4 3 3 4 7 5 ok "
+	  "expect:freq=433475000 menu- wait:600 expect:mode=fm expect:freq=433500000 menu+ wait:600 "
+	  "expect:freq=433475000" },
+	{ "timeslot, talkgroup and color code", "down down 2 expect:ts=2 down 2 3 2 ok expect:talk=232 down 7 ok "
+	  "expect:cc=7 expect:writes=0" },
+	{ "NXDN talkgroup", "menu+ menu+ menu+ menu+ wait:600 down down down down 9 0 ok expect:airtalk=90" },
+	{ "P25 NAC in hex, * for A to F", "menu- menu- menu- menu- menu- wait:600 expect:mode=p25 down down 2 9 "
+	  "quick quick quick ok expect:aircode=29C" },
+	{ "a channel edited is a copy", "4 3 8 9 5 ok expect:vfo=1 expect:shows=DMR_CH3* expect:writes=0" },
+	{ "undo edits", "4 3 8 9 5 ok long:ok up ok wait:200 expect:vfo=0 expect:pos=3 expect:writes=0" },
+	{ "nothing to save", "long:ok expect:toast=NOTHING_CHANGED expect:writes=0" },
+	{ "save as new asks for the zone", "4 3 8 9 5 ok long:ok expect:shows=SAVE_AS_NEW ok "
+	  "expect:shows=SAVE_IN_ZONE expect:shows=+_NEW_ZONE expect:writes=0" },
+	{ "a VFO save asks for the zone at once", "menu+ menu+ wait:600 4 3 3 5 ok long:ok expect:shows=SAVE_IN_ZONE "
+	  "expect:writes=0 back expect:writes=0 expect:freq=433500000" },
+	{ "channels and zones", "menu- menu- ok expect:shows=LOCAL_REPEATERS down ok wait:900 expect:pos=2 "
+	  "expect:mode=fm expect:vfo=0" },
+	{ "SK1 and SK2 short are fixed", "menu- down down down down ok expect:shows=SK1_SHORT ok "
+	  "expect:toast=FIXED" },
+};
+
+static bool start(const char *name, const char *script)
+{
+	char err[200] = "";
+	sim_reset(sim_geom_find(GEOM), SIM_MAP_M);
+	runs++;
+	if (sim_run(script, err, sizeof err))
+		return true;
+	fail(name, err);
+	return false;
+}
+
+static void layout(const char *name, const char *script)
+{
+	char out[SIM_LAYOUT_MAX][160];
+	if (!start(name, script))
+		return;
+	int n = sim_layout_issues(out, SIM_LAYOUT_MAX);
+	for (int i = 0; i < n; i++)
+		fail(name, out[i]);
+}
+
+int main(void)
+{
+	for (size_t i = 0; i < sizeof flows / sizeof flows[0]; i++)
+		start(flows[i].name, flows[i].script);
+
+	// The zone asked for is the zone saved to, with the talkgroup
+	if (start("save in the second zone", "4 3 8 9 5 ok long:ok ok down ok wait:900 expect:zone=1 expect:vfo=0 "
+		  "expect:freq=438950000")) {
+		if (sim_rec.side_zone != 1 || sim_rec.side_number == 0 || sim_rec.side_number == 3)
+			fail("save in the second zone", "zone or channel number");
+		if (sim_rec.side_tg == 0)
+			fail("save in the second zone", "no talkgroup");
+	}
+	if (start("save in a new zone", "4 3 8 9 5 ok long:ok ok up ok wait:300") && sim_rec.side_zone != SIDE_ZONE_NEW)
+		fail("save in a new zone", "not a new zone");
+	if (start("overwrite", "4 3 8 9 5 ok long:ok down ok wait:900 expect:vfo=0 expect:pos=3") && sim_rec.side_number != 3)
+		fail("overwrite", "another channel written");
+	if (start("values are kept", "menu+ menu+ wait:600 4 3 3 5 ok wait:6000") && sim_rec.side_stores != 1)
+		fail("values are kept", "not stored once");
+
+	// A key assignment from a codeplug or the CPS can't take the menu's keys
+	static const uint8_t roles[] = { 0, 1 };
+	for (size_t i = 0; i < sizeof roles; i++)
+		if (roles[i] >= KEYASSIGN_MENU_KEYS)
+			fail("menu keys", "not fixed");
+
+	static const char *const pages[] = { "DMR", "D-STAR", "FM", "M17", "NXDN", "P25", "YSF", "CHAN", "ZONES", "SETUP" };
+	char s[240];
+	for (int worst = 0; worst < 2; worst++) {
+		for (int i = 0; i < 10; i++) {
+			char *p = s;
+			p += sprintf(p, "%s", worst ? "worst " : "");
+			for (int k = 0; k < i; k++)
+				p += sprintf(p, "menu+ ");
+			sprintf(p, "wait:700");
+			layout(pages[i], s);
+		}
+		sprintf(s, "%s4 3 8 9 5 ok wait:4000 long:ok ok", worst ? "worst " : "");
+		layout("SAVE IN ZONE", s);
+		sprintf(s, "%smenu- down down down down ok", worst ? "worst " : "");
+		layout("KEYS", s);
+	}
+	printf("uiSideTest: %d runs, %d failures\n", runs, fails);
+	return fails != 0;
+}

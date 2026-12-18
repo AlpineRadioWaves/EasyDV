@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 OE4JHW (EasyDV)
+// The side menu Home (CONFIG_SIDE_MENU): every mode, the channels, the zones and the setup in a menu on the left that
+// the two side keys walk, and beside it the fields of the mode, typed straight in. No codeplug is needed.
+#ifndef UI_SIDE_H
+#define UI_SIDE_H
+
+#include <stdbool.h>
+#include <stdint.h>
+#include "hal_input.h"
+#include "radio/radio.h"
+
+#if CONFIG_SIDE_MENU
+// What the radio forgets when it is switched off, kept in the codeplug's settings area. Little endian, packed by hand
+#define SIDE_MODES	7
+#define SIDE_KV_KEY	0x7E01u
+#define SIDE_KV_VERSION	1u
+#define SIDE_KV_LEN	(2u + SIDE_MODES * 8u + 12u + 12u + 10u + 24u)
+
+void ui_side_init(void);
+bool ui_side_on(const radio_view_t *v);		// false where the classic Home has to show (dual watch, small panels)
+bool ui_side_editing(void);			// P1 / P2 are arrows now, whatever they are set to
+void ui_side_tick(const radio_view_t *v, uint32_t now_ms);
+void ui_side_draw(const radio_view_t *v);
+bool ui_side_key(const radio_view_t *v, const input_event_t *ev);
+void ui_side_menu_step(int dir);		// SK1 (-1) and SK2 (+1)
+
+// --- ui_svc_storage.c ---
+#define SIDE_ZONE_NEW	0xFFFFu
+// Save what the VFO is set to. number 0: a new channel, put in zone (SIDE_ZONE_NEW: a zone made for it); else that
+// channel is overwritten and zone is not used. tg: the group PTT calls (0 none), stored as a contact when it isn't
+// one. false: another write is still going on. The end: ui_svc_side_saved, or UI_EV_SAVE_FAILED
+bool ui_svc_side_save(const channel_t *ch, uint16_t number, uint16_t zone, uint32_t tg);
+// The channel the last save wrote, once (0 none), and the zone a new one went to, else SIDE_ZONE_NEW
+uint16_t ui_svc_side_saved(uint16_t *zone);
+bool ui_svc_side_store(const uint8_t *rec, uint16_t len);
+#endif
+#endif
