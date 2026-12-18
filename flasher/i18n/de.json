@@ -404,5 +404,6 @@
 "flash.keys.hold": "{keys} halten",
 "flash.c7.time_s.one": "Dauert etwa {n} Sekunde.",
 "flash.c7.time_s.other": "Dauert etwa {n} Sekunden.",
-"flash.c7.time_min": "Dauert etwa {n} min."
+"flash.c7.time_min": "Dauert etwa {n} min.",
+"status.supported": "unterstützt"
 }

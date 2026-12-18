@@ -19,6 +19,26 @@ FLASHER_PIN = "5735525"
 REPO = "https://github.com/AlpineRadioWaves/EasyDV"
 LANGS = ("en", "es", "ru", "ja", "ko")
 
+# cut out below: the card's functions, from its address to the next comment
+RT950 = ('const RT950_FLASHER = ROOT + "flash/rt950/?lang=" + LANG;\n'
+         'const RT950_SOURCE = "https://github.com/donttellmeimcute/RT-950-Pro-Web-Flasher/blob/main/firmware/README.md";\n'
+         'const RT950_LICENSE = "https://github.com/Hertzz58/Radtel-RT950-Pro-Firmware/blob/6c4d419b71eba8e227d9c0de322a51bbb1b755fc/LICENSE";\n'
+         '\n'
+         'function rt950Card() {\n'
+         '\treturn h("a", { class: "choice", href: RT950_FLASHER, "data-radio": "rt950pro" },\n'
+         '\t\th("strong", {}, "Radtel RT-950 Pro"),\n'
+         '\t\th("span", { class: "small" }, t("flash.rt950pro.experimental")),\n'
+         '\t\th("span", { class: "small muted" }, t("flash.rt950pro.card")),\n'
+         '\t\th("span", { class: "small" }, t("flash.rt950pro.open")));\n'
+         '}\n'
+         '\n'
+         'function rt950SourceLinks() {\n'
+         '\treturn h("p", { class: "small muted" }, "RT-950 Pro: ",\n'
+         '\t\th("a", { href: RT950_SOURCE, target: "_blank", rel: "noopener noreferrer" }, t("flash.rt950pro.source")), " · ",\n'
+         '\t\th("a", { href: RT950_LICENSE, target: "_blank", rel: "noopener noreferrer" }, t("flash.rt950pro.license")));\n'
+         '}\n'
+         '\n')
+
 EDITS = {
     # only this site's catalog, never another project's image
     "js/flasher/releases.js": [(
@@ -45,6 +65,10 @@ EDITS = {
          'h("a", { class: "choice", href: `${HOME}codeplug/index.html#startup-image` },\n'
          '					h("strong", {}, t("flash.task.startup_image")), h("span", { class: "small muted" }, t("flash.task.startup_image.text"))))),',
          'choice("help", "?"))),'),
+        # only the DM-32UV: no card and no links for the Radtel RT-950
+        ('	const rt950 = S.task === "install" && !S.sim;\n	if (rt950) list.append(rt950Card());\n', ''),
+        ('list, rt950 ? rt950SourceLinks() : null,', 'list,'),
+        (RT950, ''),
         # the practice links stay in the flasher tab
         ('	return [link("#sim", t("flash.sim.try")), ...(open ? [" · ", link(`#sim=${open.id}-openfw`, t("flash.sim.try_openfw"))] : []),\n'
          '		...(c7 ? [" · ", link(`#sim=${c7.id}-stock`, t("flash.sim.try_c7000", { name: c7.model })),\n'
@@ -107,9 +131,9 @@ TEXTS = {
         "flash.done.ready": "EasyDV가 실행 중이며 P25, DMR, NXDN 음성을 사용할 수 있습니다."},
 }
 # strings of tools and radios that are not here
-DROP = ("editor.", "feature.", "variant.", "state.", "status.", "flash.md9600", "flash.dm1701", "flash.uv390", "flash.rt950",
-        "flash.rt10", "flash.dm36", "flash.db25d", "flash.dm1801pro", "flash.md380", "flash.f4", "flash.extended",
-        "flash.phase2", "flash.tle", "flash.multiboard", "flash.module", "flash.usmart", "flash.openfw")
+DROP = ("editor.", "feature.", "state.", "flash.md9600", "flash.dm1701", "flash.uv390", "flash.rt950",
+        "flash.rt10", "flash.dm36", "flash.db25d", "flash.dm1801pro", "flash.md380", "flash.extended",
+        "flash.phase2", "flash.tle", "flash.multiboard", "flash.module")
 
 
 def imports(js, start):
