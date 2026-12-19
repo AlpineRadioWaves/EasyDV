@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The site's codeplug editor against the firmware's own C code (tests/host/cpsSim, made in the prepared tree):
+//   node tests/codeplug.test.mjs PATH/TO/cpsSim
+import assert from "node:assert";
+import { spawn, execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { toState, apply, addTo, newCh, switchMode, emptyState, sanitize, unite, clone, MODES } from "../site/cps-model.js";
+import { identify, readImage, writeImage } from "../site/cps-radio.js";
+import { decode } from "../flasher/js/codeplug/model.js";
+import { decodeArea, setValue, getValue, putArea } from "../flasher/js/codeplug/kv.js";
+
+const sim = process.argv[2], dir = mkdtempSync(tmpdir() + "/cps");
+class Stream {
+	constructor(p) { this.p = p; this.buf = new Uint8Array(0); p.stdout.on("data", d => { this.buf = Buffer.concat([this.buf, d]); }); }
+	clear() { this.buf = new Uint8Array(0); }
+	take(n) { const r = this.buf.slice(0, n); this.buf = this.buf.slice(n); return r; }
+	write(b) { return new Promise(r => this.p.stdin.write(b, r)); }
+}
+const radios = [{ id: "dm32", codeplug: { base: 0, end: 0xE00000, names: ["sim"] } }];
+async function radio(image, fn) {	// the simulator with this flash file, and the file as it leaves it
+	const p = spawn(sim, ["--image", image, "--dump", image]);
+	try { return await fn(await identify(new Stream(p), radios)); }
+	finally { p.stdin.end(); await new Promise(r => p.on("close", r)); }
+}
+const flat = st => { const o = clone(st); for (const z of o.zones) for (const c of z.ch) { c.n = 0; c.x = null; } for (const t of o.tgs) t.n = 0; return o; };
+
+const flash = dir + "/radio.bin";
+execFileSync(sim, ["--populate", "--dump", flash], { input: "" });
+let img = await radio(flash, l => readImage(l));
+let st = toState(decode(img));
+console.log(`read: ${st.zones.length} zones, ${st.zones.flatMap(z => z.ch).length} channels, ${st.tgs.length} contacts, ${st.lists.filter(l => l.tg.length).length} lists`);
+
+// EasyDV's own records in the settings area: an edit must not lose them
+const mine = [0x7E01, 0x7E02, 0x7E03].map((k, i) => [k, Uint8Array.from({ length: 123 + i * 40 }, (_, j) => (j * 7 + i) & 255)]);
+const seed = img.clone();
+putArea(seed.bytes, mine.reduce((e, [k, v]) => setValue(e, k, v), decodeArea(seed.bytes).entries));
+await radio(flash, async l => writeImage(l, seed, await readImage(l)));
+img = await radio(flash, l => readImage(l));
+const keys = i => mine.every(([k, v]) => Buffer.compare(Buffer.from(getValue(decodeArea(i.bytes).entries, k) ?? []), Buffer.from(v)) === 0);
+assert.ok(keys(img));
+
+// nothing edited: nothing changes, also after the browser's store
+st = toState(decode(img));
+assert.deepEqual(apply(st, img).bytes, img.bytes);
+assert.deepEqual(apply(sanitize(JSON.parse(JSON.stringify(st))), img).bytes, img.bytes);
+assert.equal(await radio(flash, async l => writeImage(l, apply(st, img), await readImage(l))), 0);
+
+// one channel of every mode, edits, a deleted zone, a list, talk groups
+const z = { name: "All modes", ch: [] };
+for (const [i, [mode]] of MODES.entries()) {
+	const c = newCh({ name: `Ch ${mode}`, rx: 438500000 + i * 25000, tx: 430900000 + i * 25000 });
+	switchMode(c, mode);
+	z.ch.push(c);
+}
+const by = m => z.ch.find(c => c.mode === m);
+Object.assign(by("FM"), { wide: true, rt: 885, tt: 0x8013, sq: 4, pw: 1 });
+Object.assign(by("AM"), { rx: 118100000 });
+Object.assign(by("DMR"), { tg: 232, cc: 7, ts: 2, rxl: 70, pw: 5, skip: true });
+Object.assign(by("DSTAR"), { to: "OE4JHW", r1: "OE4XUB B", r2: "OE4XUB G" });
+Object.assign(by("M17"), { code: "3", to: "M17-ABC" });
+Object.assign(by("NXDN 4800"), { code: "5", tg: 1234 });
+Object.assign(by("NXDN 9600"), { code: "5/9", tg: 99, call: "P" });
+Object.assign(by("P25"), { code: "F7E/123", tg: 10200, pw: 3 });
+Object.assign(by("YSF"), { code: "1/2", to: "ALL" });
+st.lists[69] = { name: "Austria", tg: [232, 2321, -2320001] };
+st.tgs.push({ name: "OE weit", id: 232, call: "G", ts: 0, n: 0 });
+st.zones.splice(1, 1);
+st.zones.splice(0, 0, z, { name: "Twice", ch: [clone(by("DMR")), { ...clone(by("DMR")), name: "Other", cc: 1 }] });
+Object.assign(st.me, { name: "OE4JHW", id: "2324001", nx: "4001", m17: "OE4JHW" });
+const blocks = await radio(flash, async l => { const have = await readImage(l); return writeImage(l, apply(st, have), have); });
+img = await radio(flash, l => readImage(l));
+let got = toState(decode(img));
+assert.ok(blocks > 0 && keys(img));
+const same = (a, b) => { assert.deepEqual(flat(a).zones.filter(x => !x.loose), flat(b).zones.filter(x => !x.loose)); assert.deepEqual(a.lists, b.lists); };
+same(got, st);
+assert.equal(got.tgs.find(t => t.id === 232).name, "OE weit");
+assert.ok(got.tgs.some(t => t.id === 2321) && got.tgs.some(t => t.id === 2320001 && t.call === "P"));
+assert.deepEqual([got.me.name, got.me.id, got.me.nx, got.me.m17], ["OE4JHW", "2324001", "4001", "OE4JHW"]);
+assert.equal(got.zones[1].ch[0].n, got.zones[0].ch.find(c => c.mode === "DMR").n);	// one channel in two zones
+assert.notEqual(got.zones[1].ch[0].n, got.zones[1].ch[1].n);
+assert.deepEqual(apply(got, img).bytes, img.bytes);
+console.log(`edited: ${blocks} blocks, ${got.zones.length} zones back as written`);
+
+// back out of a digital mode, and added to a radio that has a codeplug
+for (const c of got.zones[0].ch) switchMode(c, "FM");
+img = apply(got, img);
+same(toState(decode(img)), got);
+const add = emptyState();
+add.zones = [{ name: "all MODES", ch: [newCh({ name: "New", rx: 145500000, tx: 145500000 })] }, { name: "Extra", ch: [clone(by("DMR"))] }];
+add.lists[0] = { name: "Added", tg: [91] };
+add.zones[1].ch[0].rxl = 1;
+const sum = addTo(toState(decode(img)), add), after = toState(decode(apply(sum, img)));
+assert.equal(after.zones.filter(x => !x.loose).length, got.zones.filter(x => !x.loose).length + 1);
+assert.equal(after.zones[0].ch.length, 1);
+const ex = after.zones.find(x => x.name === "Extra").ch[0];
+assert.equal(after.lists[ex.rxl - 1].name, "Added");
+assert.equal(after.me.name, "OE4JHW");
+
+// limits are said, not cut
+const full = emptyState();
+full.zones = Array.from({ length: 14 }, (_, i) => ({ name: `Z${i}`, ch: Array.from({ length: 75 }, (_, j) => newCh({ name: `c${i}-${j}`, rx: 145500000, tx: 145500000 })) }));
+assert.throws(() => apply(full, img), /1050/);
+full.zones.length = 3;
+for (const c of full.zones.flatMap(x => x.ch)) switchMode(c, "DSTAR"), c.to = "OE4JHW";
+assert.throws(() => apply(full, img), /digital/);
+assert.equal(unite(full).list.length, 225);
+
+const out = execFileSync(sim, ["--image", flash, "--list"], { input: "", maxBuffer: 1e8 }).toString();
+for (const n of ["Ch DSTAR", "Ch M17", "Ch P25", "Twice", "OE weit"]) assert.ok(out.includes(n), n);
+console.log("ok");
+process.exit(0);

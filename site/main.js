@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 "use strict";
 const $ = id => document.getElementById(id);
-const TABS = ["home", "use", "flasher", "ids", "credits"];
+const TABS = ["home", "use", "flasher", "codeplug", "ids", "credits"];
 const FLASHER_LANGS = ["de", "en", "es", "ru", "ja", "ko"];
 let release = null, flasher = null;	// flasher: the language it was started in
 
@@ -40,6 +40,15 @@ async function startFlasher() {
   }
 }
 
+let editor = null;	// the language the codeplug editor was started in: like the flasher, it reads its texts once
+async function startCodeplug() {
+  if (editor) return;
+  editor = lang;
+  const box = document.querySelector("#t-codeplug .ced");
+  box.textContent = "…";
+  try { await import("./codeplug.js?v=1"); } catch (e) { editor = null; box.textContent = t("cp_fail", e.message); }
+}
+
 LANGS.forEach(l => {
   const b = document.createElement("button");
   b.id = "l-" + l;
@@ -50,6 +59,7 @@ LANGS.forEach(l => {
     try { localStorage.setItem("easydv-lang", l); } catch (e) {}
     applyLang();
     // a started flasher takes the new language with a reload, but never in the middle of a task
+    if (editor && editor !== lang && !document.querySelector(".fl .stepper")) location.reload();
     if (flasher && flasher !== flasherLang() && !document.querySelector(".fl .stepper")) location.reload();
   };
   $("langs").appendChild(b);
@@ -60,6 +70,7 @@ function showTab() {
   let tab = location.hash.slice(1).split("&")[0] || "home";
   if (!TABS.includes(tab)) tab = "home";
   if (tab === "flasher") startFlasher();
+  if (tab === "codeplug") startCodeplug();
   if (tab === "ids") import("./ids.js?v=1");
   if (tab === shown) return;
   shown = tab;

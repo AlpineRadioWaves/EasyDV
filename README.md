@@ -69,6 +69,14 @@ Hold Menu. If you changed a stored channel, the radio asks: **save as new**, **o
 channel always asks **which zone** it goes in, with `+ NEW ZONE` at the end of the list. If the zone is full or can't
 be written, no channel is left behind and the radio says so.
 
+## Codeplug editor
+
+The **Codeplug** tab of the [website](https://alpineradiowaves.github.io/EasyDV/#codeplug) edits zones, channels of every
+mode, talk groups and RX lists in a spreadsheet, imports and exports CSV and CHIRP files, and reads and writes the radio
+over the programming cable. Before writing it reads the radio again, sends only what differs and checks it; settings,
+VFOs, FM stations and the DMR ID database stay as they are (`tests/codeplug.test.mjs` checks this against the firmware's
+own code). Nothing is uploaded.
+
 ## DMR IDs
 
 The **DMR IDs** tab of the [website](https://alpineradiowaves.github.io/EasyDV/#ids) puts a RadioID.net file into the
@@ -123,6 +131,7 @@ The side menu is `overlay/core/ui/ui_side.c`. The GitHub workflow does the same 
   (GPL-3.0-or-later). Its sources and their licenses: `licenses/base-sources.md`
 - [dm32-web-cps-flasher](https://github.com/donttellmeimcute/dm32-web-cps-flasher), the RadioFoundry Authors and lyra
   XE1POC (MIT, `flasher/LICENSE`): the web flasher
+- WaveX Codeplug Editor by OE4JHW, after RadioFoundry's editor (MIT): the codeplug editor (`site/codeplug.js`, `site/cps-*.js`)
 - [Open25-DM32](https://github.com/tylerwatt12/Open25-DM32), tylerwatt12 KD8ZMM (GPL-3.0)
 - The name on the start screen is set in JetBrains Mono (OFL 1.1, `licenses/JetBrainsMono-OFL.txt`)
 - EasyDV: Copyright (c) 2026 OE4JHW, GPL-3.0-or-later, see `LICENSE`
