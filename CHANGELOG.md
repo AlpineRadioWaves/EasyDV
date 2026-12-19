@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.1
+
+- The S meter rests at S0 without a signal. It showed the receiver's own noise: several S on every frequency, and over S9
+  in FM RADIO. It now measures the noise while nothing is received and leaves it out; readings 12 dB over the noise and
+  more are unchanged. The dBm at the lower right are still what the receiver reports.
+
 ## 0.9.0
 
 - FM RADIO keeps up to 20 stations under the frequency, sorted by frequency. Holding Menu on the frequency saves the

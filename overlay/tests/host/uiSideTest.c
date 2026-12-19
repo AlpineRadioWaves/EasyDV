@@ -119,8 +119,14 @@ static const struct { const char *name, *script; } flows[] = {
 	{ "stations are there after power on", "bcast wait:900 long:2 wait:900 9 9 9 ok rds:OE3 long:ok sidereload expect:shows=99.90 "
 	  "expect:shows=OE3" },
 	{ "holding 6: the meter on and off, also after power on", "wait:900 long:6 expect:toast=S_METER_ON level:-93 expect:shows=S9 "
-	  "level:-73 expect:shows=S9+20 expect:shows=-73 level:-120 expect:shows=S4 expect:shows=TIMESLOT sidereload "
-	  "expect:shows=S4 long:6 expect:toast=S_METER_OFF expect:writes=0" },
+	  "level:-73 expect:shows=S9+20 expect:shows=-73 level:-100 expect:shows=S7 expect:shows=TIMESLOT sidereload "
+	  "expect:shows=S7 long:6 expect:toast=S_METER_OFF expect:writes=0" },
+	{ "the meter: noise is S0, a signal over it stands", "wait:900 long:6 noise:-104 wait:6000 expect:shows=S0 expect:shows=-104 "
+	  "noise:-101 expect:shows=S0 level:-91 expect:shows=S9 level:-70 expect:shows=S9+23 noise:-104 expect:shows=S0" },
+	{ "the meter: a signal there from the start is no noise", "wait:900 long:6 level:-100 wait:3000 expect:shows=S7" },
+	{ "the meter: a strong carrier no mode receives", "wait:900 long:6 noise:-120 wait:8000 noise:-80 wait:60000 expect:shows=S9+13" },
+	{ "the meter on an empty broadcast frequency", "bcast wait:900 long:2 wait:900 long:6 noise:-72 expect:shows=S0 level:-45 "
+	  "expect:shows=S9+48" },
 	{ "the fields scroll above the meter", "wait:900 long:6 down down down down down expect:shows=LISTEN down expect:shows=POWER" },
 	{ "holding 6 on SETUP", "wait:900 menu- wait:300 long:6 expect:shows=TIMESLOT" },
 	{ "holding 2 with no broadcast receiver", "long:2 expect:toast=NO_FM_RADIO" },

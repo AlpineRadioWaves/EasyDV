@@ -2148,7 +2148,7 @@ index 12cf241..4e53759 100644
  #endif
  
 diff --git a/tests/host/sim/ui_sim.c b/tests/host/sim/ui_sim.c
-index 3a4a09b..4b8c9d1 100644
+index 3a4a09b..9942298 100644
 --- a/tests/host/sim/ui_sim.c
 +++ b/tests/host/sim/ui_sim.c
 @@ -366,7 +366,11 @@ static const keymap_entry_t map_m[] = {	// GD-77 (7.3)
@@ -2300,13 +2300,14 @@ index 3a4a09b..4b8c9d1 100644
  		// any side key can be set to send these; the few-key map has none, but a radio with side keys and no QUICK key
  		// is the case the key lock needs on it
  		return board.side_key_count != 0 || cur_map == SIM_MAP_F;
-@@ -3762,6 +3812,26 @@ static bool run_token(char *t, char *err, size_t len)
+@@ -3762,6 +3812,27 @@ static bool run_token(char *t, char *err, size_t len)
  		advance(100);
  		return true;
  	}
 +#endif
 +#if CONFIG_SIDE_MENU
-+	if (strcmp(t, "level") == 0 && arg != NULL) {	// the radio core's level
++	if ((strcmp(t, "level") == 0 || strcmp(t, "noise") == 0) && arg != NULL) {	// the level of a signal, or of nothing
++		view.state = t[0] == 'l' ? RS_RX : RS_IDLE;
 +		view.rssi_dbm = (int16_t)atoi(arg);
 +		changed();
 +		advance(1500);
@@ -2327,7 +2328,7 @@ index 3a4a09b..4b8c9d1 100644
  #endif
  	if (strcmp(t, "long") == 0)
  		return press(arg, true, err, len);
-@@ -4726,3 +4796,98 @@ bool sim_run(const char *script, char *err, size_t err_len)
+@@ -4726,3 +4797,98 @@ bool sim_run(const char *script, char *err, size_t err_len)
  	(void)cur_map;
  	return true;
  }

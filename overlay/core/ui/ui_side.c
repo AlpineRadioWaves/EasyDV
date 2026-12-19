@@ -71,6 +71,11 @@ static const uint8_t fields[NAV_COUNT][FIELDS_MAX] = {
 
 enum { LIST_NONE, LIST_FIELD, LIST_SAVE, LIST_ZONE };
 #define METER_H		92	// the needle meter
+#define FLOOR_START	(-115)	// the noise before it has been measured
+#define FLOOR_NEW	(-85)	// dBm: the most noise there can be on a frequency just tuned to
+#define FLOOR_MAX	(-95)	// and the most that it rises to later: a strong signal stays one
+#define FLOOR_BCAST	(-70)	// the broadcast receiver reads up to 37 dBuV on an empty frequency (radio_bcast.h)
+#define FLOOR_MS	1000u
 #define METER_MIN	(-147)	// dBm: S0, S1 is -141 (above 30 MHz: S9 is -93 dBm, 6 dB for each S)
 #define ENTRY_MAX	10
 static struct {
@@ -105,6 +110,10 @@ static struct {
 	bool fm_changed;
 	int16_t needle;		// where the meter's needle is, 1/8 dBm
 	uint32_t needle_ms;
+	int16_t floor, floor_top;	// the noise measured, dBm; the highest reading in this second
+	uint32_t floor_hz, floor_ms;	// the frequency it is for, when this second began
+	uint8_t floor_n;	// seconds it has been higher
+	bool floor_new;		// not measured on this frequency yet
 	bool fm_dual, dual_again;	// dual watch ran when the broadcast radio came on; it is to go on now
 	uint32_t fm_rx, fm_tx;	// the frequencies before the broadcast radio
 	uint8_t ab;		// the VFO that rx, tx and the radio's P25, NXDN, M17 and D-STAR values belong to: 0 A, 1 B
@@ -563,6 +572,53 @@ static void fm_step(const radio_view_t *v, int dir)
 
 bool ui_side_meter(void) { return (sd.fm[2] & 1u) != 0 && sd.nav < SIDE_MODES && !ui_st.dual.on; }
 
+// The level without the receiver's own noise: it reports both together, so an empty frequency would show several S. Up to
+// 4 dB over the noise is nothing, from 12 dB the reading stands as it is
+static int meter_dbm(const radio_view_t *v)
+{
+	int r = v->rssi_dbm, noise = v->bcast ? FLOOR_BCAST : sd.floor;
+	if (v->state == RS_TX || r >= 0 || r <= noise + 4 || r < METER_MIN)
+		return METER_MIN;
+	return r >= noise + 12 ? r : METER_MIN + (r - METER_MIN) * (r - noise - 4) / 8;
+}
+
+// The noise: the highest reading in a second in which nothing was received. Later it follows, up slowly, as a signal
+// that this mode can't receive must not turn into noise at once
+static void floor_tick(const radio_view_t *v, uint32_t now)
+{
+	if (sd.floor == 0)
+		sd.floor = FLOOR_START;
+	if (v->ch.rx_hz != sd.floor_hz) {
+		sd.floor_hz = v->ch.rx_hz;
+		sd.floor_new = true;
+		sd.floor_ms = now;
+		sd.floor_top = METER_MIN;
+	}
+	if (v->state != RS_IDLE || v->monitor || v->bcast || v->rssi_dbm >= 0 || v->rssi_dbm < METER_MIN) {
+		sd.floor_ms = now;
+		sd.floor_top = METER_MIN;
+		return;
+	}
+	if (v->rssi_dbm > sd.floor_top)
+		sd.floor_top = v->rssi_dbm;
+	if (now - sd.floor_ms < FLOOR_MS)
+		return;
+	int16_t top = sd.floor_top, most = sd.floor_new ? FLOOR_NEW : sd.floor > FLOOR_MAX ? sd.floor : FLOOR_MAX;
+	if (top > most)
+		top = most;
+	if (sd.floor_new)
+		sd.floor = top;
+	else if (top < sd.floor)
+		sd.floor = (int16_t)(sd.floor - (sd.floor - top + 1) / 2);
+	else if (top > sd.floor && ++sd.floor_n >= 4)
+		sd.floor++;
+	if (sd.floor_new || top <= sd.floor || sd.floor_n >= 4)
+		sd.floor_n = 0;
+	sd.floor_new = false;
+	sd.floor_ms = now;
+	sd.floor_top = METER_MIN;
+}
+
 static void meter_key(const radio_view_t *v)
 {
 	close_all();
@@ -580,10 +636,13 @@ static void meter_key(const radio_view_t *v)
 // Up fast and down slowly, as a needle goes
 static void meter_tick(const radio_view_t *v, uint32_t now)
 {
-	if (!ui_side_meter() || now - sd.needle_ms < 50u)
+	if (!ui_side_meter())
+		return;
+	floor_tick(v, now);
+	if (now - sd.needle_ms < 50u)
 		return;
 	sd.needle_ms = now;
-	int to = v->state == RS_TX || v->rssi_dbm >= 0 || v->rssi_dbm < METER_MIN ? METER_MIN * 8 : v->rssi_dbm * 8;
+	int to = meter_dbm(v) * 8;
 	int d = to - sd.needle;
 	int step = d > 0 ? (d + 1) / 2 : d / 6;
 	if (step == 0)
@@ -2785,13 +2844,13 @@ static void __attribute__((noinline)) draw_meter(const radio_view_t *v, int y, i
 	char t[12];
 	sbuf_t b;
 	bool none = v->state == RS_TX || v->rssi_dbm >= 0 || v->rssi_dbm < METER_MIN;
-	int over = v->rssi_dbm + 93;
+	int dbm = meter_dbm(v), over = dbm + 93;
 	sb_init(&b, t, sizeof t);
 	sb_chr(&b, 'S');
 	if (none) {
 		sb_chr(&b, '-');
 	} else {
-		sb_u32(&b, over >= 0 ? 9u : (uint32_t)((v->rssi_dbm - METER_MIN) / 6), 1);
+		sb_u32(&b, over >= 0 ? 9u : (uint32_t)((dbm - METER_MIN) / 6), 1);
 		if (over >= 3) {
 			sb_chr(&b, '+');
 			sb_u32(&b, (uint32_t)over, 1);

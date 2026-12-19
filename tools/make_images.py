@@ -27,7 +27,7 @@ SHOTS = {
     "quick": "quick right wait:100",
     "dual": "menu+ menu+ wait:900 4 3 8 9 5 ok wait:900 long:back wait:900 quick 7 wait:4000",
     "radio": "bcast wait:900 long:2 wait:900 8 8 6 ok rds:KRONEHIT long:ok 9 9 9 ok rds:OE3 long:ok 1 0 3 8 ok rds:FM4 long:ok 9 2 0 ok rds:OE1 long:ok level:-60 wait:4000",
-    "meter": "wait:900 long:6 level:-100 wait:4000",
+    "meter": "wait:900 long:6 level:-96 wait:4000",
     "radio-meter": "bcast wait:900 long:2 wait:900 8 8 6 ok rds:KRONEHIT long:ok 9 9 9 ok rds:OE3 long:ok 1 0 3 8 ok rds:FM4 long:ok 9 2 0 ok rds:OE1 long:ok level:-60 long:6 wait:4000",
     "hold-keys": "wait:900 long:5 wait:100",
     "settings": "quick 0 wait:300",
