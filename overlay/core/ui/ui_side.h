@@ -26,6 +26,8 @@
 #define SIDE_FM_MAX	20
 #define SIDE_FM_ROW	10u
 #define SIDE_FM_LEN	(4u + SIDE_FM_MAX * SIDE_FM_ROW)
+// In its byte 2, beside the S meter (bit 0): no hints on the start screen (SET > START HINTS OFF)
+#define SIDE_FM_NO_HINTS	2u
 
 // The look's colors (Settings > Display > Theme): bg is also the text on the accent, on the hint row and on the pill
 typedef struct {
@@ -62,6 +64,13 @@ bool ui_side_dual_key(const radio_view_t *v, const input_event_t *ev);
 void ui_side_strip(const radio_view_t *v, radio_state_t st, const char *mode, int h);
 void ui_side_upper(char *s);
 void ui_side_splash(const char *board_name, const char *version, const char *line1, const char *line2);
+// The start screen at power on. ui_side_boot_hints before it is drawn: true if it gets the hints (SET > START HINTS).
+// ui_side_boot_drawn: it was drawn with them (not the owner's own picture); then ui_side_boot_bar while it shows (left
+// of total ms) and ui_side_boot_end when it goes
+bool ui_side_boot_hints(void);
+bool ui_side_boot_drawn(void);
+void ui_side_boot_bar(uint32_t left, uint32_t total);
+void ui_side_boot_end(void);
 void ui_side_menu_step(int dir);		// SK1 (-1) and SK2 (+1)
 
 // --- ui_svc_storage.c ---

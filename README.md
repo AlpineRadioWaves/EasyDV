@@ -47,6 +47,8 @@ screen. The radio part, the modems and all the other menus are theirs.
 
 ![Start screen, QUICK, dual watch and the held keys](docs/quick.png)
 
+The start screen shows these hints for 4 seconds; any key ends it sooner. SET > START HINTS OFF gives the short one.
+
 `* 7` starts dual watch with A and B as they are. SK1 selects A, SK2 selects B, Back held switches the selected one
 between VFO and MEMORY, and Back twice ends it.
 

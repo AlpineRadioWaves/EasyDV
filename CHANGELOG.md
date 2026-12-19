@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.3
+
+- The start screen shows how to begin: SK1 / SK2 go up and down the side menu, holding 5 lists what the held keys do. A
+  bar at the bottom runs out in 4 seconds; any key ends it at once and does nothing else.
+- SET > START HINTS turns the hints off: the radio then shows the short start screen of before, for 1 second.
+
 ## 0.9.2
 
 - P1 and P2 on a stored channel go through all the channels of its zone, whatever their modes, and the side menu follows

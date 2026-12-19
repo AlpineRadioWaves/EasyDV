@@ -40,7 +40,7 @@ SHOTS = {
     "typing": "4 3 8 9",
     "save": EDIT,
     "save-zone": EDIT + " ok down",
-    "start": "splash",
+    "start": "splash:boot",
     # only in the composed pictures
     "_saved": EDIT + " ok down ok wait:700",
     "_keys": "menu- wait:300 down down down down ok down down wait:100",

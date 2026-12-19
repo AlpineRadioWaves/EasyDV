@@ -461,7 +461,6 @@ index 57e995a..b57a982 100644
  // A copy of the screen kept elsewhere (the web control page, core/net/webctl.c), sent the rows that change: gfx_flush
  // marks the rows it sent the panel
 diff --git a/core/ui/ui.c b/core/ui/ui.c
-index e22b688..8ac4ff3 100644
 --- a/core/ui/ui.c
 +++ b/core/ui/ui.c
 @@ -15,6 +15,9 @@
@@ -474,7 +473,53 @@ index e22b688..8ac4ff3 100644
  #include "ui_screens.h"
  #include "ui_svc.h"
  #include "input/input.h"
-@@ -176,7 +179,11 @@ static void ui_task(void *arg)
+@@ -37,6 +40,7 @@
+ #endif
+ 
+ #define SPLASH_MS		1000
++#define SPLASH_HINTS_MS		4000	// the start screen with the hints (EasyDV): any key ends it sooner
+ #define FRAME_MIN_MS		50	// at most 20 redraws a second
+ // Keys still waiting put a redraw off, so a burst of keys costs one: a changed list repaints most of a large panel
+ // (a full frame of a 240x320 panel driven a byte at a time is near 0.2 s). Not longer than this, so the screen keeps
+@@ -125,6 +129,9 @@ static void ui_task(void *arg)
+ 		ui_layout_init();
+ 		char line1[17], line2[17];
+ 		ui_svc_boot_text(line1, line2);
++#if CONFIG_SIDE_MENU
++		(void)ui_side_boot_hints();
++#endif
+ 		// the release name when this is one (v26.11), else the commit
+ 		gfx_frame_begin();
+ 		ui_draw_user_splash(board.name, RFOUNDRY_RELEASE[0] != '\0' ? RFOUNDRY_RELEASE : RFOUNDRY_GIT, line1, line2);
+@@ -132,7 +139,27 @@ static void ui_task(void *arg)
+ 	}
+ 	ui_app_init();
+ 	set_backlight(ui_app_brightness());
++#if CONFIG_SIDE_MENU
++	if (have_fb && ui_side_boot_drawn()) {
++		// The bar runs out in SPLASH_HINTS_MS; a key ends it at once and does nothing else
++		uint32_t t0 = hal_millis();
++		for (;;) {
++			uint32_t gone = hal_millis() - t0;
++			if (gone >= SPLASH_HINTS_MS)
++				break;
++			gfx_frame_begin();
++			ui_side_boot_bar(SPLASH_HINTS_MS - gone, SPLASH_HINTS_MS);
++			gfx_flush();
++			if (input_next(&ev, 40))
++				break;
++		}
++		vTaskDelay(pdMS_TO_TICKS(150));	// the key's release, dropped below with it
++	} else
++#endif
+ 	vTaskDelay(pdMS_TO_TICKS(SPLASH_MS));
++#if CONFIG_SIDE_MENU
++	ui_side_boot_end();
++#endif
+ 	while (input_next(&ev, 0))
+ 		;	// keys pressed during the splash are dropped
+ 	radio_get_view(&view);
+@@ -176,7 +203,11 @@ static void ui_task(void *arg)
  		now = hal_millis();
  		s = radio_view_serial();
  		// The graph takes the latest sample even when the home meter did not change.
@@ -2211,10 +2256,28 @@ index 12cf241..4e53759 100644
  #endif
  
 diff --git a/tests/host/sim/ui_sim.c b/tests/host/sim/ui_sim.c
-index 3a4a09b..9942298 100644
 --- a/tests/host/sim/ui_sim.c
 +++ b/tests/host/sim/ui_sim.c
-@@ -366,7 +366,11 @@ static const keymap_entry_t map_m[] = {	// GD-77 (7.3)
+@@ -64,6 +64,8 @@
+ //   theme:<name>        the color theme (sim_theme_find: dark, light, high_contrast)
+ //   splash              draw the boot screen (put it last: nothing redraws over it)
+ //   splash:loader       the same splash as the stub entry draws it, while the flashing tools have the radio
++//   splash:boot[,<n>]   the start screen as at power on (EasyDV: with the hints unless SET turned them off), its bar
++//                       with n of 100 of the time left (default 100)
+ //   shot:<name>         save the screen (sim_set_shot_dir)
+ //   expect:<key>=<value>   check (see check()); value "*" = anything; shows=<text> / hides=<text>: a drawn
+ //                          text contains it / none does; markafter=<text> / nomarkafter=<text>: a mark is drawn just right of it / none is;
+@@ -73,6 +75,9 @@
+ #include <string.h>
+ #include "ui_sim.h"
+ #include <zlib.h>
++#if CONFIG_SIDE_MENU
++#include "ui/ui_side.h"	// splash:boot
++#endif
+ // The board is changed at run time here (display, key map): this file defines it writable, the UI sees it const
+ #define board board_as_declared
+ #include "board.h"
+@@ -366,7 +371,11 @@ static const keymap_entry_t map_m[] = {	// GD-77 (7.3)
  	{ K_0 + 4, ACT_DIGIT_4, ACT_DIGIT_4, false, false, 0 }, { K_0 + 5, ACT_DIGIT_5, ACT_DIGIT_5, false, false, 0 },
  	{ K_0 + 6, ACT_DIGIT_6, ACT_DIGIT_6, false, false, 0 }, { K_0 + 7, ACT_DIGIT_7, ACT_DIGIT_7, false, false, 0 },
  	{ K_0 + 8, ACT_DIGIT_8, ACT_DIGIT_8, false, false, 0 }, { K_0 + 9, ACT_DIGIT_9, ACT_DIGIT_9, false, false, 0 },
@@ -2226,7 +2289,7 @@ index 3a4a09b..9942298 100644
  	{ K_SK3, ACT_USER_3, ACT_USER_3, false, false, 0 }, { K_PTT, ACT_PTT, ACT_PTT, true, false, 0 },
  };
  static const keymap_entry_t map_v[] = {	// MD-9600 front panel + hand mic (7.4); the encoder sends ENC_STEP
-@@ -451,7 +455,13 @@ static const band_t extended_bands[] = {
+@@ -451,7 +460,13 @@ static const band_t extended_bands[] = {
  };
  static const band_t rx_only_bands[] = { { 136000000, 174000000, false }, { 400000000, 480000000, false } };
  static bool rx_ext_on;
@@ -2240,7 +2303,7 @@ index 3a4a09b..9942298 100644
  
  static bool afsk_tx_start(const uint8_t *t, uint16_t n, uint16_t baud, uint16_t mark, uint16_t space, uint8_t level)
  {
-@@ -484,8 +494,8 @@ static const hal_bcast_t fm_broadcast = { .lo_khz = 65000, .hi_khz = 108000, .gr
+@@ -484,8 +499,8 @@ static const hal_bcast_t fm_broadcast = { .lo_khz = 65000, .hi_khz = 108000, .gr
  
  board_t board = {
  	.name = "Simulator", .bands = bands, .band_count = 3, .rx_ext_on = &rx_ext_on,
@@ -2251,7 +2314,7 @@ index 3a4a09b..9942298 100644
  };
  
  #if CONFIG_DMR_CRC_DIAG
-@@ -1735,8 +1745,36 @@ void radio_req_vfo(bool on)
+@@ -1735,8 +1750,36 @@ void radio_req_vfo(bool on)
  	t3_view();
  #endif
  }
@@ -2288,7 +2351,7 @@ index 3a4a09b..9942298 100644
  	view.vfo = on;
  	if (on) {
  		memset(&view.ch, 0, sizeof view.ch);
-@@ -1794,6 +1832,10 @@ void radio_req_vfo_step(int8_t dir)
+@@ -1794,6 +1837,10 @@ void radio_req_vfo_step(int8_t dir)
  void radio_req_vfo_set(uint32_t hz)
  {
  	retune();
@@ -2299,7 +2362,7 @@ index 3a4a09b..9942298 100644
  	sim_vfo_rx(hz);
  	if (!view.vfo)
  		sim_vfo(true);
-@@ -1801,17 +1843,10 @@ void radio_req_vfo_set(uint32_t hz)
+@@ -1801,17 +1848,10 @@ void radio_req_vfo_set(uint32_t hz)
  	view.ch.tx_hz = vfo_tx_hz;
  	changed();
  }
@@ -2318,7 +2381,7 @@ index 3a4a09b..9942298 100644
  		radio_req_vfo(fm_key_vfo);
  	} else {
  		fm_key_on = true;
-@@ -3158,6 +3193,14 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
+@@ -3158,6 +3198,14 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
  	board.side_keys = maps[map].side;
  	board.side_key_names = maps[map].names;
  	board.side_key_count = maps[map].side_n;
@@ -2333,7 +2396,7 @@ index 3a4a09b..9942298 100644
  	board.caps = maps[map].caps;
  	board.bcast = NULL;
  	board.dmr = NULL;
-@@ -3191,6 +3234,9 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
+@@ -3191,6 +3239,9 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
  	view.vfo_step_hz = 12500;
  	view.tot_s = 180;
  	view.rssi_dbm = -95;
@@ -2343,7 +2406,7 @@ index 3a4a09b..9942298 100644
  	view.source = CODEPLUG_OPENFW;
  	view.dmr.own_id = 9996543;
  	view.zone_index = 0;
-@@ -3382,6 +3428,9 @@ static const struct { const char *name; uint8_t action; } keys[] = {
+@@ -3382,6 +3433,9 @@ static const struct { const char *name; uint8_t action; } keys[] = {
  	{ "dgid+", ACT_DGID_UP }, { "dgid-", ACT_DGID_DOWN },	// side keys set to DG-ID up / down
  #endif
  	{ "volkey", ACT_VOLUME },
@@ -2353,7 +2416,7 @@ index 3a4a09b..9942298 100644
  	{ "0", ACT_DIGIT_0 }, { "1", ACT_DIGIT_1 }, { "2", ACT_DIGIT_2 }, { "3", ACT_DIGIT_3 }, { "4", ACT_DIGIT_4 },
  	{ "5", ACT_DIGIT_5 }, { "6", ACT_DIGIT_6 }, { "7", ACT_DIGIT_7 }, { "8", ACT_DIGIT_8 }, { "9", ACT_DIGIT_9 },
  };
-@@ -3390,7 +3439,8 @@ static bool on_map(uint8_t action, bool lng)
+@@ -3390,7 +3444,8 @@ static bool on_map(uint8_t action, bool lng)
  {
  	if ((action >= ACT_POWER && action <= ACT_VOLUME) || action == ACT_VFO_TOGGLE || action == ACT_DUAL_WATCH ||
  	    action == ACT_AB || action == ACT_TALK_TARGET || action == ACT_TALK_LABEL || action == ACT_DMR_REPLAY ||
@@ -2363,7 +2426,7 @@ index 3a4a09b..9942298 100644
  		// any side key can be set to send these; the few-key map has none, but a radio with side keys and no QUICK key
  		// is the case the key lock needs on it
  		return board.side_key_count != 0 || cur_map == SIM_MAP_F;
-@@ -3762,6 +3812,27 @@ static bool run_token(char *t, char *err, size_t len)
+@@ -3762,6 +3817,27 @@ static bool run_token(char *t, char *err, size_t len)
  		advance(100);
  		return true;
  	}
@@ -2391,7 +2454,26 @@ index 3a4a09b..9942298 100644
  #endif
  	if (strcmp(t, "long") == 0)
  		return press(arg, true, err, len);
-@@ -4726,3 +4797,98 @@ bool sim_run(const char *script, char *err, size_t err_len)
+@@ -4420,6 +4496,18 @@ static bool run_token(char *t, char *err, size_t len)
+ 		return true;
+ 	}
+ 	if (strcmp(t, "splash") == 0) {		// the boot screen (last in a script: nothing redraws over it)
++#if CONFIG_SIDE_MENU
++		if (arg != NULL && strncmp(arg, "boot", 4) == 0) {
++			char l1[17], l2[17];
++			ui_svc_boot_text(l1, l2);
++			(void)ui_side_boot_hints();
++			ui_draw_user_splash(board.name, "a1b2c3d4", l1, l2);
++			if (ui_side_boot_drawn())
++				ui_side_boot_bar(arg[4] == ',' ? (uint32_t)atoi(arg + 5) : 100u, 100u);
++			ui_side_boot_end();
++			return true;
++		}
++#endif
+ 		if (arg != NULL && strcmp(arg, "loader") == 0) {	// the stub entry's (stub_entry.c show_banner)
+ 			ui_draw_builtin_splash(board.name, "a1b2c3d4", tr(STUB_ENTRY_LINE1), tr(STUB_ENTRY_LINE2));
+ 			return true;
+@@ -4726,3 +4814,98 @@ bool sim_run(const char *script, char *err, size_t err_len)
  	(void)cur_map;
  	return true;
  }

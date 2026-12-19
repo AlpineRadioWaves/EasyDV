@@ -20,7 +20,7 @@ static void fail(const char *name, const char *why)
 }
 
 static const struct { const char *name, *script; } flows[] = {
-	{ "SK2 goes down, SK1 up, both ends meet", "menu- expect:shows=SET_1/9 menu+ wait:600 expect:mode=dmr" },
+	{ "SK2 goes down, SK1 up, both ends meet", "menu- expect:shows=SET_1/10 menu+ wait:600 expect:mode=dmr" },
 	{ "no retune while the menu moves on", "menu+ wait:100 menu+ wait:100 expect:mode=dmr expect:vfo=0 wait:600 "
 	  "expect:mode=fm expect:vfo=1" },
 	{ "not before 400 ms", "menu+ menu+ wait:150 expect:mode=dmr wait:400 expect:mode=fm" },
@@ -121,6 +121,13 @@ static const struct { const char *name, *script; } flows[] = {
 	{ "holding 6: the meter on and off, also after power on", "wait:900 long:6 expect:toast=S_METER_ON level:-93 expect:shows=S9 "
 	  "level:-73 expect:shows=S9+20 expect:shows=-73 level:-100 expect:shows=S7 expect:shows=TIMESLOT sidereload "
 	  "expect:shows=S7 long:6 expect:toast=S_METER_OFF expect:writes=0" },
+	{ "the start screen has the hints and the bar", "splash:boot expect:shows=SK1_/_SK2 expect:shows=KEY_LIST "
+	  "expect:shows=ANY_KEY:_START expect:hides=BY_OE4JHW" },
+	{ "SET > START HINTS off: the short start screen, also after power on, the meter stays",
+	  "wait:900 long:6 menu- wait:900 down down down down down down down expect:shows=START_HINTS ok "
+	  "expect:shows=OFF sidereload splash:boot expect:hides=KEY_LIST expect:shows=BY_OE4JHW expect:shows=NXDN_P25_YSF" },
+	{ "START HINTS on again with P2", "menu- wait:900 down down down down down down down ok wait:1500 right wait:1500 "
+	  "sidereload splash:boot expect:shows=KEY_LIST" },
 	{ "the meter: noise is S0, a signal over it stands", "wait:900 long:6 noise:-104 wait:6000 expect:shows=S0 expect:shows=-104 "
 	  "noise:-101 expect:shows=S0 level:-91 expect:shows=S9 level:-70 expect:shows=S9+23 noise:-104 expect:shows=S0" },
 	{ "the meter: a signal there from the start is no noise", "wait:900 long:6 level:-100 wait:3000 expect:shows=S7" },

@@ -50,14 +50,15 @@ static const char *const menu_name[NAV_COUNT] = { "DMR", "DST", "FM", "M17", "NX
 typedef enum {
 	F_NONE, F_FREQ, F_SHIFT, F_TS, F_TG, F_CC, F_LISTEN, F_POWER, F_TXTONE, F_RXTONE, F_WIDTH, F_SQUELCH,
 	F_CAN, F_DEST, F_RATE, F_RAN, F_NAC, F_TYPE, F_DGID, F_UR, F_RPT1, F_RPT2,
-	F_CALL, F_DMRID, F_NXDNID, F_P25ID, F_KEYS, F_LIGHT, F_MIC, F_MENU, F_MORE, F_STATION, F_COUNT
+	F_CALL, F_DMRID, F_NXDNID, F_P25ID, F_KEYS, F_LIGHT, F_MIC, F_HINTS, F_MENU, F_MORE, F_STATION, F_COUNT
 } field_t;
 static const char *const label[F_COUNT] = {
 	"", "", "SHIFT", "TIMESLOT", "TALKGROUP", "COLOR CODE", "LISTEN", "POWER", "TX TONE", "RX TONE", "WIDTH",
 	"SQUELCH", "CAN", "DEST", "RATE", "RAN", "NAC", "TYPE", "DG-ID", "URCALL", "RPT1", "RPT2",
-	"CALLSIGN", "DMR ID", "NXDN ID", "P25 ID", "KEYS", "LIGHT", "MIC GAIN", "MAIN MENU", "ALL SETTINGS", "STATION",
+	"CALLSIGN", "DMR ID", "NXDN ID", "P25 ID", "KEYS", "LIGHT", "MIC GAIN", "START HINTS", "MAIN MENU", "ALL SETTINGS",
+	"STATION",
 };
-#define FIELDS_MAX	9
+#define FIELDS_MAX	10
 static const uint8_t fields[NAV_COUNT][FIELDS_MAX] = {
 	{ F_FREQ, F_SHIFT, F_TS, F_TG, F_CC, F_LISTEN },
 	{ F_FREQ, F_SHIFT, F_UR, F_RPT1, F_RPT2 },
@@ -67,7 +68,7 @@ static const uint8_t fields[NAV_COUNT][FIELDS_MAX] = {
 	{ F_FREQ, F_SHIFT, F_NAC, F_TG, F_LISTEN },
 	{ F_FREQ, F_SHIFT, F_TYPE, F_DGID, F_DEST },
 	{ F_NONE }, { F_NONE },
-	{ F_CALL, F_DMRID, F_NXDNID, F_P25ID, F_KEYS, F_LIGHT, F_MIC, F_MENU, F_MORE },
+	{ F_CALL, F_DMRID, F_NXDNID, F_P25ID, F_KEYS, F_LIGHT, F_MIC, F_HINTS, F_MENU, F_MORE },
 };
 
 enum { LIST_NONE, LIST_FIELD, LIST_SAVE, LIST_ZONE };
@@ -531,6 +532,13 @@ static void meter_key(const radio_view_t *v)
 	sd.fm[2] ^= 1u;
 	sd.needle = METER_MIN * 8;
 	ui_toast((sd.fm[2] & 1u) ? "S METER ON" : "S METER OFF");
+	fm_store();
+}
+
+// SET > START HINTS: the start screen with the hints and the bar, or the short one
+static void hints_toggle(void)
+{
+	sd.fm[2] ^= SIDE_FM_NO_HINTS;
 	fm_store();
 }
 
@@ -1102,6 +1110,7 @@ static void field_text(const radio_view_t *v, field_t f, char *out, size_t len)
 		sb_str(&b, " %");
 		break;
 	case F_MIC: sb_i32(&b, ui_svc_setting_get(UI_SET_MIC_GAIN)); break;
+	case F_HINTS: sb_str(&b, (sd.fm[2] & SIDE_FM_NO_HINTS) ? "OFF" : "ON"); break;
 	case F_KEYS:
 	case F_MENU:
 	case F_MORE: sb_chr(&b, '>'); break;
@@ -1408,6 +1417,7 @@ static void step(const radio_view_t *v, int dir)
 #endif
 	case F_LIGHT: set_setting(UI_SET_BRIGHTNESS, ui_st.brightness + 10 * dir, 10, 100); break;
 	case F_MIC: set_setting(UI_SET_MIC_GAIN, ui_svc_setting_get(UI_SET_MIC_GAIN) + dir, 1, 9); break;
+	case F_HINTS: hints_toggle(); break;
 	default: break;
 	}
 }
@@ -1807,6 +1817,8 @@ static void select_key(const radio_view_t *v)
 		ui_push(SCR_SETTINGS, 0);
 	} else if (f == F_TG && v->ch.mode == RADIO_MODE_DMR && CONFIG_DMR) {
 		ui_push(SCR_PICKER, 0);		// the contacts and the calls heard
+	} else if (f == F_HINTS) {
+		hints_toggle();
 	} else if (f == F_STATION) {
 		radio_req_vfo_set(fm_freq((uint8_t)(sd.cur - 1u)) * 10000u);
 	} else if (list_count(v) != 0) {
@@ -2848,7 +2860,7 @@ static void draw_hint(const radio_view_t *v, int y, int h)
 		l = key_fixed(sd.cur) ? "FIXED" : "P1/P2 CHANGE";
 		r = "BACK";
 	} else if (sd.nav == NAV_SETUP) {
-		l = fl == F_KEYS || fl == F_MENU || fl == F_MORE ? "OK OPENS" : "TYPE OR P1/P2";
+		l = fl == F_KEYS || fl == F_MENU || fl == F_MORE ? "OK OPENS" : fl == F_HINTS ? "OK OR P1/P2" : "TYPE OR P1/P2";
 		r = "BACK";
 	} else if (fl == F_STATION) {
 		l = "OK TUNES";
@@ -3002,6 +3014,10 @@ void __attribute__((noinline)) ui_side_quick_draw(const radio_view_t *v)
 #define C_WH	SIDE_WHITE
 #define C_GR	SIDE_GRAY
 #define C_BK	RGB565(0, 0, 0)
+#define SIDE_BAR	RGB565(0xFF, 0xF4, 0xF0)	// the start screen's bar, as the lists' bottom line
+#define SIDE_BAR_GONE	RGB565(0x40, 0x40, 0x40)	// the time that has run out
+#define SIDE_HINT_ROW	RGB565(0x24, 0x24, 0x24)
+#define SIDE_VERSION_DARK	RGB565(0xC0, 0x60, 0x08)
 
 // A mountain with a mast on its summit that sends: the color at x, y of a 220 x 140 picture, or -1 for none
 static int alpine(int x, int y)
@@ -3030,12 +3046,49 @@ static int alpine(int x, int y)
 	return -1;
 }
 
+static bool splash_hints;	// the next start screen gets the hints and the bar (at power on)
+static bool splash_drawn;	// ui_side_splash drew it with them (not the owner's own picture)
+static char splash_version[20];	// at the right of the bar
+
+bool ui_side_boot_hints(void)
+{
+	fm_load();
+	splash_hints = (sd.fm[2] & SIDE_FM_NO_HINTS) == 0;
+	splash_drawn = false;
+	return splash_hints;
+}
+
+bool ui_side_boot_drawn(void) { return splash_drawn; }
+
+void ui_side_boot_end(void) { splash_hints = splash_drawn = false; }
+
+// The bar at the bottom of the start screen: its light part runs out to the left as the time does (left of total ms)
+void ui_side_boot_bar(uint32_t left, uint32_t total)
+{
+	const font_t *f = ui_layout.small;
+	static const char text[] = "ANY KEY: START";
+	int w = gfx_width(), h = gfx_height(), by = h - f->h - 4;
+	int x = total != 0 ? (int)((uint64_t)w * left / total) : 0;
+	gfx_fill(0, by, x, h - by, SIDE_BAR);
+	gfx_fill(x, by, w - x, h - by, SIDE_BAR_GONE);
+	const font_t *s = ui_layout.tiny;
+	int vy = by + 2 + (f->h - s->h) / 2;
+	gfx_clip(0, by, x, h - by);
+	gfx_text(f, 4, by + 2, text, C_BK);
+	text_right(s, w - 4, vy, splash_version, SIDE_VERSION_DARK);
+	gfx_clip(x, by, w - x, h - by);
+	gfx_text(f, 4, by + 2, text, C_WH);
+	text_right(s, w - 4, vy, splash_version, C_OR);
+	gfx_clip_off();
+}
+
 void __attribute__((noinline)) ui_side_splash(const char *board_name, const char *version, const char *line1, const char *line2)
 {
 	const font_t *f = ui_layout.small, *s = ui_layout.tiny;
 	static const uint16_t orange[4] = { C_BK, RGB565(0x55, 0x33, 0x0A), RGB565(0xAA, 0x67, 0x15), C_OR };
 	static const uint16_t white[4] = { C_BK, RGB565(0x53, 0x51, 0x50), RGB565(0xA5, 0xA3, 0xA0), C_WH };
 	int w = gfx_width(), h = gfx_height(), x0 = (w - 220) / 2;
+	bool hints = splash_hints;
 	gfx_clear(C_BK);
 	for (int y = 0; y < 140; y++) {
 		for (int x = 0; x < 220; x++) {
@@ -3045,7 +3098,7 @@ void __attribute__((noinline)) ui_side_splash(const char *board_name, const char
 		}
 	}
 	gfx_fill(0, 140, w, 2, C_OR);
-	int lx = (w - LOGO_W) / 2, y = 152;
+	int lx = (w - LOGO_W) / 2, y = hints ? 148 : 152;
 	for (int j = 0; j < LOGO_H; j++) {
 		for (int i = 0; i < LOGO_W; i++) {
 			unsigned c = logo_bits[j * ((LOGO_W * 2 + 7) / 8) + i / 4] >> (6 - 2 * (i % 4)) & 3u;
@@ -3053,29 +3106,48 @@ void __attribute__((noinline)) ui_side_splash(const char *board_name, const char
 				gfx_pixel(lx + i, y + j, i < LOGO_SPLIT ? orange[c] : white[c]);
 		}
 	}
-	y += LOGO_H + 8;
-	static const char *const modes[2] = { "DMR DSTAR FM M17", "NXDN P25 YSF" };
-	for (int i = 0; i < 2; i++, y += s->h)
-		gfx_text(s, (w - gfx_text_width(s, modes[i])) / 2, y, modes[i], C_GR);
-	// The owner's lines (the CPS boot text)
-	int y1 = h - s->h - 2;
+	if (hints) {
+		// What to know before the first key: in place of the modes, as rows of the lists
+		static const char *const hint[2][2] = { { "SK1 / SK2", "UP / DOWN" }, { "HOLD 5", "KEY LIST" } };
+		int rh = f->h + 4, vx = 8 + gfx_text_width(f, hint[0][0]) + 10;
+		y += LOGO_H + 6;
+		for (int i = 0; i < 2; i++, y += rh + 2) {
+			gfx_fill(4, y, w - 8, rh, SIDE_HINT_ROW);
+			gfx_text(f, 8, y + 2, hint[i][0], C_OR);
+			gfx_text(f, vx, y + 2, hint[i][1], C_WH);
+		}
+	} else {
+		y += LOGO_H + 8;
+		static const char *const modes[2] = { "DMR DSTAR FM M17", "NXDN P25 YSF" };
+		for (int i = 0; i < 2; i++, y += s->h)
+			gfx_text(s, (w - gfx_text_width(s, modes[i])) / 2, y, modes[i], C_GR);
+	}
+	// The owner's lines (the CPS boot text); with the hints smaller, above the bar
+	const font_t *of = hints ? s : f;
+	int y1 = hints ? h - f->h - 4 : h - s->h - 2;
 	const char *own[2] = { line1 != NULL ? line1 : "", line2 != NULL ? line2 : "" };
 	int n = (own[0][0] != 0) + (own[1][0] != 0);
-	y += (y1 - y - n * f->h) / 2;
+	y += (y1 - y - n * of->h) / 2;
 	for (int i = 0; i < 2; i++) {
 		if (own[i][0] == 0)
 			continue;
 		char t[32];
-		gfx_text_fit(f, own[i], w - 4, t, sizeof t);
-		gfx_text(f, (w - gfx_text_width(f, t)) / 2, y, t, C_WH);
-		y += f->h;
+		gfx_text_fit(of, own[i], w - 4, t, sizeof t);
+		gfx_text(of, (w - gfx_text_width(of, t)) / 2, y, t, C_WH);
+		y += of->h;
 	}
 	if (strncmp(version, "easydv-", 7) == 0)
 		version += 7;
 	(void)board_name;
-	gfx_text(s, 4, y1, "BY OE4JHW", C_GR);
 	char t[20];
 	gfx_text_fit(s, version, 100, t, sizeof t);
+	if (hints) {
+		memcpy(splash_version, t, sizeof splash_version);
+		ui_side_boot_bar(1, 1);
+		splash_drawn = true;
+		return;
+	}
+	gfx_text(s, 4, y1, "BY OE4JHW", C_GR);
 	text_right(s, w - 4, y1, t, C_OR);
 }
 #endif
