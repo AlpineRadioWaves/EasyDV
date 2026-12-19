@@ -5,12 +5,12 @@
 // field covers survive an edit. Addresses are image addresses (image.js). References between records (a channel's
 // contact, a zone's channels) are 1-based numbers here; model.js turns them into objects.
 
-import { EE, FL } from "./image.js?v=c16ffd9bbf";
+import { EE, FL } from "./image.js?v=c16ffd9bbf-2";
 import {
 	getFreq, putFreq, getBcdId, putBcdId, getTone, putTone, getName, putName, getCoord, coordBytes, u16, put16,
-} from "./fields.js?v=c16ffd9bbf";
+} from "./fields.js?v=c16ffd9bbf-2";
 import { decodeArea, getKey, getValue, getRecord, KEYS, RECORD_KEYS } from "./kv.js";
-import { BOOT_IMAGE_KEY, bootImageValid, decodeBootColor } from "./bootimage.js?v=e2482525d8";
+import { BOOT_IMAGE_KEY, bootImageValid, decodeBootColor } from "./bootimage.js?v=e2482525d8-2";
 
 export const LIMITS = {
 	channels: 1024, zones: 68, zoneChannels: 80, contacts: 1024, rxLists: 76, rxListContacts: 32,

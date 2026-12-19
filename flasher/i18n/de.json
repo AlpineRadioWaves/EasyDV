@@ -1,5 +1,6 @@
 {
 "flash.task.install.text": "EasyDV auf ein DM-32UV mit Originalfirmware spielen, Schritt für Schritt.",
+"flash.progress.label": "Fortschritt",
 "flash.stay_on_page": "Während der Übertragung nicht zu einer anderen App wechseln und den Bildschirm nicht ausgehen lassen.",
 "flash.back": "Zurück",
 "flash.start_over": "Neu beginnen",

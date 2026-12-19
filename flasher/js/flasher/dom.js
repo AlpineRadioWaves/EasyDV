@@ -2,8 +2,8 @@
 // Copyright (c) 2026 The RadioFoundry Authors
 // The flasher page's DOM helpers and strings, shared by app.js and the views beside it (c7000ui.js).
 
-import { note } from "../diag.js?v=c16ffd9bbf";
-import { page, LANG } from "../i18n.js?v=c16ffd9bbf";
+import { note } from "../diag.js?v=c16ffd9bbf-2";
+import { page, LANG } from "../i18n.js?v=c16ffd9bbf-2";
 
 // the page's strings (../i18n.js): t(key, fmt), tOr(key, repository text), num(n) and date(d, options) in its language
 export const { t, num } = page;
@@ -86,13 +86,16 @@ export function stopBars() {
 }
 
 // stay: the warning to keep the page in front, shown only while the bar moves (a radio transfer; false for a download)
+import { dial } from "../../../site/dial.js?v=1";	// EasyDV: from the site
+
 export function progressBar({ stay = true } = {}) {
-	const bar = h("span");
-	const text = h("span", { class: "small muted" });
+	const text = h("span", { class: "dial-label" }), big = h("span", { class: "dial-pct", "aria-hidden": "true" });
 	const wait = h("span", { class: "small muted progress-wait", role: "status", hidden: true });
-	const track = h("div", { class: "progress", role: "progressbar", "aria-valuemin": 0, "aria-valuemax": 100 }, bar);
-	const warn = stay ? h("p", { class: "notice bad progress-stay", hidden: true }, h("strong", {}, t("flash.stay_on_page"))) : null;
-	const el = h("div", {}, track, text, wait, warn);
+	const track = h("div", { class: "dial", role: "progressbar", "aria-label": t("flash.progress.label"), "aria-valuemin": 0, "aria-valuemax": 100 });
+	const face = dial(track);
+	const warn = stay ? h("span", { class: "dial-stay", hidden: true }, t("flash.stay_on_page")) : null;
+	const shown = h("div", { hidden: true }, h("div", { class: "dial-head" }, h("div", {}, text, warn, wait), big), track);
+	const el = h("div", { class: "dial-box" }, shown);
 	let timer = null, changed = 0, key = "";
 	const stop = () => {
 		clearInterval(timer);
@@ -100,7 +103,7 @@ export function progressBar({ stay = true } = {}) {
 		running.delete(stop);
 		wait.hidden = true;
 		if (warn) warn.hidden = true;
-		track.className = "progress";
+		face.stop();
 	};
 	const tick = () => {
 		if (!el.isConnected) return stop();
@@ -112,14 +115,15 @@ export function progressBar({ stay = true } = {}) {
 		el,
 		set(done, total, label = "") {
 			const pct = total ? Math.round((100 * done) / total) : 0;
-			bar.style.width = pct + "%";
+			shown.hidden = false;
+			face.set(done, total);
 			track.setAttribute("aria-valuenow", pct);
-			text.textContent = `${label} ${pct}%`.trim();
+			text.textContent = label;
+			big.textContent = `${pct} %`;
 			// any new position or wording counts as life
 			const now = `${done}/${total}/${label}`;
 			if (now !== key) { key = now; changed = Date.now(); wait.hidden = true; }
 			if (pct >= 100) return stop();
-			track.className = "progress active";
 			if (warn) warn.hidden = false;
 			if (!timer) { timer = setInterval(tick, 1000); running.add(stop); }
 		},

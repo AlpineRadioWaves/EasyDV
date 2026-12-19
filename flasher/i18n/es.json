@@ -1132,5 +1132,6 @@
 "flash.language.headless": "Este modelo no tiene pantalla. Usa el mismo firmware en todos los idiomas.",
 "flash.language.original": "Versión publicada sin modificar",
 "flash.language.missing": "Esta versión aún no está disponible en ese idioma. Elige otra opción o carga tu propia compilación.",
-"flash.language.mismatch": "El idioma del manifiesto no coincide con el seleccionado."
+"flash.language.mismatch": "El idioma del manifiesto no coincide con el seleccionado.",
+"flash.progress.label": "Progreso"
 }

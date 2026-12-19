@@ -1132,5 +1132,6 @@
 "flash.language.headless": "画面のない機種です。どの言語でも同じファームウェアを使用します。",
 "flash.language.original": "元のリリース",
 "flash.language.missing": "このバージョンは選択した言語で利用できません。別の言語を選ぶか、自分のビルドを読み込んでください。",
-"flash.language.mismatch": "マニフェストと選択した言語が一致しません。"
+"flash.language.mismatch": "マニフェストと選択した言語が一致しません。",
+"flash.progress.label": "進行状況"
 }

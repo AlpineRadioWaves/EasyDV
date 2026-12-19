@@ -1132,5 +1132,6 @@
 "flash.language.headless": "У этой модели нет экрана. Прошивка общая для всех языков.",
 "flash.language.original": "Исходная сборка",
 "flash.language.missing": "Этой версии пока нет на выбранном языке. Измените выбор или загрузите свою сборку.",
-"flash.language.mismatch": "Язык манифеста не совпадает с выбранным."
+"flash.language.mismatch": "Язык манифеста не совпадает с выбранным.",
+"flash.progress.label": "Ход работы"
 }

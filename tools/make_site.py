@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "flasher"
 FLASHER_PIN = "5735525"
 REPO = "https://github.com/AlpineRadioWaves/EasyDV"
+EDITION = 2             # goes up when EDITS change: browsers fetch the modules again
 LANGS = ("en", "es", "ru", "ja", "ko")
 
 # cut out below: the card's functions, from its address to the next comment
@@ -39,7 +40,37 @@ RT950 = ('const RT950_FLASHER = ROOT + "flash/rt950/?lang=" + LANG;\n'
          '}\n'
          '\n')
 
+# the progress bar is the site's dial (site/dial.js); one line says to stay on the page, once
+DOM = [
+    ('export function progressBar(', 'import { dial } from "../../../site/dial.js?v=1";	// EasyDV: from the site\n\nexport function progressBar('),
+    ('	const bar = h("span");\n	const text = h("span", { class: "small muted" });\n',
+     '	const text = h("span", { class: "dial-label" }), big = h("span", { class: "dial-pct", "aria-hidden": "true" });\n'),
+    ('{ class: "progress", role: "progressbar", "aria-valuemin": 0, "aria-valuemax": 100 }, bar);',
+     '{ class: "dial", role: "progressbar", "aria-label": t("flash.progress.label"), "aria-valuemin": 0, "aria-valuemax": 100 });\n	const face = dial(track);'),
+    ('h("p", { class: "notice bad progress-stay", hidden: true }, h("strong", {}, t("flash.stay_on_page")))',
+     'h("span", { class: "dial-stay", hidden: true }, t("flash.stay_on_page"))'),
+    ('	const el = h("div", {}, track, text, wait, warn);\n',
+     '	const shown = h("div", { hidden: true }, h("div", { class: "dial-head" }, h("div", {}, text, warn, wait), big), track);\n'
+     '	const el = h("div", { class: "dial-box" }, shown);\n'),
+    ('		track.className = "progress";\n', '		face.stop();\n'),
+    ('			bar.style.width = pct + "%";\n', '			shown.hidden = false;\n			face.set(done, total);\n'),
+    ('			text.textContent = `${label} ${pct}%`.trim();\n', '			text.textContent = label;\n			big.textContent = `${pct} %`;\n'),
+    ('			track.className = "progress active";\n', ''),
+]
+
 EDITS = {
+    "js/flasher/dom.js": DOM,
+    # the dial over the whole width, the sectors folded away
+    "js/flasher/c7000ui.js": [
+        ('	const box = panel(t("flash.c7.write.title"), h("div", { class: "c7-grid" },',
+         '	const box = panel(t("flash.c7.write.title"), prog.el, h("div", { class: "c7-grid" },'),
+        ('			prog.el, status, map.el),\n', '			status, map.el),\n'),
+        ('	out.append(panel(t("flash.c7.check.title"), h("div", { class: "c7-grid" },',
+         '	out.append(panel(t("flash.c7.check.title"), prog.el, h("div", { class: "c7-grid" },'),
+        ('			checks, prog.el, stopRead, status), top.el)));', '			checks, stopRead, status), top.el)));'),
+        ('		el: h("div", {}, h("div", { class: "c7-map", role: "img", "aria-label": t("flash.c7.write.map_label") }, cells),',
+         '		el: h("details", { class: "small" }, h("summary", {}, t("flash.c7.write.map_label")), h("div", { class: "c7-map", "aria-hidden": "true" }, cells),'),
+    ],
     # only this site's catalog, never another project's image
     "js/flasher/releases.js": [(
         "	return local ? [root] : [root, SYNCED_RELEASE_ROOT];", "	return [root];	// EasyDV: this site's catalog only"), (
@@ -53,6 +84,7 @@ EDITS = {
         '	if (releases.length) return "full";	// EasyDV: one image, also for a radio that runs a custom build\n'
         "	const available = releases.filter((release) => release.board === board);\n")],
     "js/flasher/app.js": [
+        ('	if (!missing && transferStep()) app.append(h("p", { class: "notice bad" }, h("strong", {}, t("flash.stay_on_page"))));\n', ''),
         # nothing is asked of RadioFoundry's build service
         ('	if (S.sim || v.preset !== "custom" || v.off === undefined || !p.git) return null;\n',
          '	if (FLASH_LOG === false) return null;	// EasyDV: no build service\n'
@@ -130,6 +162,7 @@ TEXTS = {
         "flash.fw.self_text": "직접 빌드한 펌웨어도 설치할 수 있습니다. 코덱이 없는 .bin과, 있다면 매니페스트를 선택하십시오.",
         "flash.done.ready": "EasyDV가 실행 중이며 P25, DMR, NXDN 음성을 사용할 수 있습니다."},
 }
+PROGRESS = {"en": "Progress", "es": "Progreso", "ru": "Ход работы", "ja": "進行状況", "ko": "진행률"}
 # strings of tools and radios that are not here
 DROP = ("editor.", "feature.", "state.", "flash.md9600", "flash.dm1701", "flash.uv390", "flash.rt950",
         "flash.rt10", "flash.dm36", "flash.db25d", "flash.dm1801pro", "flash.md380", "flash.extended",
@@ -171,6 +204,7 @@ def flasher(src):
             if text.count(old) != 1:
                 sys.exit(f"{p}: an edit does not fit: {old[:60]!r}")
             text = text.replace(old, new)
+        text = re.sub(r'\?v=([0-9a-f]{10})"', rf'?v=\1-{EDITION}"', text)
         (OUT / p).parent.mkdir(parents=True, exist_ok=True)
         (OUT / p).write_text(text)
     (OUT / "css").mkdir(parents=True)
@@ -221,6 +255,7 @@ def flasher(src):
             if k not in text:
                 sys.exit(f"{code}: no text {k}")
         text.update(TEXTS[code])
+        text["flash.progress.label"] = PROGRESS[code]
         (OUT / "i18n" / f"{code}.json").write_text(json.dumps(
             {k: v for k, v in text.items() if not k.startswith(DROP)}, ensure_ascii=False, indent=0) + "\n")
 

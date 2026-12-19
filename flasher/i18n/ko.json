@@ -1132,5 +1132,6 @@
 "flash.language.headless": "화면이 없는 모델입니다. 모든 언어에서 같은 펌웨어를 사용합니다.",
 "flash.language.original": "기존 배포 버전",
 "flash.language.missing": "선택한 언어로 제공되지 않는 버전입니다. 다른 옵션을 선택하거나 직접 빌드한 파일을 불러오세요.",
-"flash.language.mismatch": "매니페스트의 언어가 선택한 언어와 다릅니다."
+"flash.language.mismatch": "매니페스트의 언어가 선택한 언어와 다릅니다.",
+"flash.progress.label": "진행률"
 }

@@ -26,14 +26,14 @@ async function startFlasher() {
   const box = $("flasher");
   box.textContent = "…";
   try {
-    const get = l => fetch(`flasher/i18n/${l}.json?v=2`).then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); });
+    const get = l => fetch(`flasher/i18n/${l}.json?v=3`).then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); });
     const [en, own] = await Promise.all([get("en"), flasher === "en" ? {} : get(flasher)]);
     const s = document.createElement("script");
     s.type = "application/json";
     s.id = "i18n";
     s.textContent = JSON.stringify(Object.assign(en, own));
     document.body.append(s);
-    await import("../flasher/js/flasher/app.js?v=3");
+    await import("../flasher/js/flasher/app.js?v=4");
   } catch (e) {
     flasher = null;
     box.textContent = t("fl_fail", e.message);
