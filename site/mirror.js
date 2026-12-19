@@ -26,7 +26,7 @@ function draw(m) {
 function fit() {
 	if (!image) return;
 	const full = document.fullscreenElement === stage, dpr = devicePixelRatio || 1, sharp = $("sharp").checked;
-	const wide = full ? innerWidth : stage.clientWidth - 24, high = full ? innerHeight : Math.max(320, innerHeight - stage.getBoundingClientRect().top - scrollY - 44);
+	const wide = full ? innerWidth : stage.clientWidth - 24, high = full ? innerHeight : Math.max(620, innerHeight - stage.getBoundingClientRect().top - scrollY - 44);
 	let k = Math.min(wide / canvas.width, high / canvas.height);
 	if (sharp && k * dpr >= 1) k = Math.floor(k * dpr) / dpr;	// every dot the same size
 	canvas.style.width = canvas.width * k + "px"; canvas.style.height = canvas.height * k + "px";

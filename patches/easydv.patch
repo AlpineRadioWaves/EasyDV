@@ -2211,7 +2211,7 @@ index 12cf241..4e53759 100644
  #endif
  
 diff --git a/tests/host/sim/ui_sim.c b/tests/host/sim/ui_sim.c
-index 3a4a09b..e87e544 100644
+index 3a4a09b..9942298 100644
 --- a/tests/host/sim/ui_sim.c
 +++ b/tests/host/sim/ui_sim.c
 @@ -366,7 +366,11 @@ static const keymap_entry_t map_m[] = {	// GD-77 (7.3)
@@ -2318,15 +2318,6 @@ index 3a4a09b..e87e544 100644
  		radio_req_vfo(fm_key_vfo);
  	} else {
  		fm_key_on = true;
-@@ -2848,7 +2883,7 @@ static void to_selected(void)
- static void sim_tune(int pane)
- {
- 	const ui_dual_ref_t *r = &sim_dual[pane];
--	if (sim_at < 2 && view.scan == 3) {
-+	if (sim_at < 2 && sim_at != pane && view.scan == 3) {
- 		sim_keep[sim_at] = view;
- 		sim_keep_target[sim_at] = temp_target;
- 		sim_keep_ok[sim_at] = true;
 @@ -3158,6 +3193,14 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
  	board.side_keys = maps[map].side;
  	board.side_key_names = maps[map].names;
@@ -2523,16 +2514,17 @@ index ec14b9d..ed21515 100644
  extern sim_record_t sim_rec;
  const radio_view_t *sim_view(void);
 diff --git a/tests/host/uiSim.c b/tests/host/uiSim.c
-index 1794277..938d5aa 100644
+index 1794277..b62af59 100644
 --- a/tests/host/uiSim.c
 +++ b/tests/host/uiSim.c
-@@ -661,6 +661,70 @@ static int run_sheets(const char *dir, const char *geom)
+@@ -661,6 +661,77 @@ static int run_sheets(const char *dir, const char *geom)
  	return fails != 0;
  }
  
 +#if defined(CONFIG_SCREEN_MIRROR) && CONFIG_SCREEN_MIRROR
 +#include <fcntl.h>
 +#include <unistd.h>
++#include <time.h>
 +#include "debuglink/dl_frame.h"
 +#include "debuglink/dl_mirror.h"
 +#include "debuglink/dl_shot.h"
@@ -2574,7 +2566,12 @@ index 1794277..938d5aa 100644
 +	dl_parser_init(&p);
 +	fcntl(0, F_SETFL, O_NONBLOCK);
 +	char *t = strtok(all, " ");
-+	for (uint32_t ms = 0;; ms += 2) {
++	struct timespec ts;
++	for (uint32_t ms, next = 0;;) {
++		clock_gettime(CLOCK_MONOTONIC, &ts);
++		ms = (uint32_t)(ts.tv_sec * 1000 + ts.tv_nsec / 1000000);
++		if (next == 0)
++			next = ms + 1u;
 +		uint8_t b[256];
 +		ssize_t n = read(0, b, sizeof b);
 +		if (n == 0)
@@ -2583,7 +2580,8 @@ index 1794277..938d5aa 100644
 +			size_t k = dl_parser_feed(&p, b + at, (size_t)n - at, ms, serve_cmd, serve_write, reply);
 +			at += k ? k : 1;
 +		}
-+		if (t != NULL && ms % 400 == 0) {
++		if (t != NULL && (int32_t)(ms - next) >= 0) {
++			next = ms + 400u;
 +			sim_run(t, err, sizeof err);
 +			gfx_frame_begin();
 +			gfx_flush();
@@ -2597,7 +2595,7 @@ index 1794277..938d5aa 100644
  int main(int argc, char **argv)
  {
  	const sim_geom_t *g = &sim_geoms[0];
-@@ -711,6 +775,10 @@ int main(int argc, char **argv)
+@@ -711,6 +782,10 @@ int main(int argc, char **argv)
  	}
  	char err[256];
  	sim_reset(g, map);

@@ -20,7 +20,7 @@ static void fail(const char *name, const char *why)
 }
 
 static const struct { const char *name, *script; } flows[] = {
-	{ "SK2 goes down, SK1 up, both ends meet", "menu- expect:shows=SETUP_1/9 menu+ wait:600 expect:mode=dmr" },
+	{ "SK2 goes down, SK1 up, both ends meet", "menu- expect:shows=SET_1/9 menu+ wait:600 expect:mode=dmr" },
 	{ "no retune while the menu moves on", "menu+ wait:100 menu+ wait:100 expect:mode=dmr expect:vfo=0 wait:600 "
 	  "expect:mode=fm expect:vfo=1" },
 	{ "not before 400 ms", "menu+ menu+ wait:150 expect:mode=dmr wait:400 expect:mode=fm" },

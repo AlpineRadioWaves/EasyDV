@@ -43,8 +43,9 @@
 enum { NAV_CHAN = SIDE_MODES, NAV_ZONES, NAV_SETUP, NAV_COUNT };
 static const uint8_t nav_mode[SIDE_MODES] = { RADIO_MODE_DMR, RADIO_MODE_DSTAR, RADIO_MODE_FM, RADIO_MODE_M17,
 					      RADIO_MODE_NXDN, RADIO_MODE_P25, RADIO_MODE_YSF };
-static const char *const nav_name[NAV_COUNT] = { "DMR", "DSTAR", "FM", "M17", "NXDN", "P25", "YSF",
-						 "CHAN", "ZONES", "SETUP" };
+static const char *const nav_name[SIDE_MODES] = { "DMR", "DSTAR", "FM", "M17", "NXDN", "P25", "YSF" };
+// The same in the menu, four letters at most: what it saves in width is the page's
+static const char *const menu_name[NAV_COUNT] = { "DMR", "DST", "FM", "M17", "NXDN", "P25", "YSF", "CHAN", "ZONE", "SET" };
 
 typedef enum {
 	F_NONE, F_FREQ, F_SHIFT, F_TS, F_TG, F_CC, F_LISTEN, F_POWER, F_TXTONE, F_RXTONE, F_WIDTH, F_SQUELCH,
@@ -2218,8 +2219,8 @@ void ui_side_theme(uint8_t theme)
 #define C_BK	(side_colors->bg)
 #define C_RED	(side_colors->red)
 #define C_GRN	(side_colors->green)
-#define SIDE_W	50
-#define BOX_X	53
+#define SIDE_W	40
+#define BOX_X	43
 
 static int mid(int y, int h, const font_t *f) { return y + (h - f->h) / 2; }
 
@@ -2314,7 +2315,7 @@ static void draw_menu(const radio_view_t *v, int y, int h)
 		int ry = y + i * rh + (i >= SIDE_MODES ? 2 : 0);
 		bool sel = i == sd.nav, on = i == at;
 		gfx_fill(0, ry, SIDE_W, rh - 1, sel ? C_OR : on ? C_AM : C_PN);
-		gfx_text(f, 3, mid(ry, rh - 1, f), nav_name[i], sel ? C_BK : on ? C_OR : C_WH);
+		gfx_text(f, 3, mid(ry, rh - 1, f), menu_name[i], sel ? C_BK : on ? C_OR : C_WH);
 	}
 }
 
@@ -2368,7 +2369,7 @@ static void draw_freq(const radio_view_t *v, int y, int h)
 	gfx_text(s, BOX_X + 5, y + h - s->h - 1, t, sel ? C_WH : C_GR);
 }
 
-// A name on a bar beside the menu: the channel's under the frequency, its zone's beside ZONES
+// A name on a bar beside the menu: the channel's under the frequency, its zone's beside ZONE
 static void draw_name(int y, int h, const char *name, color_t c)
 {
 	char t[24], o[24];
@@ -2781,7 +2782,7 @@ static void draw_fields(const radio_view_t *v, int y, int y1)
 	if (!mode) {
 		sbuf_t b;
 		sb_init(&b, t, sizeof t);
-		sb_str(&b, sd.keys ? "KEYS " : "SETUP ");
+		sb_str(&b, sd.keys ? "KEYS " : "SET ");
 		sb_u32(&b, sd.cur + 1u, 1);
 		sb_chr(&b, '/');
 		sb_u32(&b, (uint32_t)n, 1);

@@ -5,8 +5,9 @@
 - P1 and P2 on a stored channel go through all the channels of its zone, whatever their modes, and the side menu follows
   to each one's mode. CHAN lists the channels of the zone with their modes. Dual watch steps the same way.
 - Holding Back returns from the VFO to the channel the radio was on, whatever mode the VFO is in.
-- The channel's name is shown under the frequency and its zone beside ZONES. POWER left the list: change it with QUICK or
+- The channel's name is shown under the frequency and its zone beside ZONE. POWER left the list: change it with QUICK or
   by holding 7.
+- The side menu is narrower: DST, ZONE and SET are the new names of DSTAR, ZONES and SETUP.
 - Screen mirror: the website shows the radio's screen on a computer over the programming cable.
 
 ## 0.9.1

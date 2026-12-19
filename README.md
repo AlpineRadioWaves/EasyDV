@@ -15,7 +15,7 @@ frequency, talk. By OE4JHW.
 EasyDV is [DM32-nxdn-p25](https://github.com/donttellmeimcute/DM32-nxdn-p25) (built on RadioFoundry) with a new Home
 screen. The radio part, the modems and all the other menus are theirs.
 
-- The side menu is always visible: DMR, DSTAR, FM, M17, NXDN, P25, YSF, then CHAN, ZONES and SETUP.
+- The side menu is always visible: DMR, DST (D-STAR), FM, M17, NXDN, P25, YSF, then CHAN, ZONE and SET.
 - **SK1** goes up and **SK2** goes down. The radio changes mode 0.4 s after the last press. These two short presses
   can't be reassigned; holding them can.
 - Every value is set on the Home screen: frequency, shift, timeslot, talkgroup, color code, tones, NAC, RAN, DG-ID,
@@ -27,7 +27,7 @@ screen. The radio part, the modems and all the other menus are theirs.
 | Key | What it does |
 |---|---|
 | SK1 / SK2 | side menu up / down |
-| SK1 / SK2 held | monitor / scan (can be reassigned in SETUP > KEYS) |
+| SK1 / SK2 held | monitor / scan (can be reassigned in SET > KEYS) |
 | Up / Down | next value on the page |
 | P1 / P2 | change the value; on a stored channel's frequency: previous / next channel of the zone, and the menu follows to its mode |
 | P1 / P2 held | previous / next zone |
@@ -99,7 +99,7 @@ code). A call sign you add in RECENT is saved as a contact, of which the radio h
    Install. It brings the firmware with it.
 3. Follow the steps on the page. Save the backup when it offers it.
 4. The flasher takes the AMBE codec from your own radio, or from the original Baofeng firmware file you give it.
-5. Under SETUP, enter your call sign and DMR ID before you transmit in a digital mode.
+5. Under SET, enter your call sign and DMR ID before you transmit in a digital mode.
 
 To go back, restore the backup or flash the original Baofeng firmware.
 
