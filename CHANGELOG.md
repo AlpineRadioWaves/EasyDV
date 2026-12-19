@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.0
+
+- Holding 5 lists what every key does when it is held. SK1, SK2, P1 and P2 stand there as they are set in SETUP > KEYS.
+  Holding a digit in the list does what it says; a short press on any key closes it.
+
 ## 0.6.1
 
 - The broadcast FM radio is on holding 2, on every page and in dual watch. Holding Up scrolls again everywhere.

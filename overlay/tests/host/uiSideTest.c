@@ -98,6 +98,13 @@ static const struct { const char *name, *script; } flows[] = {
 	{ "holding 2 on SETUP", "bcast wait:900 menu- wait:300 long:2 wait:900 expect:shows=FM_RADIO expect:shows=RECEIVE_ONLY long:2 "
 	  "wait:900 expect:shows=DMR_CH3 expect:shows=TIMESLOT" },
 	{ "holding 2 while a value is typed", "bcast wait:900 4 3 long:2 wait:900 expect:vfo=0 expect:freq=453625000" },
+	{ "holding 5 lists the held keys, Back closes it", "wait:900 long:5 wait:200 expect:screen=held-keys expect:shows=HOLD_KEY "
+	  "expect:shows=FM_RADIO expect:shows=NEXT_POWER expect:shows=VFO_/_MEMORY expect:shows=SK1 expect:shows=P2 back "
+	  "expect:screen=home expect:shows=DMR_CH3 long:5 long:5 expect:screen=home expect:writes=0" },
+	{ "a key held in that list does what it says", "wait:900 long:5 long:7 expect:screen=home expect:power=2 long:5 long:8 "
+	  "wait:900 expect:shows=VFO_B" },
+	{ "holding 5 in dual watch", "wait:900 quick 7 wait:900 long:5 expect:shows=HOLD_KEY back expect:shows=VFO_B" },
+	{ "holding 5 while a value is typed", "4 3 long:5 expect:screen=home" },
 	{ "holding Up only scrolls", "bcast wait:900 long:up wait:900 expect:vfo=0 expect:freq=453625000" },
 	{ "holding 2 with no broadcast receiver", "long:2 expect:toast=NO_FM_RADIO" },
 	{ "no switch while a value is typed", "4 3 long:8 long:7 wait:200 expect:vfo=0 expect:power=1" },
@@ -221,6 +228,8 @@ int main(void)
 		layout("SETTINGS", s);
 		sprintf(s, "%slong:ctx", worst ? "worst " : "");
 		layout("TALK TO", s);
+		sprintf(s, "%slong:5", worst ? "worst " : "");
+		layout("HOLD KEY", s);
 		sprintf(s, "%squick", worst ? "worst " : "");
 		layout("QUICK", s);
 		sprintf(s, "%smenu+ menu+ wait:700 quick", worst ? "worst " : "");

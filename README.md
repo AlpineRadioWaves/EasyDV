@@ -35,6 +35,7 @@ screen. The radio part, the modems and all the other menus are theirs.
 | Menu | open a list, confirm |
 | Menu held | save |
 | 2 held | broadcast FM radio on / off |
+| 5 held | list of what every key does when it is held |
 | 7 held | next power level: L-, L, M, M+, H |
 | 8 held | A / B. Each is on its VFO or on a stored channel, with its own mode, frequencies and values |
 | 0 held | RECENT: the stations heard last, 50 in all. Menu adds or changes a call sign, or deletes entries |

@@ -9,6 +9,7 @@
 //   Back             delete, cancel, leave
 //   hold 7 / hold 8  the next power / the other one of A and B
 //   hold Back        between the VFO and the channel
+//   hold 5           the list of what the held keys do
 //   hold 2           the broadcast FM radio on and off
 //   #                the shift's sign;  *  A-F in a NAC, else quick settings
 // A channel that is on stays as it is stored: a change lives in the radio (a temporary change, or the channel's copy
@@ -1666,6 +1667,9 @@ bool ui_side_dual_key(const radio_view_t *v, const input_event_t *ev)
 		}
 		fm_key(v);
 		return true;
+	case ACT_DIGIT_5:
+		ui_push(SCR_HELD_KEYS, 0);
+		return true;
 	case ACT_DIGIT_7:
 		power_key(v);
 		return true;
@@ -1688,6 +1692,10 @@ bool ui_side_key(const radio_view_t *v, const input_event_t *ev)
 		int d = ev->action - ACT_DIGIT_0;
 		if (ev->gesture == GESTURE_LONG && d == 2 && !sd.typing)
 			fm_key(v);
+		if (ev->gesture == GESTURE_LONG && d == 5 && !sd.typing) {
+			close_all();
+			ui_push(SCR_HELD_KEYS, 0);
+		}
 		if (ev->gesture == GESTURE_LONG && d == 7 && !sd.typing)
 			power_key(v);
 		if (ev->gesture == GESTURE_LONG && d == 8 && !sd.typing)
@@ -2291,6 +2299,63 @@ static const char *key_fn_text(uint8_t row)
 		return row < sizeof def / sizeof def[0] ? def[row] : "DEFAULT";
 	return fn > 0 && fn < KEYFN_COUNT && n[fn] != NULL ? n[fn] : "?";
 }
+
+// --- holding 5: what every key does when it is held ---
+
+static const struct { const char *key, *what; } held[] = {
+	{ "0", "RECENT CALLS" }, { "2", "FM RADIO" }, { "5", "THIS LIST" }, { "7", "NEXT POWER" }, { "8", "A / B" },
+	{ "*", "LOCK KEYS" }, { "#", "TALK TO (DMR)" }, { "MENU", "SAVE CHANNEL" }, { "BACK", "VFO / MEMORY" },
+};
+#define HELD_ROWS	(sizeof held / sizeof held[0])
+
+static void held_draw(void)
+{
+	const font_t *f = ui_layout.tiny;
+	const radio_view_t *v = ui_view();
+	int w = gfx_width(), n = (int)HELD_ROWS + key_rows() / 2;
+	gfx_clear(C_BK);
+	ui_side_strip(v, v->state, NULL, ui_layout.strip_h);
+	int y = ui_layout.strip_h + 3;
+	gfx_text(f, 4, y, "HOLD KEY", C_OR);
+	y += f->h + 2;
+	int rh = (ui_layout.hint_y - y) / n;
+	for (int i = 0; i < n; i++, y += rh) {
+		const char *key, *what;
+		if (i < (int)HELD_ROWS) {
+			key = held[i].key;
+			what = held[i].what;
+		} else {		// the keys that SETUP > KEYS sets: as they are set
+			uint8_t k = (uint8_t)(i - (int)HELD_ROWS);
+			key = k < board.side_key_count ? board.side_key_names[k] :
+				board.home_key_names[k - board.side_key_count];
+			what = key_fn_text((uint8_t)(2u * k + 1u));
+		}
+		gfx_fill(0, y, w, rh - 1, C_PN);
+		gfx_text(f, 6, mid(y, rh - 1, f), key, C_OR);
+		gfx_text(f, 56, mid(y, rh - 1, f), what, C_WH);
+	}
+	ui_draw_bottom(&ui_st, "BACK");
+}
+
+// A digit held here does what the list says; any other key closes the list
+static bool held_key(const input_event_t *ev)
+{
+	if (ev->gesture == GESTURE_REPEAT)
+		return true;
+	if (ev->action >= ACT_DIGIT_0 && ev->action <= ACT_DIGIT_9) {
+		ui_go_home();
+		if (ev->gesture == GESTURE_LONG && ev->action != ACT_DIGIT_5)
+			(void)ui_home_key(ev);
+		return true;
+	}
+	if (ev->gesture == GESTURE_PRESS)
+		ui_go_home();
+	return true;
+}
+
+const ui_scr_def_t ui_side_held_screen = {
+	.name = "held-keys", .prefix = TR_NONE, .hint = TR_NONE, .key = held_key, .draw = held_draw,
+};
 
 static void draw_fields(const radio_view_t *v, int y, int y1)
 {
