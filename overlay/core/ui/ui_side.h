@@ -20,6 +20,13 @@
 #define SIDE_KV_OLD	(2u + SIDE_MODES * 8u + 12u + 12u + 10u + 24u)	// up to 0.5: without the channel
 #define SIDE_KV_LEN	(SIDE_KV_OLD + 7u)
 
+// The broadcast stations and whether the meter shows: the version, how many, flags (1: the meter), 0, then for each the
+// frequency in 10 kHz and 8 characters of its name, sorted by frequency
+#define SIDE_FM_KEY	0x7E03u
+#define SIDE_FM_MAX	20
+#define SIDE_FM_ROW	10u
+#define SIDE_FM_LEN	(4u + SIDE_FM_MAX * SIDE_FM_ROW)
+
 // The look's colors (Settings > Display > Theme): bg is also the text on the accent, on the hint row and on the pill
 typedef struct {
 	color_t bg, text, panel, gray, accent, soft, red, green;
@@ -36,6 +43,7 @@ void ui_side_theme(uint8_t theme);	// UI_THEME_DARK orange, UI_THEME_HIGH_CONTRA
 void ui_side_init(void);
 bool ui_side_look(const radio_view_t *v);	// this panel has the look (dual watch too)
 bool ui_side_on(const radio_view_t *v);		// false where the classic Home has to show (dual watch, small panels)
+bool ui_side_meter(void);			// the needle follows every level the radio core has
 bool ui_side_editing(void);			// P1 / P2 are arrows now, whatever they are set to
 void ui_side_tick(const radio_view_t *v, uint32_t now_ms);
 void ui_side_draw(const radio_view_t *v);
@@ -69,5 +77,6 @@ bool ui_svc_side_save(const channel_t *ch, uint16_t number, uint16_t zone, uint3
 // The channel the last save wrote, once (0 none), and the zone a new one went to, else SIDE_ZONE_NEW
 uint16_t ui_svc_side_saved(uint16_t *zone);
 bool ui_svc_side_store(const uint8_t *rec, uint16_t len);	// two records of SIDE_KV_LEN
+bool ui_svc_side_fm_store(const uint8_t *rec);		// SIDE_FM_LEN. false: another write is going on
 #endif
 #endif

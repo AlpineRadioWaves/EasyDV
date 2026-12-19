@@ -106,6 +106,23 @@ static const struct { const char *name, *script; } flows[] = {
 	{ "holding 5 in dual watch", "wait:900 quick 7 wait:900 long:5 expect:shows=HOLD_KEY back expect:shows=VFO_B" },
 	{ "holding 5 while a value is typed", "4 3 long:5 expect:screen=home" },
 	{ "holding Up only scrolls", "bcast wait:900 long:up wait:900 expect:vfo=0 expect:freq=453625000" },
+	{ "broadcast: 0.1 MHz steps, and 9 9 9 is 99.9", "bcast wait:900 long:2 wait:900 right expect:freq=88200000 left left "
+	  "expect:freq=88000000 9 9 9 ok expect:freq=99900000 1 0 3 8 ok expect:freq=103800000 expect:vfo=1" },
+	{ "stations: saved by frequency, with the name sent", "bcast wait:900 long:2 wait:900 expect:shows=HOLD_MENU_SAVES 9 9 9 ok "
+	  "long:ok expect:toast=SAVED:_STATION_1 8 8 6 ok rds:Kronehit expect:shows=Kronehit long:ok expect:toast=SAVED:_STATION_1 "
+	  "expect:shows=88.60 expect:shows=KRONEHIT expect:shows=99.90 long:ok expect:toast=ALREADY_STATION_1 expect:writes=0" },
+	{ "stations: OK tunes, P1 and P2 go on, letters name", "bcast wait:900 long:2 wait:900 9 9 9 ok long:ok 8 8 6 ok long:ok 1 0 3 8 "
+	  "ok long:ok down ok expect:freq=88600000 right expect:freq=99900000 right right expect:freq=88600000 "
+	  "6 6 6 wait:1200 3 3 wait:1200 3 ok expect:shows=OED expect:freq=88600000" },
+	{ "stations: deleted", "bcast wait:900 long:2 wait:900 9 9 9 ok long:ok 8 8 6 ok long:ok down long:ok expect:shows=DELETE down ok "
+	  "expect:toast=STATION_DELETED expect:shows=99.90 long:ok down ok expect:shows=HOLD_MENU_SAVES expect:freq=88600000" },
+	{ "stations are there after power on", "bcast wait:900 long:2 wait:900 9 9 9 ok rds:OE3 long:ok sidereload expect:shows=99.90 "
+	  "expect:shows=OE3" },
+	{ "holding 6: the meter on and off, also after power on", "wait:900 long:6 expect:toast=S_METER_ON level:-93 expect:shows=S9 "
+	  "level:-73 expect:shows=S9+20 expect:shows=-73 level:-120 expect:shows=S4 expect:shows=TIMESLOT sidereload "
+	  "expect:shows=S4 long:6 expect:toast=S_METER_OFF expect:writes=0" },
+	{ "the fields scroll above the meter", "wait:900 long:6 down down down down down expect:shows=LISTEN down expect:shows=POWER" },
+	{ "holding 6 on SETUP", "wait:900 menu- wait:300 long:6 expect:shows=TIMESLOT" },
 	{ "holding 2 with no broadcast receiver", "long:2 expect:toast=NO_FM_RADIO" },
 	{ "no switch while a value is typed", "4 3 long:8 long:7 wait:200 expect:vfo=0 expect:power=1" },
 	{ "QUICK 1 walks all five powers", "quick expect:power=1 1 expect:power=2 1 expect:power=3 expect:toast=Power_M+ 1 "
@@ -246,6 +263,10 @@ int main(void)
 		layout("TALK TO", s);
 		sprintf(s, "%slong:5", worst ? "worst " : "");
 		layout("HOLD KEY", s);
+		sprintf(s, "%swait:900 long:6 level:-60", worst ? "worst " : "");
+		layout("METER", s);
+		sprintf(s, "%sbcast wait:900 long:2 wait:900 1 0 6 9 ok rds:WWWWWWWW long:ok long:6", worst ? "worst " : "");
+		layout("STATIONS", s);
 		sprintf(s, "%squick", worst ? "worst " : "");
 		layout("QUICK", s);
 		sprintf(s, "%smenu+ menu+ wait:700 quick", worst ? "worst " : "");

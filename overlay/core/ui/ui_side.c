@@ -9,6 +9,7 @@
 //   Back             delete, cancel, leave
 //   hold 7 / hold 8  the next power / the other one of A and B
 //   hold Back        between the VFO and the channel
+//   hold 6           the needle meter on and off
 //   hold 5           the list of what the held keys do
 //   hold 2           the broadcast FM radio on and off
 //   #                the shift's sign;  *  A-F in a NAC, else quick settings
@@ -48,12 +49,12 @@ static const char *const nav_name[NAV_COUNT] = { "DMR", "DSTAR", "FM", "M17", "N
 typedef enum {
 	F_NONE, F_FREQ, F_SHIFT, F_TS, F_TG, F_CC, F_LISTEN, F_POWER, F_TXTONE, F_RXTONE, F_WIDTH, F_SQUELCH,
 	F_CAN, F_DEST, F_RATE, F_RAN, F_NAC, F_TYPE, F_DGID, F_UR, F_RPT1, F_RPT2,
-	F_CALL, F_DMRID, F_NXDNID, F_P25ID, F_KEYS, F_LIGHT, F_MIC, F_MENU, F_MORE, F_COUNT
+	F_CALL, F_DMRID, F_NXDNID, F_P25ID, F_KEYS, F_LIGHT, F_MIC, F_MENU, F_MORE, F_STATION, F_COUNT
 } field_t;
 static const char *const label[F_COUNT] = {
 	"", "", "SHIFT", "TIMESLOT", "TALKGROUP", "COLOR CODE", "LISTEN", "POWER", "TX TONE", "RX TONE", "WIDTH",
 	"SQUELCH", "CAN", "DEST", "RATE", "RAN", "NAC", "TYPE", "DG-ID", "URCALL", "RPT1", "RPT2",
-	"CALLSIGN", "DMR ID", "NXDN ID", "P25 ID", "KEYS", "LIGHT", "MIC GAIN", "MAIN MENU", "ALL SETTINGS",
+	"CALLSIGN", "DMR ID", "NXDN ID", "P25 ID", "KEYS", "LIGHT", "MIC GAIN", "MAIN MENU", "ALL SETTINGS", "STATION",
 };
 #define FIELDS_MAX	9
 static const uint8_t fields[NAV_COUNT][FIELDS_MAX] = {
@@ -69,6 +70,8 @@ static const uint8_t fields[NAV_COUNT][FIELDS_MAX] = {
 };
 
 enum { LIST_NONE, LIST_FIELD, LIST_SAVE, LIST_ZONE };
+#define METER_H		92	// the needle meter
+#define METER_MIN	(-147)	// dBm: S0, S1 is -141 (above 30 MHz: S9 is -93 dBm, 6 dB for each S)
 #define ENTRY_MAX	10
 static struct {
 	uint8_t nav;		// the side menu's row
@@ -98,6 +101,10 @@ static struct {
 	uint16_t last[SIDE_MODES];	// the channel each mode was on last, 0 none
 	uint16_t step_num;	// the channel just stepped to: the view may still show the one before
 	uint32_t step_ms;
+	uint8_t fm[SIDE_FM_LEN];	// the broadcast stations as they are stored (ui_side.h)
+	bool fm_changed;
+	int16_t needle;		// where the meter's needle is, 1/8 dBm
+	uint32_t needle_ms;
 	bool fm_dual, dual_again;	// dual watch ran when the broadcast radio came on; it is to go on now
 	uint32_t fm_rx, fm_tx;	// the frequencies before the broadcast radio
 	uint8_t ab;		// the VFO that rx, tx and the radio's P25, NXDN, M17 and D-STAR values belong to: 0 A, 1 B
@@ -234,6 +241,8 @@ static void no_chan(uint8_t nav)
 
 static field_t field(void)
 {
+	if (sd.nav < SIDE_MODES && ui_view()->bcast)
+		return sd.cur == 0 ? F_FREQ : F_STATION;
 	if (sd.keys || sd.nav == NAV_CHAN || sd.nav == NAV_ZONES || sd.cur >= FIELDS_MAX)
 		return F_NONE;
 	return (field_t)fields[sd.nav][sd.cur];
@@ -253,7 +262,7 @@ static uint16_t rows(const radio_view_t *v)
 	if (sd.keys)
 		return key_rows();
 	if (v->bcast && sd.nav < SIDE_MODES)
-		return 1;	// the broadcast radio: its frequency, nothing else applies
+		return (uint16_t)(1u + sd.fm[1]);	// the broadcast radio: its frequency and the stations
 	uint8_t n = 0;
 	while (n < FIELDS_MAX && fields[sd.nav][n] != F_NONE)
 		n++;
@@ -461,6 +470,128 @@ static void mem_note(const radio_view_t *v)
 	sd.mem[sd.ab].pos = v->zone_pos;
 	sd.mem[sd.ab].num = v->channel_number;
 	sd.last[mode_nav(v->ch.mode)] = v->channel_number;
+}
+
+// --- the broadcast stations ---
+
+static uint8_t *fm_row(uint8_t i) { return sd.fm + 4 + i * SIDE_FM_ROW; }
+static uint16_t fm_freq(uint8_t i) { return (uint16_t)(fm_row(i)[0] | fm_row(i)[1] << 8); }
+
+static void fm_store(void)
+{
+	sd.fm[0] = 1;
+	sd.fm_changed = !ui_svc_side_fm_store(sd.fm);	// a write is going on: again later
+}
+
+static void fm_name(uint8_t i, char out[9])
+{
+	memcpy(out, fm_row(i) + 2, 8);
+	out[8] = 0;
+}
+
+static void fm_name_set(uint8_t i, const char *name)
+{
+	char t[9];
+	str_copy(t, sizeof t, name);
+	ui_side_upper(t);
+	uint8_t n = (uint8_t)strlen(t);
+	while (n > 0 && t[n - 1] == ' ')
+		n--;
+	memset(fm_row(i) + 2, 0, 8);
+	memcpy(fm_row(i) + 2, t, n);
+}
+
+// The station that is on, into its place by frequency. Its name is the one it sends (RDS), else it is typed later
+static void fm_save(const radio_view_t *v)
+{
+	uint16_t f = (uint16_t)(v->ch.rx_hz / 10000u);
+	uint8_t n = sd.fm[1], i = 0;
+	sbuf_t s;
+	while (i < n && fm_freq(i) < f)
+		i++;
+	sb_init(&s, msg, sizeof msg);
+	if (i < n && fm_freq(i) == f) {
+		sb_str(&s, "ALREADY STATION ");
+	} else if (n >= SIDE_FM_MAX) {
+		ui_toast("20 STATIONS: FULL");
+		return;
+	} else {
+		memmove(fm_row((uint8_t)(i + 1u)), fm_row(i), (size_t)(n - i) * SIDE_FM_ROW);
+		fm_row(i)[0] = (uint8_t)f;
+		fm_row(i)[1] = (uint8_t)(f >> 8);
+		fm_name_set(i, v->rds_ps);
+		sd.fm[1]++;
+		fm_store();
+		sb_str(&s, "SAVED: STATION ");
+	}
+	sb_u32(&s, i + 1u, 1);
+	ui_toast(msg);
+}
+
+static void fm_delete(uint8_t i)
+{
+	memmove(fm_row(i), fm_row((uint8_t)(i + 1u)), (size_t)(sd.fm[1] - i - 1u) * SIDE_FM_ROW);
+	sd.fm[1]--;
+	if (sd.cur > sd.fm[1])
+		sd.cur = sd.fm[1];
+	fm_store();
+	ui_toast("STATION DELETED");
+}
+
+static void fm_load(void)
+{
+	if (codeplug_kv_get(SIDE_FM_KEY, sd.fm, SIDE_FM_LEN) != (int)SIDE_FM_LEN || sd.fm[0] != 1 || sd.fm[1] > SIDE_FM_MAX)
+		memset(sd.fm, 0, sizeof sd.fm);
+}
+
+// P1 and P2: 0.1 MHz on the frequency, the next station on a station
+static void fm_step(const radio_view_t *v, int dir)
+{
+	uint32_t lo, hi, hz = v->ch.rx_hz;
+	uint8_t n = sd.fm[1];
+	if (sd.cur != 0) {
+		sd.cur = (uint16_t)((sd.cur - 1 + n + dir) % n + 1);
+		radio_req_vfo_set(fm_freq((uint8_t)(sd.cur - 1u)) * 10000u);
+		return;
+	}
+	radio_bcast_limits(&lo, &hi);
+	hz = (hz / 100000u + (unsigned)dir) * 100000u;
+	radio_req_vfo_set(hz > hi ? (lo + 99999u) / 100000u * 100000u : hz < lo ? hi / 100000u * 100000u : hz);
+}
+
+// --- the needle meter ---
+
+bool ui_side_meter(void) { return (sd.fm[2] & 1u) != 0 && sd.nav < SIDE_MODES && !ui_st.dual.on; }
+
+static void meter_key(const radio_view_t *v)
+{
+	close_all();
+	sd.keys = false;
+	if (sd.nav >= SIDE_MODES) {
+		sd.nav = mode_nav(v->ch.mode);
+		sd.cur = 0;
+	}
+	sd.fm[2] ^= 1u;
+	sd.needle = METER_MIN * 8;
+	ui_toast((sd.fm[2] & 1u) ? "S METER ON" : "S METER OFF");
+	fm_store();
+}
+
+// Up fast and down slowly, as a needle goes
+static void meter_tick(const radio_view_t *v, uint32_t now)
+{
+	if (!ui_side_meter() || now - sd.needle_ms < 50u)
+		return;
+	sd.needle_ms = now;
+	int to = v->state == RS_TX || v->rssi_dbm >= 0 || v->rssi_dbm < METER_MIN ? METER_MIN * 8 : v->rssi_dbm * 8;
+	int d = to - sd.needle;
+	int step = d > 0 ? (d + 1) / 2 : d / 6;
+	if (step == 0)
+		step = d;
+	if (step != 0) {
+		sd.needle = (int16_t)(sd.needle + step);
+		ui_dirty();
+	}
 }
 
 // Holding 2: the broadcast radio, and back to where the radio was
@@ -747,6 +878,7 @@ static void store(void)
 static void load(const radio_view_t *v)
 {
 	sd.loaded = true;
+	fm_load();
 	sd.ab = v->vfo_index & 1u;
 	for (uint16_t i = 0; i < 2; i++) {
 		int n = codeplug_kv_get((uint16_t)(SIDE_KV_KEY + i), sd.rec[i], SIDE_KV_LEN);
@@ -1263,7 +1395,14 @@ static void step(const radio_view_t *v, int dir)
 	}
 	field_t f = field();
 	switch (f) {
+	case F_STATION:
+		fm_step(v, dir);
+		break;
 	case F_FREQ:
+		if (v->bcast) {
+			fm_step(v, dir);
+			break;
+		}
 		if (v->vfo)
 			radio_req_vfo_step((int8_t)dir);
 		else
@@ -1349,7 +1488,7 @@ static void step(const radio_view_t *v, int dir)
 static bool is_text(const radio_view_t *v, field_t f)
 {
 	(void)v;
-	return f == F_UR || f == F_RPT1 || f == F_RPT2 || f == F_DEST || f == F_CALL;
+	return f == F_STATION || f == F_UR || f == F_RPT1 || f == F_RPT2 || f == F_DEST || f == F_CALL;
 }
 
 static uint8_t entry_max(const radio_view_t *v, field_t f)
@@ -1361,7 +1500,7 @@ static uint8_t entry_max(const radio_view_t *v, field_t f)
 	case F_CC: case F_CAN: case F_RAN: case F_DGID: return 2;
 	case F_NAC: return 3;
 	case F_TXTONE: case F_RXTONE: return 4;
-	case F_UR: case F_RPT1: case F_RPT2: case F_CALL: return 8;
+	case F_UR: case F_RPT1: case F_RPT2: case F_CALL: case F_STATION: return 8;
 	case F_DEST: return v->ch.mode == RADIO_MODE_M17 ? 9 : 10;
 	case F_DMRID: case F_P25ID: return 8;
 	case F_NXDNID: return 5;
@@ -1426,6 +1565,8 @@ static void type_digit(const radio_view_t *v, int d)
 		entry_start();
 		if (f == F_SHIFT)
 			entry_add('-', max);
+		if (f == F_FREQ && v->bcast && d >= 8)
+			entry_add('0', max);	// 99.9 is typed 9 9 9
 	}
 	if (is_text(v, f))
 		type_letter(d, max);
@@ -1471,6 +1612,10 @@ static void commit(const radio_view_t *v)
 			set_freq(v, hz);
 		break;
 	}
+	case F_STATION:
+		fm_name_set((uint8_t)(sd.cur - 1u), text);
+		fm_store();
+		break;
 	case F_SHIFT: set_shift(v, text[0] == '-' ? -(int32_t)n : (int32_t)n); break;
 	case F_TG: set_tg(v, n); break;
 #if CONFIG_DMR
@@ -1547,7 +1692,7 @@ static uint16_t list_count(const radio_view_t *v)
 		return (uint16_t)(codeplug_zone_count() + 1u);
 	switch (field()) {
 	case F_SHIFT: return sizeof shifts / sizeof shifts[0];
-	case F_TS: case F_LISTEN: case F_WIDTH: case F_RATE: return 2;
+	case F_TS: case F_LISTEN: case F_WIDTH: case F_RATE: case F_STATION: return 2;
 	case F_POWER: return board.power_count;
 	case F_TYPE: return 3;
 	default: return 0;
@@ -1573,6 +1718,7 @@ static void list_text(const radio_view_t *v, uint16_t i, char *out, size_t len)
 	}
 	switch (field()) {
 	case F_SHIFT: sb_shift(&b, shifts[i]); break;
+	case F_STATION: sb_str(&b, i ? "DELETE" : "TUNE"); break;
 	case F_TS: sb_str(&b, i ? "TS 2" : "TS 1"); break;
 	case F_LISTEN: sb_str(&b, i ? "TG ONLY" : "ALL TGS"); break;
 	case F_WIDTH: sb_str(&b, i ? "25 KHZ" : "12.5 KHZ"); break;
@@ -1657,6 +1803,12 @@ static void list_take(const radio_view_t *v)
 	}
 	switch (f) {
 	case F_SHIFT: set_shift(v, shifts[i]); break;
+	case F_STATION:
+		if (i != 0)
+			fm_delete((uint8_t)(sd.cur - 1u));
+		else
+			radio_req_vfo_set(fm_freq((uint8_t)(sd.cur - 1u)) * 10000u);
+		break;
 #if CONFIG_DMR
 	case F_TS: ui_svc_dmr_timeslot((uint8_t)(i + 1u)); break;
 #endif
@@ -1726,6 +1878,8 @@ static void select_key(const radio_view_t *v)
 		ui_push(SCR_SETTINGS, 0);
 	} else if (f == F_TG && v->ch.mode == RADIO_MODE_DMR && CONFIG_DMR) {
 		ui_push(SCR_PICKER, 0);		// the contacts and the calls heard
+	} else if (f == F_STATION) {
+		radio_req_vfo_set(fm_freq((uint8_t)(sd.cur - 1u)) * 10000u);
 	} else if (list_count(v) != 0) {
 		list_open(v);
 	} else if (entry_max(v, f) != 0) {
@@ -1739,6 +1893,15 @@ static void hold_select(const radio_view_t *v)
 		return;
 	if (sd.typing)
 		commit(v);
+	if (v->bcast) {
+		if (sd.cur == 0) {
+			fm_save(v);
+		} else {
+			sd.list = LIST_FIELD;
+			sd.pick = 0;
+		}
+		return;
+	}
 	if (!v->vfo && !v->temporary) {
 		ui_toast("NOTHING CHANGED");
 		return;
@@ -1842,6 +2005,9 @@ bool ui_side_dual_key(const radio_view_t *v, const input_event_t *ev)
 	case ACT_DIGIT_5:
 		ui_push(SCR_HELD_KEYS, 0);
 		return true;
+	case ACT_DIGIT_6:
+		ui_toast("NOT IN DUAL WATCH");
+		return true;
 	case ACT_DIGIT_7:
 		power_key(v);
 		return true;
@@ -1868,6 +2034,8 @@ bool ui_side_key(const radio_view_t *v, const input_event_t *ev)
 			close_all();
 			ui_push(SCR_HELD_KEYS, 0);
 		}
+		if (ev->gesture == GESTURE_LONG && d == 6 && !sd.typing)
+			meter_key(v);
 		if (ev->gesture == GESTURE_LONG && d == 7 && !sd.typing)
 			power_key(v);
 		if (ev->gesture == GESTURE_LONG && d == 8 && !sd.typing)
@@ -1995,6 +2163,9 @@ void ui_side_tick(const radio_view_t *v, uint32_t now_ms)
 	}
 	if (v->state != RS_TX)
 		tab_fill(TAB_PASS);
+	if (sd.fm_changed && v->state != RS_TX)
+		fm_store();
+	meter_tick(v, now_ms);
 	uint8_t at = mode_nav(v->ch.mode);
 	bool dual = false;
 #if CONFIG_DUAL_WATCH
@@ -2257,7 +2428,7 @@ static void draw_freq(const radio_view_t *v, int y, int h)
 	gfx_text(f, BOX_X + 5, y + 3, t, tx ? C_RED : sel ? C_OR : C_WH);
 	sb_init(&b, t, sizeof t);
 	if (v->bcast) {
-		sb_str(&b, "RECEIVE ONLY");
+		sb_str(&b, v->rds_ps[0] ? v->rds_ps : "RECEIVE ONLY");
 	} else {
 		sb_str(&b, tx ? "RX " : "TX ");
 		sb_freq5(&b, tx ? freq_rx(v) : freq_tx(v));
@@ -2481,7 +2652,7 @@ static const char *key_fn_text(uint8_t row)
 // --- holding 5: what every key does when it is held ---
 
 static const struct { const char *key, *what; } held[] = {
-	{ "0", "RECENT CALLS" }, { "2", "FM RADIO" }, { "5", "THIS LIST" }, { "7", "NEXT POWER" }, { "8", "A / B" },
+	{ "0", "RECENT CALLS" }, { "2", "FM RADIO" }, { "5", "THIS LIST" }, { "6", "S METER" }, { "7", "NEXT POWER" }, { "8", "A / B" },
 	{ "*", "LOCK KEYS" }, { "#", "TALK TO (DMR)" }, { "MENU", "SAVE CHANNEL" }, { "BACK", "VFO / MEMORY" },
 };
 #define HELD_ROWS	(sizeof held / sizeof held[0])
@@ -2534,6 +2705,113 @@ static bool held_key(const input_event_t *ev)
 const ui_scr_def_t ui_side_held_screen = {
 	.name = "held-keys", .prefix = TR_NONE, .hint = TR_NONE, .key = held_key, .draw = held_draw,
 };
+
+static void draw_stations(const radio_view_t *v, int y, int y1)
+{
+	const font_t *s = ui_layout.tiny, *f = ui_layout.small;
+	int n = sd.fm[1], w = gfx_width(), rh = 26, fit = (y1 - y) / rh;
+	if (n == 0) {
+		gfx_text(s, BOX_X + 4, y + 8, "HOLD MENU SAVES", C_GR);
+		gfx_text(s, BOX_X + 4, y + 8 + s->h, "THE STATION", C_GR);
+		return;
+	}
+	int top = sd.cur > fit ? sd.cur - fit : 0;
+	for (int i = top; i < n && i < top + fit; i++, y += rh) {
+		bool sel = i + 1 == sd.cur, on = fm_freq((uint8_t)i) == v->ch.rx_hz / 10000u;
+		char t[16];
+		sbuf_t b;
+		if (sel)
+			gfx_fill(BOX_X, y, w - BOX_X, rh, C_AM);
+		sb_init(&b, t, sizeof t);
+		sb_u32(&b, fm_freq((uint8_t)i) / 100u, 1);
+		sb_chr(&b, '.');
+		sb_u32(&b, fm_freq((uint8_t)i) % 100u, 2);
+		text_right(f, BOX_X + 62, mid(y, rh, f), t, on ? C_OR : C_WH);
+		if (sel && sd.typing) {
+			str_copy(t, sizeof t - 1, sd.text);
+			strcat(t, "_");
+		} else {
+			fm_name((uint8_t)i, t);
+		}
+		gfx_text(f, BOX_X + 72, mid(y, rh, f), t, sel || on ? C_OR : C_WH);
+	}
+}
+
+// sin and cos of 0 to 48 degrees in steps of 4, times 1024
+static const uint16_t sin4[13] = { 0, 71, 143, 213, 282, 350, 416, 481, 543, 602, 658, 711, 761 };
+static const uint16_t cos4[13] = { 1024, 1022, 1014, 1002, 984, 962, 935, 904, 868, 828, 784, 737, 685 };
+
+// r from the pivot, at pos 0 (left) to 1000 (right) of the scale
+static void meter_at(int cx, int cy, int r, int pos, int *x, int *y)
+{
+	int a = (pos - 500) * 84 * 16 / 1000;		// 1/16 degree, 42 to each side
+	int u = a < 0 ? -a : a, i = u / 64, k = u % 64;
+	int s = sin4[i] + (sin4[i + 1] - sin4[i]) * k / 64, c = cos4[i] + (cos4[i + 1] - cos4[i]) * k / 64;
+	*x = cx + (a < 0 ? -r : r) * s / 1024;
+	*y = cy - r * c / 1024;
+}
+
+// S0 to S9 are the left 58 percent, 60 dB more the rest. d: 1/8 dB
+static int meter_pos(int d)
+{
+	d -= METER_MIN * 8;
+	int p = d <= 54 * 8 ? d * 580 / (54 * 8) : 580 + (d - 54 * 8) * 420 / (60 * 8);
+	return p < 0 ? 0 : p > 1000 ? 1000 : p;
+}
+
+static void __attribute__((noinline)) draw_meter(const radio_view_t *v, int y, int h)
+{
+	static const struct { char t[4]; int16_t dbm; } marks[] = {
+		{ "1", -141 }, { "3", -129 }, { "5", -117 }, { "7", -105 }, { "9", -93 }, { "20", -73 }, { "40", -53 }, { "60", -33 },
+	};
+	const font_t *f = ui_layout.tiny;
+	int w = gfx_width() - BOX_X, cx = BOX_X + w / 2, cy = y + 120, x0, y0, x1, y1;
+	gfx_fill(BOX_X, y, w, h, C_PN);
+	for (int p = 0; p <= 1000; p += 3) {
+		meter_at(cx, cy, 90, p, &x0, &y0);
+		gfx_fill(x0, y0, 2, 2, p > 580 ? C_RED : C_WH);
+	}
+	for (int i = 0; i < 8; i++) {
+		int p = meter_pos(marks[i].dbm * 8);
+		color_t c = i > 4 ? C_RED : C_WH;
+		for (int r = 84; r < 94; r++) {
+			meter_at(cx, cy, r, p, &x0, &y0);
+			gfx_fill(x0, y0, 2, 2, c);
+		}
+		meter_at(cx, cy, 104, p, &x0, &y0);
+		gfx_text(f, x0 - gfx_text_width(f, marks[i].t) / 2, y0 - f->h / 2, marks[i].t, c);
+	}
+	// What it shows, in figures
+	char t[12];
+	sbuf_t b;
+	bool none = v->state == RS_TX || v->rssi_dbm >= 0 || v->rssi_dbm < METER_MIN;
+	int over = v->rssi_dbm + 93;
+	sb_init(&b, t, sizeof t);
+	sb_chr(&b, 'S');
+	if (none) {
+		sb_chr(&b, '-');
+	} else {
+		sb_u32(&b, over >= 0 ? 9u : (uint32_t)((v->rssi_dbm - METER_MIN) / 6), 1);
+		if (over >= 3) {
+			sb_chr(&b, '+');
+			sb_u32(&b, (uint32_t)over, 1);
+		}
+	}
+	gfx_text(f, BOX_X + 4, y + h - f->h - 1, t, C_WH);
+	if (!none) {
+		sb_init(&b, t, sizeof t);
+		sb_i32(&b, v->rssi_dbm);
+		text_right(f, gfx_width() - 4, y + h - f->h - 1, t, C_GR);
+	}
+	// The needle, from the pivot below the panel
+	int p = meter_pos(sd.needle);
+	meter_at(cx, cy, 30, p, &x0, &y0);
+	meter_at(cx, cy, 88, p, &x1, &y1);
+	int n = y0 - y1;
+	for (int i = 0; i <= n; i++)
+		if (y0 - i < y + h)
+			gfx_fill(x0 + (x1 - x0) * i / n - 1, y0 - i, 3, 1, C_OR);
+}
 
 static void draw_fields(const radio_view_t *v, int y, int y1)
 {
@@ -2612,6 +2890,12 @@ static void draw_hint(const radio_view_t *v, int y, int h)
 	} else if (sd.nav == NAV_SETUP) {
 		l = fl == F_KEYS || fl == F_MENU || fl == F_MORE ? "OK OPENS" : "TYPE OR P1/P2";
 		r = "BACK";
+	} else if (fl == F_STATION) {
+		l = "OK TUNES";
+		r = "HOLD: MORE";
+	} else if (v->bcast) {
+		l = "TYPE FREQ";
+		r = "HOLD: SAVE";
 	} else if (sd.cur == 0) {
 		l = v->vfo ? "TYPE FREQ" : "P1/P2 CHAN";
 		r = "* QUICK";
@@ -2655,7 +2939,13 @@ void __attribute__((noinline)) ui_side_draw(const radio_view_t *v)
 			draw_list(v, sd.list == LIST_SAVE ? "CHANNEL WAS EDITED" : sd.list == LIST_ZONE ? "SAVE IN ZONE" :
 				  label[field()], top + fh, y1);
 		} else {
-			draw_fields(v, top + fh, heard);
+			int end = ui_side_meter() ? heard - METER_H : heard;
+			if (v->bcast)
+				draw_stations(v, top + fh, end);
+			else
+				draw_fields(v, top + fh, end);
+			if (end != heard)
+				draw_meter(v, end, METER_H - 3);
 			draw_heard(v, heard);
 		}
 	} else if (sd.nav == NAV_CHAN) {

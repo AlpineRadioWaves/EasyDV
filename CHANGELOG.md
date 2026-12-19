@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.0
+
+- FM RADIO keeps up to 20 stations under the frequency, sorted by frequency. Holding Menu on the frequency saves the
+  station with the name it sends (RDS). On a station, Menu tunes it, P1 and P2 go to the previous and next one, the digits
+  type its name, and holding Menu offers to delete it.
+- FM RADIO shows the name the station sends. P1 and P2 step 0.1 MHz, and 99.9 MHz is typed 9 9 9.
+- Holding 6 shows an S meter with a needle on every mode's page and in FM RADIO, and hides it again, also after a
+  restart. S9 is -93 dBm. The values above it scroll.
+
 ## 0.8.0
 
 - CHAN lists the stored channels of the mode in use, from every zone: on DMR the DMR channels, on FM the FM channels.

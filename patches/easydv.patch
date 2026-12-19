@@ -348,6 +348,33 @@ index f893f7a..a4af038 100644
  #if CONFIG_YSF
  bool radio_req_ysf_wx(uint8_t command, uint32_t room, uint32_t rx_hz)
  {
+diff --git a/core/ui/ui.c b/core/ui/ui.c
+index e22b688..8ac4ff3 100644
+--- a/core/ui/ui.c
++++ b/core/ui/ui.c
+@@ -15,6 +15,9 @@
+ #include "task.h"
+ #include "ui.h"
+ #include "ui_app.h"
++#if CONFIG_SIDE_MENU
++#include "ui_side.h"
++#endif
+ #include "ui_screens.h"
+ #include "ui_svc.h"
+ #include "input/input.h"
+@@ -176,7 +179,11 @@ static void ui_task(void *arg)
+ 		now = hal_millis();
+ 		s = radio_view_serial();
+ 		// The graph takes the latest sample even when the home meter did not change.
+-		if (s != serial || ui_app_rssi_graph_open()) {
++		bool every = ui_app_rssi_graph_open();
++#if CONFIG_SIDE_MENU
++		every = every || ui_side_meter();
++#endif
++		if (s != serial || every) {
+ 			serial = s;
+ 			radio_get_view(&view);
+ 		}
 diff --git a/core/ui/ui_app.c b/core/ui/ui_app.c
 index da7f0f2..9ed6fb9 100644
 --- a/core/ui/ui_app.c
@@ -1682,7 +1709,7 @@ index bcf8cfb..ce7580e 100644
  // Hotspot mode (hostlink in MMDVM mode): frequencies, color code, TX / RX, last call, how to leave
  void ui_draw_hotspot(const radio_view_t *v, const hotspot_view_t *h, const ui_state_t *s);
 diff --git a/core/ui/ui_svc_storage.c b/core/ui/ui_svc_storage.c
-index 82f90db..7d9c96f 100644
+index 82f90db..ca0957d 100644
 --- a/core/ui/ui_svc_storage.c
 +++ b/core/ui/ui_svc_storage.c
 @@ -16,6 +16,8 @@
@@ -1694,7 +1721,7 @@ index 82f90db..7d9c96f 100644
  #include "i18n.h"
  #include "radio/radio.h"
  #include "settings/settings.h"
-@@ -1932,6 +1934,169 @@ bool ui_svc_write_channel_air_own(uint16_t number, const channel_t *ch, uint16_t
+@@ -1932,6 +1934,188 @@ bool ui_svc_write_channel_air_own(uint16_t number, const channel_t *ch, uint16_t
  }
  #endif
  
@@ -1850,6 +1877,25 @@ index 82f90db..7d9c96f 100644
 +	// A radio that was never programmed: the built-in channels become its codeplug, which can keep the values
 +	if (codeplug_channel(1, &job_ch) && codeplug_set_channel(1, &job_ch))
 +		(void)side_rec_set();
++}
++
++static uint8_t side_fm[SIDE_FM_LEN];
++
++static void side_fm_job(void *ctx)
++{
++	(void)ctx;
++	if (codeplug_kv_set(SIDE_FM_KEY, side_fm, SIDE_FM_LEN) || codeplug_source() != CODEPLUG_BUILTIN)
++		return;
++	if (codeplug_channel(1, &job_ch) && codeplug_set_channel(1, &job_ch))	// as side_store_job
++		(void)codeplug_kv_set(SIDE_FM_KEY, side_fm, SIDE_FM_LEN);
++}
++
++bool ui_svc_side_fm_store(const uint8_t *rec)
++{
++	if (job_busy())
++		return false;
++	memcpy(side_fm, rec, SIDE_FM_LEN);
++	return storage_job_post(side_fm_job, NULL);
 +}
 +
 +bool ui_svc_side_store(const uint8_t *rec, uint16_t len)
@@ -2102,7 +2148,7 @@ index 12cf241..4e53759 100644
  #endif
  
 diff --git a/tests/host/sim/ui_sim.c b/tests/host/sim/ui_sim.c
-index 3a4a09b..bce32fb 100644
+index 3a4a09b..4b8c9d1 100644
 --- a/tests/host/sim/ui_sim.c
 +++ b/tests/host/sim/ui_sim.c
 @@ -366,7 +366,11 @@ static const keymap_entry_t map_m[] = {	// GD-77 (7.3)
@@ -2142,7 +2188,7 @@ index 3a4a09b..bce32fb 100644
  };
  
  #if CONFIG_DMR_CRC_DIAG
-@@ -1735,8 +1745,33 @@ void radio_req_vfo(bool on)
+@@ -1735,8 +1745,36 @@ void radio_req_vfo(bool on)
  	t3_view();
  #endif
  }
@@ -2153,6 +2199,9 @@ index 3a4a09b..bce32fb 100644
 +	sim_vfo_use((uint8_t)!view.vfo_index);
 +	sim_vfo(true);
 +}
++#endif
++#if CONFIG_SIDE_MENU
++static void sim_side_reset(void);
 +#endif
 +static bool fm_key_on, fm_key_vfo;
 +static uint32_t fm_key_rx, fm_key_tx, fm_key_station;
@@ -2176,7 +2225,7 @@ index 3a4a09b..bce32fb 100644
  	view.vfo = on;
  	if (on) {
  		memset(&view.ch, 0, sizeof view.ch);
-@@ -1794,6 +1829,10 @@ void radio_req_vfo_step(int8_t dir)
+@@ -1794,6 +1832,10 @@ void radio_req_vfo_step(int8_t dir)
  void radio_req_vfo_set(uint32_t hz)
  {
  	retune();
@@ -2187,7 +2236,7 @@ index 3a4a09b..bce32fb 100644
  	sim_vfo_rx(hz);
  	if (!view.vfo)
  		sim_vfo(true);
-@@ -1801,17 +1840,10 @@ void radio_req_vfo_set(uint32_t hz)
+@@ -1801,17 +1843,10 @@ void radio_req_vfo_set(uint32_t hz)
  	view.ch.tx_hz = vfo_tx_hz;
  	changed();
  }
@@ -2206,7 +2255,7 @@ index 3a4a09b..bce32fb 100644
  		radio_req_vfo(fm_key_vfo);
  	} else {
  		fm_key_on = true;
-@@ -3158,6 +3190,14 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
+@@ -3158,6 +3193,14 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
  	board.side_keys = maps[map].side;
  	board.side_key_names = maps[map].names;
  	board.side_key_count = maps[map].side_n;
@@ -2221,7 +2270,17 @@ index 3a4a09b..bce32fb 100644
  	board.caps = maps[map].caps;
  	board.bcast = NULL;
  	board.dmr = NULL;
-@@ -3382,6 +3422,9 @@ static const struct { const char *name; uint8_t action; } keys[] = {
+@@ -3191,6 +3234,9 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
+ 	view.vfo_step_hz = 12500;
+ 	view.tot_s = 180;
+ 	view.rssi_dbm = -95;
++#if CONFIG_SIDE_MENU
++	sim_side_reset();
++#endif
+ 	view.source = CODEPLUG_OPENFW;
+ 	view.dmr.own_id = 9996543;
+ 	view.zone_index = 0;
+@@ -3382,6 +3428,9 @@ static const struct { const char *name; uint8_t action; } keys[] = {
  	{ "dgid+", ACT_DGID_UP }, { "dgid-", ACT_DGID_DOWN },	// side keys set to DG-ID up / down
  #endif
  	{ "volkey", ACT_VOLUME },
@@ -2231,7 +2290,7 @@ index 3a4a09b..bce32fb 100644
  	{ "0", ACT_DIGIT_0 }, { "1", ACT_DIGIT_1 }, { "2", ACT_DIGIT_2 }, { "3", ACT_DIGIT_3 }, { "4", ACT_DIGIT_4 },
  	{ "5", ACT_DIGIT_5 }, { "6", ACT_DIGIT_6 }, { "7", ACT_DIGIT_7 }, { "8", ACT_DIGIT_8 }, { "9", ACT_DIGIT_9 },
  };
-@@ -3390,7 +3433,8 @@ static bool on_map(uint8_t action, bool lng)
+@@ -3390,7 +3439,8 @@ static bool on_map(uint8_t action, bool lng)
  {
  	if ((action >= ACT_POWER && action <= ACT_VOLUME) || action == ACT_VFO_TOGGLE || action == ACT_DUAL_WATCH ||
  	    action == ACT_AB || action == ACT_TALK_TARGET || action == ACT_TALK_LABEL || action == ACT_DMR_REPLAY ||
@@ -2241,7 +2300,34 @@ index 3a4a09b..bce32fb 100644
  		// any side key can be set to send these; the few-key map has none, but a radio with side keys and no QUICK key
  		// is the case the key lock needs on it
  		return board.side_key_count != 0 || cur_map == SIM_MAP_F;
-@@ -4726,3 +4770,85 @@ bool sim_run(const char *script, char *err, size_t err_len)
+@@ -3762,6 +3812,26 @@ static bool run_token(char *t, char *err, size_t len)
+ 		advance(100);
+ 		return true;
+ 	}
++#endif
++#if CONFIG_SIDE_MENU
++	if (strcmp(t, "level") == 0 && arg != NULL) {	// the radio core's level
++		view.rssi_dbm = (int16_t)atoi(arg);
++		changed();
++		advance(1500);
++		return true;
++	}
++	if (strcmp(t, "rds") == 0 && arg != NULL) {	// the broadcast station sends its name
++		snprintf(view.rds_ps, sizeof view.rds_ps, "%s", arg);
++		changed();
++		advance(100);
++		return true;
++	}
++	if (strcmp(t, "sidereload") == 0) {		// as after power on, with what was stored
++		extern void ui_side_init(void);
++		ui_side_init();
++		advance(1000);
++		return true;
++	}
+ #endif
+ 	if (strcmp(t, "long") == 0)
+ 		return press(arg, true, err, len);
+@@ -4726,3 +4796,98 @@ bool sim_run(const char *script, char *err, size_t err_len)
  	(void)cur_map;
  	return true;
  }
@@ -2291,7 +2377,15 @@ index 3a4a09b..bce32fb 100644
 +	changed();
 +}
 +#if !CONFIG_SPLASH_IMAGE
-+int codeplug_kv_get(uint16_t key, void *buf, uint16_t max) { (void)key; (void)buf; (void)max; return -1; }
++static uint8_t sim_fm[SIDE_FM_LEN];
++static void sim_side_reset(void) { memset(sim_fm, 0, sizeof sim_fm); }
++int codeplug_kv_get(uint16_t key, void *buf, uint16_t max)
++{
++	if (key != SIDE_FM_KEY || max < SIDE_FM_LEN || sim_fm[0] == 0)
++		return -1;
++	memcpy(buf, sim_fm, SIDE_FM_LEN);
++	return SIDE_FM_LEN;
++}
 +#endif
 +static uint16_t side_saved_ch, side_saved_zone;
 +bool ui_svc_side_save(const channel_t *ch, uint16_t number, uint16_t zone, uint32_t tg)
@@ -2320,6 +2414,11 @@ index 3a4a09b..bce32fb 100644
 +	uint16_t n = side_saved_ch;
 +	side_saved_ch = 0;
 +	return n;
++}
++bool ui_svc_side_fm_store(const uint8_t *rec)
++{
++	memcpy(sim_fm, rec, SIDE_FM_LEN);
++	return true;
 +}
 +bool ui_svc_side_store(const uint8_t *rec, uint16_t len)
 +{
