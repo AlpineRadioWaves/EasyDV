@@ -303,7 +303,7 @@ index f893f7a..16a174b 100644
  bool radio_req_ysf_wx(uint8_t command, uint32_t room, uint32_t rx_hz)
  {
 diff --git a/core/ui/ui_app.c b/core/ui/ui_app.c
-index da7f0f2..1ffca5a 100644
+index da7f0f2..aca39ef 100644
 --- a/core/ui/ui_app.c
 +++ b/core/ui/ui_app.c
 @@ -20,6 +20,7 @@
@@ -445,7 +445,17 @@ index da7f0f2..1ffca5a 100644
  	ui_draw_home(view, &ui_st);
  }
  
-@@ -2456,6 +2542,21 @@ bool ui_quick_key(const input_event_t *ev)
+@@ -2413,6 +2499,9 @@ static void quick_activate(int tile)
+ 		uint8_t mid = board.quick_mid ? board.quick_mid : board.power_default;
+ 		uint8_t next = view->power < board.quick_low || view->power >= hi ? board.quick_low :
+ 			       view->power < mid ? mid : hi;
++#if CONFIG_SIDE_MENU
++		next = view->power < hi ? (uint8_t)(view->power + 1u) : 0;	// every level, as the mode's page has them
++#endif
+ 		for (int n = next - view->power; n != 0; n += n > 0 ? -1 : 1)
+ 			radio_req_power(n > 0 ? 1 : -1);
+ 		static char msg[16];
+@@ -2456,6 +2545,21 @@ bool ui_quick_key(const input_event_t *ev)
  	bool press = ev->gesture == GESTURE_PRESS;
  	int d = digit_of(ev);
  	uint8_t kind = ui_quick_kind(ui_st.quick_focus, view);
@@ -467,7 +477,7 @@ index da7f0f2..1ffca5a 100644
  	if (is_nav(ev)) {
  		for (int i = steps(ev); i > 0; i--) {
  			if (ui_st.quick_edit)
-@@ -2598,6 +2699,10 @@ void ui_quick_draw(void)
+@@ -2598,6 +2702,10 @@ void ui_quick_draw(void)
  {
  	if (ui_frame()->arg == 1)
  		ui_draw_quick_list(view, &ui_st, true);
@@ -478,7 +488,7 @@ index da7f0f2..1ffca5a 100644
  	else
  		ui_draw_quick(view, &ui_st);
  }
-@@ -2865,6 +2970,9 @@ static bool roams_known;
+@@ -2865,6 +2973,9 @@ static bool roams_known;
  
  void ui_app_init(void)
  {
@@ -488,7 +498,7 @@ index da7f0f2..1ffca5a 100644
  #if CONFIG_UI_KAWAII
  	ui_classic_recent_reset();
  #endif
-@@ -3146,7 +3254,11 @@ void ui_app_key(const input_event_t *ev)
+@@ -3146,7 +3257,11 @@ void ui_app_key(const input_event_t *ev)
  	input_event_t home_ev;
  	if (ev->action >= ACT_HOME_KEY_1 && ev->action <= ACT_HOME_KEY_4) {
  		home_ev = *ev;
@@ -501,7 +511,7 @@ index da7f0f2..1ffca5a 100644
  		if (home_ev.action == ACT_NONE)
  			return;
  		ev = &home_ev;
-@@ -3234,12 +3346,23 @@ void ui_app_key(const input_event_t *ev)
+@@ -3234,12 +3349,23 @@ void ui_app_key(const input_event_t *ev)
  #endif
  	// Long BACK opens the configured VFO on Home. Long CONTEXT opens the talk target picker.
  	if (ev->action == ACT_BACK && ev->gesture == GESTURE_LONG) {
@@ -525,7 +535,7 @@ index da7f0f2..1ffca5a 100644
  		if (!CONFIG_DMR || view->ch.mode != RADIO_MODE_DMR)
  			ui_toast(TR(TALK_WHY_DMR_CHANNELS_ONLY, "Talk target: DMR channels only"));
  		else if (stack[sp].scr != SCR_PICKER && stack[sp].scr != SCR_DMR_DIAL)
-@@ -3250,12 +3373,22 @@ void ui_app_key(const input_event_t *ev)
+@@ -3250,12 +3376,22 @@ void ui_app_key(const input_event_t *ev)
  		if (CONFIG_DMR && view->ch.mode == RADIO_MODE_DMR)
  			ui_push(SCR_PICKER, 0);
  		else
@@ -549,7 +559,7 @@ index da7f0f2..1ffca5a 100644
  		case ACT_POWER:
  			radio_req_power(1);
  			return;
-@@ -3580,6 +3713,9 @@ bool ui_app_tick(const radio_view_t *v, uint32_t now_ms)
+@@ -3580,6 +3716,9 @@ bool ui_app_tick(const radio_view_t *v, uint32_t now_ms)
  #endif
  	ui_svc_poll();
  	ui_svc_keys_poll();
@@ -559,7 +569,7 @@ index da7f0f2..1ffca5a 100644
  #if CONFIG_ZONE_EDIT
  	ui_svc_zone_poll();
  #endif
-@@ -3679,6 +3815,9 @@ bool ui_app_tick(const radio_view_t *v, uint32_t now_ms)
+@@ -3679,6 +3818,9 @@ bool ui_app_tick(const radio_view_t *v, uint32_t now_ms)
  #if CONFIG_P25 || CONFIG_NXDN
  	recent_air_update(v);
  #endif
@@ -1633,7 +1643,7 @@ index 2b0cb71..b2d89b8 100644
  	test_cw_rssi_edges();
  	test_cw_tool();
 diff --git a/tests/host/sim/ui_sim.c b/tests/host/sim/ui_sim.c
-index 3a4a09b..824d6c2 100644
+index 3a4a09b..a864538 100644
 --- a/tests/host/sim/ui_sim.c
 +++ b/tests/host/sim/ui_sim.c
 @@ -366,7 +366,11 @@ static const keymap_entry_t map_m[] = {	// GD-77 (7.3)
@@ -1648,7 +1658,32 @@ index 3a4a09b..824d6c2 100644
  	{ K_SK3, ACT_USER_3, ACT_USER_3, false, false, 0 }, { K_PTT, ACT_PTT, ACT_PTT, true, false, 0 },
  };
  static const keymap_entry_t map_v[] = {	// MD-9600 front panel + hand mic (7.4); the encoder sends ENC_STEP
-@@ -3382,6 +3386,9 @@ static const struct { const char *name; uint8_t action; } keys[] = {
+@@ -451,7 +455,13 @@ static const band_t extended_bands[] = {
+ };
+ static const band_t rx_only_bands[] = { { 136000000, 174000000, false }, { 400000000, 480000000, false } };
+ static bool rx_ext_on;
++#if CONFIG_SIDE_MENU	// the DM-32UV's (boards/dm32/board.c)
++static const char *const power_names[] = { "L-", "L", "M", "M+", "H" };
++#define SIM_POWER_DEFAULT 1
++#else
++#define SIM_POWER_DEFAULT 4
+ static const char *const power_names[] = { "50mW", "250mW", "500mW", "750mW", "1W", "2W", "3W", "4W", "5W" };
++#endif
+ 
+ static bool afsk_tx_start(const uint8_t *t, uint16_t n, uint16_t baud, uint16_t mark, uint16_t space, uint8_t level)
+ {
+@@ -484,8 +494,8 @@ static const hal_bcast_t fm_broadcast = { .lo_khz = 65000, .hi_khz = 108000, .gr
+ 
+ board_t board = {
+ 	.name = "Simulator", .bands = bands, .band_count = 3, .rx_ext_on = &rx_ext_on,
+-	.power_count = 9, .power_names = power_names,
+-	.power_default = 4, .display = &disp, .power = &power, .afsk = &afsk, .vocoder = &vocoder,
++	.power_count = sizeof power_names / sizeof power_names[0], .power_names = power_names,
++	.power_default = SIM_POWER_DEFAULT, .display = &disp, .power = &power, .afsk = &afsk, .vocoder = &vocoder,
+ };
+ 
+ #if CONFIG_DMR_CRC_DIAG
+@@ -3382,6 +3392,9 @@ static const struct { const char *name; uint8_t action; } keys[] = {
  	{ "dgid+", ACT_DGID_UP }, { "dgid-", ACT_DGID_DOWN },	// side keys set to DG-ID up / down
  #endif
  	{ "volkey", ACT_VOLUME },
@@ -1658,7 +1693,7 @@ index 3a4a09b..824d6c2 100644
  	{ "0", ACT_DIGIT_0 }, { "1", ACT_DIGIT_1 }, { "2", ACT_DIGIT_2 }, { "3", ACT_DIGIT_3 }, { "4", ACT_DIGIT_4 },
  	{ "5", ACT_DIGIT_5 }, { "6", ACT_DIGIT_6 }, { "7", ACT_DIGIT_7 }, { "8", ACT_DIGIT_8 }, { "9", ACT_DIGIT_9 },
  };
-@@ -3390,7 +3397,8 @@ static bool on_map(uint8_t action, bool lng)
+@@ -3390,7 +3403,8 @@ static bool on_map(uint8_t action, bool lng)
  {
  	if ((action >= ACT_POWER && action <= ACT_VOLUME) || action == ACT_VFO_TOGGLE || action == ACT_DUAL_WATCH ||
  	    action == ACT_AB || action == ACT_TALK_TARGET || action == ACT_TALK_LABEL || action == ACT_DMR_REPLAY ||
@@ -1668,7 +1703,7 @@ index 3a4a09b..824d6c2 100644
  		// any side key can be set to send these; the few-key map has none, but a radio with side keys and no QUICK key
  		// is the case the key lock needs on it
  		return board.side_key_count != 0 || cur_map == SIM_MAP_F;
-@@ -4726,3 +4734,85 @@ bool sim_run(const char *script, char *err, size_t err_len)
+@@ -4726,3 +4740,85 @@ bool sim_run(const char *script, char *err, size_t err_len)
  	(void)cur_map;
  	return true;
  }

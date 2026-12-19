@@ -52,6 +52,8 @@ static const struct { const char *name, *script; } flows[] = {
 	{ "holding # on SETUP", "menu- wait:300 long:ctx expect:toast=NOT_IN_USE" },
 	{ "holding # on ZONES", "menu- menu- wait:700 long:ctx expect:toast=NOT_IN_USE" },
 	{ "holding # on CHAN", "menu- menu- menu- wait:700 long:ctx expect:toast=NOT_IN_USE" },
+	{ "QUICK 1 walks all five powers", "quick expect:power=1 1 expect:power=2 1 expect:power=3 expect:toast=Power_M+ 1 "
+	  "expect:power=4 expect:toast=Power_H 1 expect:power=0 expect:toast=Power_L- 1 expect:power=1 expect:writes=0" },
 	{ "QUICK 0 opens the settings", "quick 0 wait:200 expect:shows=SETTINGS expect:shows=TALK_&_LISTEN" },
 	{ "holding Back: the VFO and back to the channel", "long:back wait:400 expect:toast=VFO expect:vfo=1 expect:mode=dmr "
 	  "wait:900 long:back wait:400 expect:toast=MEMORY expect:vfo=0 expect:pos=3 expect:writes=0" },

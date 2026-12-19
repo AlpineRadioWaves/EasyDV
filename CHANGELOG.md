@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1
+
+- QUICK > 1 POWER walks all five levels, L-, L, M, M+ and H, as the mode's page does. It skipped L- and M+.
+- The pictures show the radio's power levels. They showed the simulator's watts.
+
 ## 0.4.0
 
 - Holding 0 opens RECENT, the stations heard last. It holds 50 instead of 12, and DSTAR, M17 and YSF are in it too. It
