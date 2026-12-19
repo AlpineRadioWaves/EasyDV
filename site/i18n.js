@@ -93,8 +93,8 @@ const TXT = {
     k_7h: "Nächste Leistungsstufe: L-, L, M, M+, H",
     k_8h_l: "8 lang",
     k_8h: "Zwischen A und B umschalten, jeder auf VFO oder Speicherkanal, mit eigener Betriebsart und Frequenz",
-    k_uph_l: "▲ lang",
-    k_uph: "UKW-Rundfunk ein und aus",
+    k_2h_l: "2 lang",
+    k_2h: "UKW-Rundfunk ein und aus",
   },
   en: {
     site_sub: "Multimode firmware for the Baofeng DM-32UV",
@@ -188,8 +188,8 @@ const TXT = {
     k_7h: "Next power level: L-, L, M, M+, H",
     k_8h_l: "8 held",
     k_8h: "Switch between A and B, each on its VFO or a stored channel, with its own mode and frequency",
-    k_uph_l: "▲ held",
-    k_uph: "Broadcast FM radio on and off",
+    k_2h_l: "2 held",
+    k_2h: "Broadcast FM radio on and off",
   },
   fr: {
     site_sub: "Firmware multimode pour le Baofeng DM-32UV",
@@ -283,8 +283,8 @@ const TXT = {
     k_7h: "Niveau de puissance suivant : L-, L, M, M+, H",
     k_8h_l: "8 long",
     k_8h: "Basculer entre A et B, chacun sur son VFO ou un canal mémorisé, avec son mode et sa fréquence",
-    k_uph_l: "▲ long",
-    k_uph: "Radio FM (bande de radiodiffusion) marche/arrêt",
+    k_2h_l: "2 long",
+    k_2h: "Radio FM (bande de radiodiffusion) marche/arrêt",
   },
   es: {
     site_sub: "Firmware multimodo para el Baofeng DM-32UV",
@@ -378,8 +378,8 @@ const TXT = {
     k_7h: "Siguiente nivel de potencia: L-, L, M, M+, H",
     k_8h_l: "8 largo",
     k_8h: "Cambiar entre A y B, cada uno en su VFO o en un canal guardado, con su modo y su frecuencia",
-    k_uph_l: "▲ largo",
-    k_uph: "Radio FM comercial: encender y apagar",
+    k_2h_l: "2 largo",
+    k_2h: "Radio FM comercial: encender y apagar",
   },
   pt: {
     site_sub: "Firmware multimodo para o Baofeng DM-32UV",
@@ -473,8 +473,8 @@ const TXT = {
     k_7h: "Nível de potência seguinte: L-, L, M, M+, H",
     k_8h_l: "8 longo",
     k_8h: "Alternar entre A e B, cada um no seu VFO ou num canal guardado, com o seu modo e a sua frequência",
-    k_uph_l: "▲ longo",
-    k_uph: "Rádio FM comercial: ligar e desligar",
+    k_2h_l: "2 longo",
+    k_2h: "Rádio FM comercial: ligar e desligar",
   },
   ru: {
     site_sub: "Многорежимная прошивка для Baofeng DM-32UV",
@@ -568,8 +568,8 @@ const TXT = {
     k_7h: "Следующий уровень мощности: L-, L, M, M+, H",
     k_8h_l: "8 долго",
     k_8h: "Переключение между A и B: у каждого свой VFO или сохранённый канал, свой режим и своя частота",
-    k_uph_l: "▲ долго",
-    k_uph: "Вещательное FM-радио: включить и выключить",
+    k_2h_l: "2 долго",
+    k_2h: "Вещательное FM-радио: включить и выключить",
   },
   zh: {
     site_sub: "宝锋 DM-32UV 多模式固件",
@@ -663,8 +663,8 @@ const TXT = {
     k_7h: "下一个功率等级：L-、L、M、M+、H",
     k_8h_l: "长按 8",
     k_8h: "在 A 与 B 之间切换，各自处于 VFO 或存储信道，有自己的模式和频率",
-    k_uph_l: "长按 ▲",
-    k_uph: "调频广播收音机开/关",
+    k_2h_l: "长按 2",
+    k_2h: "调频广播收音机开/关",
   },
   ja: {
     site_sub: "Baofeng DM-32UV 用マルチモードファームウェア",
@@ -758,8 +758,8 @@ const TXT = {
     k_7h: "次の送信出力：L-、L、M、M+、H",
     k_8h_l: "8 長押し",
     k_8h: "A と B を切り替え。それぞれ VFO または保存チャンネルにあり、独自のモードと周波数を持ちます",
-    k_uph_l: "▲ 長押し",
-    k_uph: "FM 放送ラジオのオン/オフ",
+    k_2h_l: "2 長押し",
+    k_2h: "FM 放送ラジオのオン/オフ",
   },
   ko: {
     site_sub: "Baofeng DM-32UV용 멀티모드 펌웨어",
@@ -853,8 +853,8 @@ const TXT = {
     k_7h: "다음 출력 단계: L-, L, M, M+, H",
     k_8h_l: "8 길게",
     k_8h: "A와 B 전환. 각각 VFO 또는 저장 채널에 있으며 고유한 모드와 주파수를 가짐",
-    k_uph_l: "▲ 길게",
-    k_uph: "FM 방송 라디오 켜기/끄기",
+    k_2h_l: "2 길게",
+    k_2h: "FM 방송 라디오 켜기/끄기",
   },
 };
 const LANGS = ["de", "en", "fr", "es", "pt", "ru", "zh", "ja", "ko"];

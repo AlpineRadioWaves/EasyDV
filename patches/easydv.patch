@@ -1960,7 +1960,7 @@ index 2b0cb71..f1e424a 100644
  	test_cw_rssi_edges();
  	test_cw_tool();
 diff --git a/tests/host/radioListenBandsTest.c b/tests/host/radioListenBandsTest.c
-index 12cf241..b305c7a 100644
+index 12cf241..4e53759 100644
 --- a/tests/host/radioListenBandsTest.c
 +++ b/tests/host/radioListenBandsTest.c
 @@ -890,6 +890,31 @@ static void test_bcast_key(void)
@@ -1968,7 +1968,7 @@ index 12cf241..b305c7a 100644
  	run(50);
  	CHECK(!sm.view.vfo && !sm.view.bcast && sm.bcast_key.station == 101100000u);
 +#if CONFIG_DUAL_WATCH
-+	// The side menu's held Up: dual watch stops, the broadcast radio comes on, and goes back to the selected channel
++	// The side menu's held 2: dual watch stops, the broadcast radio comes on, and goes back to the selected channel
 +	const radio_dual_ref_t a = { false, sm.view.zone_index, sm.view.zone_pos }, b = { true, 0, 1 };
 +	before = sm.view.channel_number;
 +	radio_req_t r = { RREQ_DUAL, (int32_t)radio_dual_arg(&a, true), radio_dual_arg(&b, false) };

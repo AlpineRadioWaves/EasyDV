@@ -9,7 +9,7 @@
 //   Back             delete, cancel, leave
 //   hold 7 / hold 8  the next power / the other one of A and B
 //   hold Back        between the VFO and the channel
-//   hold Up          the broadcast FM radio on and off (in a list: on through it)
+//   hold 2           the broadcast FM radio on and off
 //   #                the shift's sign;  *  A-F in a NAC, else quick settings
 // A channel that is on stays as it is stored: a change lives in the radio (a temporary change, or the channel's copy
 // in the VFO) until it is saved on purpose.
@@ -93,7 +93,6 @@ static struct {
 		bool known;
 		uint16_t zone, pos, num;
 	} mem[2];
-	bool up_held;		// hold Up did something: its repeats do nothing
 	bool fm_dual, dual_again;	// dual watch ran when the broadcast radio came on; it is to go on now
 	uint32_t fm_rx, fm_tx;	// the frequencies before the broadcast radio
 	uint8_t ab;		// the VFO that rx, tx and the radio's P25, NXDN, M17 and D-STAR values belong to: 0 A, 1 B
@@ -331,7 +330,7 @@ static void mem_note(const radio_view_t *v)
 	sd.mem[sd.ab].num = v->channel_number;
 }
 
-// Holding Up: the broadcast radio, and back to where the radio was
+// Holding 2: the broadcast radio, and back to where the radio was
 static void fm_key(const radio_view_t *v)
 {
 	if (v->state == RS_TX)
@@ -343,6 +342,7 @@ static void fm_key(const radio_view_t *v)
 	close_all();
 	sd.keys = sd.pending = false;
 	sd.cur = 0;
+	sd.nav = mode_nav(v->ch.mode);	// off CHAN, ZONES and SETUP; then it follows the radio (tick)
 	if (ui_st.scanning) {
 		ui_svc_scan(false);
 		ui_st.scanning = false;
@@ -1641,24 +1641,6 @@ bool ui_side_dual_key(const radio_view_t *v, const input_event_t *ev)
 {
 	if (ui_st.entry)
 		return false;
-	if (ev->action == ACT_NAV_UP) {
-		if (ev->gesture != GESTURE_LONG) {
-			bool held = sd.up_held && ev->gesture == GESTURE_REPEAT;
-			sd.up_held = held;
-			return held;
-		}
-		if (v->state == RS_TX)
-			return true;
-		sd.up_held = true;
-		const input_event_t back = { ACT_NAV_DOWN, GESTURE_PRESS, 0, false };
-		(void)ui_dual_home_key(&back);	// the press before it has already moved on
-		if (radio_bcast_capable()) {
-			ui_dual_stop();
-			sd.fm_dual = true;
-		}
-		fm_key(v);
-		return true;
-	}
 	if (ev->action == ACT_BACK && ev->gesture == GESTURE_PRESS && ui_st.banner.kind == UI_BANNER_NONE) {
 #if CONFIG_DMR
 		if (v->ch.mode == RADIO_MODE_DMR && v->dmr.reply_active) {
@@ -1674,6 +1656,15 @@ bool ui_side_dual_key(const radio_view_t *v, const input_event_t *ev)
 	switch (ev->action) {
 	case ACT_DIGIT_0:
 		ui_push(SCR_RECENT, 0);
+		return true;
+	case ACT_DIGIT_2:
+		if (v->state == RS_TX)
+			return true;
+		if (radio_bcast_capable()) {
+			ui_dual_stop();
+			sd.fm_dual = true;
+		}
+		fm_key(v);
 		return true;
 	case ACT_DIGIT_7:
 		power_key(v);
@@ -1695,6 +1686,8 @@ bool ui_side_key(const radio_view_t *v, const input_event_t *ev)
 		settle(v);
 	if (ev->action >= ACT_DIGIT_0 && ev->action <= ACT_DIGIT_9) {
 		int d = ev->action - ACT_DIGIT_0;
+		if (ev->gesture == GESTURE_LONG && d == 2 && !sd.typing)
+			fm_key(v);
 		if (ev->gesture == GESTURE_LONG && d == 7 && !sd.typing)
 			power_key(v);
 		if (ev->gesture == GESTURE_LONG && d == 8 && !sd.typing)
@@ -1721,15 +1714,6 @@ bool ui_side_key(const radio_view_t *v, const input_event_t *ev)
 	switch (ev->action) {
 	case ACT_NAV_UP:
 	case ACT_NAV_DOWN:
-		if (ev->gesture == GESTURE_PRESS)
-			sd.up_held = false;
-		else if (sd.up_held && ev->gesture == GESTURE_REPEAT)
-			return true;
-		if (ev->gesture == GESTURE_LONG && ev->action == ACT_NAV_UP && sd.list == LIST_NONE && sd.nav < SIDE_MODES) {
-			sd.up_held = true;
-			fm_key(v);
-			return true;
-		}
 		if (press || ev->gesture == GESTURE_LONG)
 			move(v, ev->action == ACT_NAV_UP ? -1 : 1);
 		return true;

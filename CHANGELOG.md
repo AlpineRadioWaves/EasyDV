@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.1
+
+- The broadcast FM radio is on holding 2, on every page and in dual watch. Holding Up scrolls again everywhere.
+
 ## 0.6.0
 
 - Dual watch (QUICK > 7) has the look and the theme of the other pages, and so has QUICK while it runs. Before, the
