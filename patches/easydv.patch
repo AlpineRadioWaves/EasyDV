@@ -635,7 +635,7 @@ index da7f0f2..9ed6fb9 100644
  	recent_update(v);
  	// "DMR modem off" only once it's been off a while: a channel or mode change (APRS on FM and back, a retune)
 diff --git a/core/ui/ui_dual.c b/core/ui/ui_dual.c
-index 46c667c..fdff6c9 100644
+index 46c667c..f94027d 100644
 --- a/core/ui/ui_dual.c
 +++ b/core/ui/ui_dual.c
 @@ -18,6 +18,9 @@
@@ -668,6 +668,24 @@ index 46c667c..fdff6c9 100644
  	if (ref[!i].vfo && ref[!i].pos == u)
  		u = !u;
  	return (ui_dual_ref_t){ true, 0, u };
+@@ -196,7 +203,7 @@ static uint8_t tuned_pane(const radio_view_t *v)
+ 
+ // The mode a channel runs in: a stored channel of a kind keeps DMR in its record (channel-modes.md 2), its kind's mode
+ // is the one shown
+-static uint8_t shown_mode(const channel_t *c)
++uint8_t ui_shown_mode(const channel_t *c)
+ {
+ 	if (!codeplug_kind_built(c->kind))
+ 		return c->mode;
+@@ -243,7 +250,7 @@ static void pane_fill(uint8_t i)
+ 	}
+ 	if (s->valid)
+ 		ch = s->ch;	// as the radio has it: changes for now included
+-	p->mode = shown_mode(&ch);
++	p->mode = ui_shown_mode(&ch);
+ #if CONFIG_AM_RX
+ 	p->am = s->am || radio_am_channel(&ch);
+ 	if (p->am)
 @@ -612,6 +619,38 @@ bool ui_dual_start(const ui_dual_ref_t *b)
  	return true;
  }
@@ -719,7 +737,41 @@ index 46c667c..fdff6c9 100644
  		// The radio stays on B: the next start has it as A and the old A as B, the same pair
  		ui_dual_ref_t t = ref[0];
  		ref[0] = ref[1];
-@@ -909,6 +951,11 @@ void ui_dual_key(void)
+@@ -767,6 +809,25 @@ static void step_selected(int dir)
+ 		pane_fill(d->sel);
+ 		return;
+ 	}
++#if CONFIG_SIDE_MENU
++	// The side menu: the next channel of its mode, through every zone
++	uint16_t num = d->pane[d->sel].number, first = 0;
++	ui_dual_ref_t to, from = *r;
++	while (ui_side_chan_next(d->pane[d->sel].mode, num, dir, &to, &num) && num != first) {
++		if (first == 0)
++			first = num;
++		if (num == d->pane[d->sel].number)
++			return;
++		if (ref_same(&to, &ref[!d->sel]) || !radio_dual_channel_eligible(num))
++			continue;
++		*r = to;
++		if (apply(d->sel))
++			pane_changed(d->sel, &from);
++		else
++			*r = from;
++		return;
++	}
++#else
+ 	static zone_t z;
+ 	if (!codeplug_zone(r->zone, &z))
+ 		return;
+@@ -796,6 +857,7 @@ static void step_selected(int dir)
+ 		return;
+ 	}
+ 	pane_changed(d->sel, &old);
++#endif
+ }
+ 
+ bool ui_dual_home_key(const input_event_t *ev)
+@@ -909,6 +971,11 @@ void ui_dual_key(void)
  	ui_go_home();
  	if (dual()->on) {
  		ui_dual_stop();
@@ -731,7 +783,7 @@ index 46c667c..fdff6c9 100644
  	} else if (b_last()) {
  		ui_dual_start(&ref[1]);
  	} else {
-@@ -921,6 +968,7 @@ void ui_dual_key(void)
+@@ -921,6 +988,7 @@ void ui_dual_key(void)
  				TEXT_ALT_NEXT "No other channel"
  				    TEXT_ALT_CLOSE));
  	}
@@ -739,7 +791,33 @@ index 46c667c..fdff6c9 100644
  }
  
  // "Joe Smith TG 91", with "Joe Smith" as the shorter alternate (font.h): the caller's name gives way last
-@@ -1174,7 +1222,8 @@ bool ui_dual_vfo_key(bool enter_only)
+@@ -1171,10 +1239,34 @@ bool ui_dual_vfo_key(bool enter_only)
+ 	}
+ 	if (enter_only)
+ 		return true;
++#if CONFIG_SIDE_MENU
++	// The channel it was on if it is one of the VFO's mode, else that mode's first that the other one isn't on
++	uint8_t mode = d->pane[sel].mode;
++	uint16_t num = chan_ok[sel] && codeplug_zone(chan[sel].zone, &watch_zone) && chan[sel].pos < watch_zone.count ?
++		watch_zone.channels[chan[sel].pos] : 0;
++	if (!ui_side_chan_is(num, mode)) {
++		uint16_t first = 0;
++		num = 0;
++		chan_ok[sel] = false;
++		while (ui_side_chan_next(mode, num, 1, &chan[sel], &num) && num != first) {
++			if (first == 0)
++				first = num;
++			if (!ref_same(&chan[sel], &ref[!sel]) && radio_dual_channel_eligible(num)) {
++				chan_ok[sel] = true;
++				break;
++			}
++		}
++	}
++	if (!chan_ok[sel]) {
++		ui_side_no_chan(mode);
++		return true;
++	}
++#endif
  	if (chan_ok[sel] && !ref_same(&chan[sel], &ref[!sel])) {
  		ui_dual_ref_t r = chan[sel];
  		if (set_pane(sel, &r))
@@ -749,6 +827,15 @@ index 46c667c..fdff6c9 100644
  		return true;
  	}
  	zone_to(ui_view()->zone_index, 1);	// the first channel of the last zone that isn't the other one
+@@ -1566,7 +1658,7 @@ static void pick_item(uint16_t i, ui_item_t *it)
+ 	sb_str(&b, TEXT_ALT_OPEN);
+ 	sb_freq(&b, ch.rx_hz);
+ 	sb_chr(&b, ' ');
+-	sb_str(&b, ui_mode_name(shown_mode(&ch)));
++	sb_str(&b, ui_mode_name(ui_shown_mode(&ch)));
+ 	sb_str(&b, TEXT_ALT_NEXT);
+ 	sb_freq(&b, ch.rx_hz);
+ 	sb_str(&b, TEXT_ALT_CLOSE);
 diff --git a/core/ui/ui_menus.c b/core/ui/ui_menus.c
 index dfa36b8..872daed 100644
 --- a/core/ui/ui_menus.c
@@ -1103,7 +1190,7 @@ index dfa36b8..872daed 100644
  	#if CONFIG_MONITOR_SCAN
  	[SCR_AUTO_SITE] = &auto_site_screen,
 diff --git a/core/ui/ui_nav.h b/core/ui/ui_nav.h
-index ef4b6c0..e742b43 100644
+index ef4b6c0..cc4fb92 100644
 --- a/core/ui/ui_nav.h
 +++ b/core/ui/ui_nav.h
 @@ -54,6 +54,10 @@ typedef enum {
@@ -1117,7 +1204,15 @@ index ef4b6c0..e742b43 100644
  #if CONFIG_STARTUP_PIN
  	SCR_PIN,
  #endif
-@@ -270,7 +274,7 @@ void ui_open_dmr_dial(const char *digits);
+@@ -228,6 +232,7 @@ void ui_dual_ab_key(void);			// the A/B key: the other channel (a toast when the
+ bool ui_dual_zone_step(int dir);		// the zone keys: the selected channel's zone (false: the watch is off)
+ bool ui_dual_zone_home(void);			// the Home zone key: the selected channel to the first zone (same)
+ void ui_dual_key(void);				// the Dual watch key: on (the last B, or the picker) / off
++uint8_t ui_shown_mode(const channel_t *c);	// the mode a stored channel runs in
+ bool ui_dual_home_key(const input_event_t *ev);	// Home's keys while it runs (true: used)
+ bool ui_dual_tick(const radio_view_t *v, uint32_t now);	// true: redraw
+ const radio_view_t *ui_dual_view(const radio_view_t *v);	// the view with the selected channel's settings
+@@ -270,7 +275,7 @@ void ui_open_dmr_dial(const char *digits);
  const char *ui_find_query(void);
  
  // Recent (ui_app.c): newest first
@@ -1126,7 +1221,7 @@ index ef4b6c0..e742b43 100644
  // Memory numbers are below any tunable frequency. Bit 31 separates VFO B from A.
  static inline uint32_t ui_recent_channel(const radio_view_t *v)
  {
-@@ -288,6 +292,10 @@ typedef struct {
+@@ -288,6 +293,10 @@ typedef struct {
  } ui_recent_t;
  uint8_t ui_recent_count(void);
  const ui_recent_t *ui_recent_get(uint8_t i);

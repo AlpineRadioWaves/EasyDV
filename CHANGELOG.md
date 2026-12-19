@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.0
+
+- CHAN lists the stored channels of the mode in use, from every zone: on DMR the DMR channels, on FM the FM channels.
+- Holding Back goes from the VFO to a channel of the same mode: the one that A or B was on, else the one the mode was on
+  last, else its first. A mode without channels stays in the VFO and says so.
+- On a stored channel P1 and P2 step through the channels of its mode, whatever their zone. Dual watch does the same.
+- A zone opens on its first channel of the mode in use; if it has none, on its first channel.
+
 ## 0.7.0
 
 - Holding 5 lists what every key does when it is held. SK1, SK2, P1 and P2 stand there as they are set in SETUP > KEYS.
