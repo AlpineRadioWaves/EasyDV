@@ -36,7 +36,7 @@ fi
 
 # The base's own tool makes the tree. Its make step is not wanted here: MAKEFLAGS=n only prints it
 stamp="$tree/.easydv"
-want=$(cat BASE patches/easydv.patch overlay/core/ui/* overlay/tests/host/* overlay/tools/* | sha256sum)
+want=$(cat BASE patches/easydv.patch $(find overlay -type f | sort) | sha256sum)
 if [ "$(cat "$stamp" 2>/dev/null || true)" != "$want" ]; then
 	(cd "$base" && MAKEFLAGS=n python3 tools/build_current.py --lto --lang en --cross "${CROSS:-csky-elf-}" > "$root/.work/prepare.log" 2>&1) || {
 		tail -20 "$root/.work/prepare.log"
@@ -62,7 +62,7 @@ id=$(git rev-parse HEAD 2>/dev/null || echo 000000000000000000000000000000000000
 time=$(git log -1 --format=%ct 2>/dev/null || date +%s)
 set -- -C "$tree" BOARD=dm32 "CROSS=$CROSS" "GITVERSION=easydv-$version" GITDIRTY= "RFOUNDRY_GIT_TIME=$time" \
 	RFOUNDRY_PRESET=custom LTO=1 CONFIG_SIDE_MENU=y CONFIG_M17=y CONFIG_DSTAR=y CONFIG_MDC1200=y CONFIG_MONITOR_SCAN=y \
-	CONFIG_CW=y CONFIG_SATELLITE_TLE=n CONFIG_NET_HTTP=n CONFIG_SFR=n CONFIG_LANG_ES=n CONFIG_LANG_IT=n \
+	CONFIG_CW=y CONFIG_SCREEN_MIRROR=y CONFIG_SATELLITE_TLE=n CONFIG_NET_HTTP=n CONFIG_SFR=n CONFIG_LANG_ES=n CONFIG_LANG_IT=n \
 	CONFIG_LANG_FR=n CONFIG_LANG_ZH=n
 make -j"$jobs" "$@" all stack-check
 mkdir -p dist

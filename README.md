@@ -29,7 +29,7 @@ screen. The radio part, the modems and all the other menus are theirs.
 | SK1 / SK2 | side menu up / down |
 | SK1 / SK2 held | monitor / scan (can be reassigned in SETUP > KEYS) |
 | Up / Down | next value on the page |
-| P1 / P2 | change the value; on a stored channel's frequency: previous / next channel of the same mode |
+| P1 / P2 | change the value; on a stored channel's frequency: previous / next channel of the zone, and the menu follows to its mode |
 | P1 / P2 held | previous / next zone |
 | 0-9 | type the value. `4 3 8 9 5` and Menu is 438.950 MHz; call signs are typed as on a phone |
 | Menu | open a list, confirm |
@@ -41,7 +41,7 @@ screen. The radio part, the modems and all the other menus are theirs.
 | 8 held | A / B. Each is on its VFO or on a stored channel, with its own mode, frequencies and values |
 | 0 held | RECENT: the stations heard last, 50 in all. Menu adds or changes a call sign, or deletes entries |
 | Back | delete a digit, go back |
-| Back held | switch between VFO and a stored channel of the same mode (MEMORY); in a menu: back to Home |
+| Back held | switch between VFO and the stored channel it was on (MEMORY); in a menu: back to Home |
 | # | change the sign of the shift |
 | * | QUICK settings: the four arrows walk the tiles, Menu changes one; on the P25 NAC: A to F |
 
@@ -76,6 +76,13 @@ mode, talk groups and RX lists in a spreadsheet, imports and exports CSV and CHI
 over the programming cable. Before writing it reads the radio again, sends only what differs and checks it; settings,
 VFOs, FM stations and the DMR ID database stay as they are (`tests/codeplug.test.mjs` checks this against the firmware's
 own code). Nothing is uploaded.
+
+## Screen mirror
+
+The **Screen Mirror** tab of the [website](https://alpineradiowaves.github.io/EasyDV/#mirror) shows the radio's screen on
+a computer over the programming cable, full screen or saved as a picture. The radio sends only the rows that changed
+(`core/debuglink/dl_mirror.c`, `CONFIG_SCREEN_MIRROR`, about 0.6 KB), and nothing while no computer asks
+(`tests/mirror.test.mjs`).
 
 ## DMR IDs
 

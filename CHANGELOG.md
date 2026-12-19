@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.2
+
+- P1 and P2 on a stored channel go through all the channels of its zone, whatever their modes, and the side menu follows
+  to each one's mode. CHAN lists the channels of the zone with their modes. Dual watch steps the same way.
+- Holding Back returns from the VFO to the channel the radio was on, whatever mode the VFO is in.
+- The channel's name is shown under the frequency and its zone beside ZONES. POWER left the list: change it with QUICK or
+  by holding 7.
+- Screen mirror: the website shows the radio's screen on a computer over the programming cable.
+
 ## 0.9.1
 
 - The S meter rests at S0 without a signal. It showed the receiver's own noise: several S on every frequency, and over S9

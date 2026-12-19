@@ -1,3 +1,18 @@
+diff --git a/Makefile b/Makefile
+index 11abc8a..442f5e2 100644
+--- a/Makefile
++++ b/Makefile
+@@ -297,6 +297,10 @@ $(if $(RFOUNDRY_RELEASE),,$(error RELEASE=$(RELEASE) is not a release name: vYY.
+ endif
+ # RFOUNDRY_BOARD_ID: the board's id (boards/<id>), for platform code that names things after the board (the HR_C7000 codec
+ # host's profile ids, "<id>-<stock tag>"); core/ never uses it
++# the screen to a computer as it changes (core/debuglink/dl_mirror.c; needs DEBUGLINK)
++ifeq ($(CONFIG_SCREEN_MIRROR),y)
++MCU_DEFS += -DCONFIG_SCREEN_MIRROR=1
++endif
+ DEFS := $(MCU_DEFS) $(FEATURE_DEFS) -DRFOUNDRY_BOARD_ID=\"$(BOARD)\"
+ 
+ OPT ?= -Os
 diff --git a/boards/dm32/board.c b/boards/dm32/board.c
 index b79365e..d4e12d4 100644
 --- a/boards/dm32/board.c
@@ -99,6 +114,30 @@ index 877ba23..4fda919 100644
  #ifndef CONFIG_UI_KAWAII
  #define CONFIG_UI_KAWAII			0
  #endif
+diff --git a/core/debuglink/debuglink.c b/core/debuglink/debuglink.c
+index 05e5fd7..a2aaa66 100644
+--- a/core/debuglink/debuglink.c
++++ b/core/debuglink/debuglink.c
+@@ -17,6 +17,7 @@
+ #include "debuglink/debuglink_air.h"
+ #include "debuglink/dl_chip.h"
+ #include "debuglink/dl_shot.h"
++#include "debuglink/dl_mirror.h"
+ #include "debuglink/dlog.h"
+ #include "hostlink/build_info.h"
+ #include "hostlink/hostlink.h"
+@@ -310,6 +311,11 @@ static size_t cmd_screenshot(const uint8_t *req, uint16_t len, uint8_t *out, siz
+ {
+ 	const hal_display_t *d = board.display;
+ 
++#if defined(CONFIG_SCREEN_MIRROR) && CONFIG_SCREEN_MIRROR
++	if (len == 2 && req[0] == DL_MIRROR) {
++		return dl_mirror_reply(req[1], out, cap);
++	}
++#endif
+ 	if ((len != 0 && len != 5 && len != 6) || (len == 5 && req[4] != DL_SHOT_LZ4)) {
+ 		return status_only(out, DL_ST_BAD_ARG);
+ 	}
 diff --git a/core/dstar/dstar_codeplug.c b/core/dstar/dstar_codeplug.c
 index be05aaa..2d212b9 100644
 --- a/core/dstar/dstar_codeplug.c
@@ -348,6 +387,79 @@ index f893f7a..a4af038 100644
  #if CONFIG_YSF
  bool radio_req_ysf_wx(uint8_t command, uint32_t room, uint32_t rx_hz)
  {
+diff --git a/core/ui/gfx.c b/core/ui/gfx.c
+index 69b2686..4751084 100644
+--- a/core/ui/gfx.c
++++ b/core/ui/gfx.c
+@@ -16,6 +16,10 @@ static int ox, oy, vw, vh;
+ static uint32_t row_hash[GFX_MAX_ROWS];
+ static bool all_dirty;
+ static volatile uint32_t frames_begun, frames_done;
++#if defined(CONFIG_SCREEN_MIRROR) && CONFIG_SCREEN_MIRROR
++// A byte each, not a bit: the UI sets them while the host link clears them, and a byte is written whole
++static volatile uint8_t mirror_row[GFX_MAX_ROWS];
++#endif
+ #if CONFIG_NET_WEBCTL
+ static uint8_t row_new[(GFX_MAX_ROWS + 7u) / 8u];	// bit y: row y changed since the reader took it
+ #endif
+@@ -923,6 +927,10 @@ void gfx_flush(void)
+ 		uint32_t h = hash_row(y);
+ 		bool changed = all_dirty || h != row_hash[y];
+ 		row_hash[y] = h;
++#if defined(CONFIG_SCREEN_MIRROR) && CONFIG_SCREEN_MIRROR
++		if (changed)
++			mirror_row[y] = 1;
++#endif
+ #if CONFIG_NET_WEBCTL
+ 		if (changed)
+ 			row_new[y >> 3] |= (uint8_t)(1u << (y & 7));
+@@ -973,6 +981,29 @@ void gfx_rows_mark_all(void)
+ }
+ #endif
+ 
++#if defined(CONFIG_SCREEN_MIRROR) && CONFIG_SCREEN_MIRROR
++uint32_t gfx_mirror_size(int *w, int *h)
++{
++	*w = width;
++	*h = height;
++	return display != NULL && bpp == 4 && height <= (int)GFX_MAX_ROWS ? (uint32_t)stride : 0u;
++}
++
++int gfx_mirror_next(int from)
++{
++	for (int y = from; y < height; y++)
++		if (mirror_row[y])
++			return y;
++	return -1;
++}
++
++void gfx_mirror_mark(int from, int to, bool changed)
++{
++	for (int y = from; y < to && y < height; y++)
++		mirror_row[y] = changed;
++}
++#endif
++
+ void gfx_invalidate(void)
+ {
+ 	all_dirty = true;
+diff --git a/core/ui/gfx.h b/core/ui/gfx.h
+index 57e995a..b57a982 100644
+--- a/core/ui/gfx.h
++++ b/core/ui/gfx.h
+@@ -60,6 +60,12 @@ color_t gfx_palette(uint8_t i);
+ // same count, idle, before and after a read says the read was whole
+ void gfx_frame_begin(void);
+ bool gfx_frame_idle(uint32_t *frames);
++#if defined(CONFIG_SCREEN_MIRROR) && CONFIG_SCREEN_MIRROR
++// The screen to a computer (core/debuglink/dl_mirror.c): the rows that changed since they were taken
++uint32_t gfx_mirror_size(int *w, int *h);	// bytes of a row; 0 without a 16-color screen
++int gfx_mirror_next(int from);			// the first changed row from `from` on, -1 none
++void gfx_mirror_mark(int from, int to, bool changed);	// to exclusive
++#endif
+ #if CONFIG_NET_WEBCTL
+ // A copy of the screen kept elsewhere (the web control page, core/net/webctl.c), sent the rows that change: gfx_flush
+ // marks the rows it sent the panel
 diff --git a/core/ui/ui.c b/core/ui/ui.c
 index e22b688..8ac4ff3 100644
 --- a/core/ui/ui.c
@@ -662,7 +774,7 @@ index da7f0f2..9ed6fb9 100644
  	recent_update(v);
  	// "DMR modem off" only once it's been off a while: a channel or mode change (APRS on FM and back, a retune)
 diff --git a/core/ui/ui_dual.c b/core/ui/ui_dual.c
-index 46c667c..f94027d 100644
+index 46c667c..74e1b1b 100644
 --- a/core/ui/ui_dual.c
 +++ b/core/ui/ui_dual.c
 @@ -18,6 +18,9 @@
@@ -764,41 +876,18 @@ index 46c667c..f94027d 100644
  		// The radio stays on B: the next start has it as A and the old A as B, the same pair
  		ui_dual_ref_t t = ref[0];
  		ref[0] = ref[1];
-@@ -767,6 +809,25 @@ static void step_selected(int dir)
- 		pane_fill(d->sel);
- 		return;
- 	}
+@@ -779,6 +821,10 @@ static void step_selected(int dir)
+ 	ui_dual_ref_t next = *r;
+ 	for (uint16_t n = 0; n < z.count; n++) {
+ 		next.pos = (uint16_t)((next.pos + z.count + dir) % z.count);
 +#if CONFIG_SIDE_MENU
-+	// The side menu: the next channel of its mode, through every zone
-+	uint16_t num = d->pane[d->sel].number, first = 0;
-+	ui_dual_ref_t to, from = *r;
-+	while (ui_side_chan_next(d->pane[d->sel].mode, num, dir, &to, &num) && num != first) {
-+		if (first == 0)
-+			first = num;
-+		if (num == d->pane[d->sel].number)
-+			return;
-+		if (ref_same(&to, &ref[!d->sel]) || !radio_dual_channel_eligible(num))
++		if (!radio_dual_channel_eligible(z.channels[next.pos]))
 +			continue;
-+		*r = to;
-+		if (apply(d->sel))
-+			pane_changed(d->sel, &from);
-+		else
-+			*r = from;
-+		return;
-+	}
-+#else
- 	static zone_t z;
- 	if (!codeplug_zone(r->zone, &z))
- 		return;
-@@ -796,6 +857,7 @@ static void step_selected(int dir)
- 		return;
- 	}
- 	pane_changed(d->sel, &old);
 +#endif
- }
- 
- bool ui_dual_home_key(const input_event_t *ev)
-@@ -909,6 +971,11 @@ void ui_dual_key(void)
+ 		if (!ref_same(&next, &ref[!d->sel]))
+ 			break;
+ 	}
+@@ -909,6 +955,11 @@ void ui_dual_key(void)
  	ui_go_home();
  	if (dual()->on) {
  		ui_dual_stop();
@@ -810,7 +899,7 @@ index 46c667c..f94027d 100644
  	} else if (b_last()) {
  		ui_dual_start(&ref[1]);
  	} else {
-@@ -921,6 +988,7 @@ void ui_dual_key(void)
+@@ -921,6 +972,7 @@ void ui_dual_key(void)
  				TEXT_ALT_NEXT "No other channel"
  				    TEXT_ALT_CLOSE));
  	}
@@ -818,33 +907,7 @@ index 46c667c..f94027d 100644
  }
  
  // "Joe Smith TG 91", with "Joe Smith" as the shorter alternate (font.h): the caller's name gives way last
-@@ -1171,10 +1239,34 @@ bool ui_dual_vfo_key(bool enter_only)
- 	}
- 	if (enter_only)
- 		return true;
-+#if CONFIG_SIDE_MENU
-+	// The channel it was on if it is one of the VFO's mode, else that mode's first that the other one isn't on
-+	uint8_t mode = d->pane[sel].mode;
-+	uint16_t num = chan_ok[sel] && codeplug_zone(chan[sel].zone, &watch_zone) && chan[sel].pos < watch_zone.count ?
-+		watch_zone.channels[chan[sel].pos] : 0;
-+	if (!ui_side_chan_is(num, mode)) {
-+		uint16_t first = 0;
-+		num = 0;
-+		chan_ok[sel] = false;
-+		while (ui_side_chan_next(mode, num, 1, &chan[sel], &num) && num != first) {
-+			if (first == 0)
-+				first = num;
-+			if (!ref_same(&chan[sel], &ref[!sel]) && radio_dual_channel_eligible(num)) {
-+				chan_ok[sel] = true;
-+				break;
-+			}
-+		}
-+	}
-+	if (!chan_ok[sel]) {
-+		ui_side_no_chan(mode);
-+		return true;
-+	}
-+#endif
+@@ -1174,7 +1226,8 @@ bool ui_dual_vfo_key(bool enter_only)
  	if (chan_ok[sel] && !ref_same(&chan[sel], &ref[!sel])) {
  		ui_dual_ref_t r = chan[sel];
  		if (set_pane(sel, &r))
@@ -854,7 +917,7 @@ index 46c667c..f94027d 100644
  		return true;
  	}
  	zone_to(ui_view()->zone_index, 1);	// the first channel of the last zone that isn't the other one
-@@ -1566,7 +1658,7 @@ static void pick_item(uint16_t i, ui_item_t *it)
+@@ -1566,7 +1619,7 @@ static void pick_item(uint16_t i, ui_item_t *it)
  	sb_str(&b, TEXT_ALT_OPEN);
  	sb_freq(&b, ch.rx_hz);
  	sb_chr(&b, ' ');
@@ -1923,7 +1986,7 @@ index 6f7d7bb..07351bc 100644
  } input_action_t;
  
 diff --git a/tests/host/Makefile b/tests/host/Makefile
-index 31ed66d..86f6760 100644
+index 31ed66d..e931a67 100644
 --- a/tests/host/Makefile
 +++ b/tests/host/Makefile
 @@ -929,6 +929,16 @@ check-bubble-ui: uiFlowTestBubble uiFlowTestBubbleCompact
@@ -1932,8 +1995,8 @@ index 31ed66d..86f6760 100644
  
 +# The side menu Home with the DM-32UV's fonts and modes: its flows, and uiSideSim to render them
 +SIDE_FLAGS := $(UIFLAGS) -DCONFIG_SIDE_MENU=1 -DCONFIG_UI_KAWAII=0 -DCONFIG_FONT_AA=1 -DCONFIG_FONT_BIG=1 -DCONFIG_P25=1 -DCONFIG_NXDN=1 \
-+	-DCONFIG_YSF=1 -DCONFIG_M17=1 -DCONFIG_DSTAR=1 -DCONFIG_LANG_ES=0 -DCONFIG_LANG_IT=0 -DCONFIG_LANG_FR=0
-+SIDE_SRC := $(UIAPP) $(CORE)/ui/ui_side.c $(CORE)/dstar/dstar_codeplug.c $(CORE)/aprs/aprs_fmt.c
++	-DCONFIG_YSF=1 -DCONFIG_M17=1 -DCONFIG_DSTAR=1 -DCONFIG_LANG_ES=0 -DCONFIG_LANG_IT=0 -DCONFIG_LANG_FR=0 -DCONFIG_SCREEN_MIRROR=1
++SIDE_SRC := $(UIAPP) $(CORE)/debuglink/dl_mirror.c $(CORE)/debuglink/dl_shot.c $(CORE)/debuglink/dl_frame.c $(CORE)/cps/cps_lz4.c $(CORE)/ui/ui_side.c $(CORE)/dstar/dstar_codeplug.c $(CORE)/aprs/aprs_fmt.c
 +TESTS += uiSideTest
 +uiSideTest: uiSideTest.c $(UIDEPS) $(CORE)/ui/ui_side.c $(CORE)/ui/ui_side.h
 +	$(CC) $(SIDE_FLAGS) -o $@ uiSideTest.c $(SIDE_SRC) -lz -lm
@@ -2148,7 +2211,7 @@ index 12cf241..4e53759 100644
  #endif
  
 diff --git a/tests/host/sim/ui_sim.c b/tests/host/sim/ui_sim.c
-index 3a4a09b..9942298 100644
+index 3a4a09b..e87e544 100644
 --- a/tests/host/sim/ui_sim.c
 +++ b/tests/host/sim/ui_sim.c
 @@ -366,7 +366,11 @@ static const keymap_entry_t map_m[] = {	// GD-77 (7.3)
@@ -2255,6 +2318,15 @@ index 3a4a09b..9942298 100644
  		radio_req_vfo(fm_key_vfo);
  	} else {
  		fm_key_on = true;
+@@ -2848,7 +2883,7 @@ static void to_selected(void)
+ static void sim_tune(int pane)
+ {
+ 	const ui_dual_ref_t *r = &sim_dual[pane];
+-	if (sim_at < 2 && view.scan == 3) {
++	if (sim_at < 2 && sim_at != pane && view.scan == 3) {
+ 		sim_keep[sim_at] = view;
+ 		sim_keep_target[sim_at] = temp_target;
+ 		sim_keep_ok[sim_at] = true;
 @@ -3158,6 +3193,14 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
  	board.side_keys = maps[map].side;
  	board.side_key_names = maps[map].names;
@@ -2450,3 +2522,89 @@ index ec14b9d..ed21515 100644
  } sim_record_t;
  extern sim_record_t sim_rec;
  const radio_view_t *sim_view(void);
+diff --git a/tests/host/uiSim.c b/tests/host/uiSim.c
+index 1794277..938d5aa 100644
+--- a/tests/host/uiSim.c
++++ b/tests/host/uiSim.c
+@@ -661,6 +661,70 @@ static int run_sheets(const char *dir, const char *geom)
+ 	return fails != 0;
+ }
+ 
++#if defined(CONFIG_SCREEN_MIRROR) && CONFIG_SCREEN_MIRROR
++#include <fcntl.h>
++#include <unistd.h>
++#include "debuglink/dl_frame.h"
++#include "debuglink/dl_mirror.h"
++#include "debuglink/dl_shot.h"
++static size_t serve_cmd(uint8_t cmd, const uint8_t *req, uint16_t len, uint8_t *out, size_t cap)
++{
++	if (cmd == 5 && len == 5 && req[4] == DL_SHOT_LZ4) {	// as debuglink.c's shot_packed
++		static dl_shot_t d;
++		bool last;
++		int w, h;
++		uint32_t st = gfx_mirror_size(&w, &h);
++		d = (dl_shot_t){ .fb = gfx_framebuffer(), .size = st * (uint32_t)h, .width = (uint16_t)w, .height = (uint16_t)h, .bpp = 4 };
++		d.drawing = !gfx_frame_idle(&d.frame);
++		for (uint8_t i = 0; i < 16; i++)
++			d.palette[i] = gfx_palette(i);
++		return dl_shot_reply(&d, req[0] | (uint32_t)req[1] << 8 | (uint32_t)req[2] << 16, out, cap, &last);
++	}
++	if (cmd == 5 && len == 2 && req[0] == DL_MIRROR && getenv("NO_MIRROR") == NULL)
++		return dl_mirror_reply(req[1], out, cap);
++	out[0] = 0;
++	if (cmd == 2)
++		return 1 + (size_t)snprintf((char *)out + 1, cap - 1, "proto=1\nboard=DM-32UV\nrelease=sim\ninset=5,5,10,10\n");
++	out[0] = DL_ST_BAD_ARG;
++	return 1;
++}
++static void serve_write(const uint8_t *b, size_t n)
++{
++	usleep((useconds_t)(n * 87));	// 115200 baud
++	if (write(1, b, n) != (ssize_t)n)
++		exit(0);
++}
++// The script's tokens one after the other, and the debug link on stdin and stdout, until stdin ends
++static int serve(const char *script)
++{
++	static uint8_t reply[DL_REPLY_MAX + 32];
++	static char all[4096];
++	dl_parser_t p;
++	char err[256];
++	snprintf(all, sizeof all, "%s", script);
++	dl_parser_init(&p);
++	fcntl(0, F_SETFL, O_NONBLOCK);
++	char *t = strtok(all, " ");
++	for (uint32_t ms = 0;; ms += 2) {
++		uint8_t b[256];
++		ssize_t n = read(0, b, sizeof b);
++		if (n == 0)
++			return 0;
++		for (size_t at = 0; n > 0 && at < (size_t)n;) {
++			size_t k = dl_parser_feed(&p, b + at, (size_t)n - at, ms, serve_cmd, serve_write, reply);
++			at += k ? k : 1;
++		}
++		if (t != NULL && ms % 400 == 0) {
++			sim_run(t, err, sizeof err);
++			gfx_frame_begin();
++			gfx_flush();
++			t = strtok(NULL, " ");
++		}
++		usleep(2000);
++	}
++}
++#endif
++
+ int main(int argc, char **argv)
+ {
+ 	const sim_geom_t *g = &sim_geoms[0];
+@@ -711,6 +775,10 @@ int main(int argc, char **argv)
+ 	}
+ 	char err[256];
+ 	sim_reset(g, map);
++#if defined(CONFIG_SCREEN_MIRROR) && CONFIG_SCREEN_MIRROR
++	if (out != NULL && strcmp(out, "serve") == 0)
++		return serve(script);
++#endif
+ 	bool ok = sim_run(script, err, sizeof err);
+ 	if (!ok)
+ 		printf("FAIL %s\n", err);

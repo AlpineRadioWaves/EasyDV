@@ -56,10 +56,6 @@ void ui_side_vfo_toggle(const radio_view_t *v);
 // A and B, each on its VFO or on a channel. r: where each one is, ch: the channel it was on last, if ok. The one in use
 uint8_t ui_side_bands(ui_dual_ref_t r[2], ui_dual_ref_t ch[2], bool ok[2]);
 void ui_side_bands_set(const ui_dual_ref_t r[2], uint8_t sel);	// dual watch moved them
-// The channels of a mode, through every zone, by number: the next one from num (0: from the start), false for none
-bool ui_side_chan_next(uint8_t mode, uint16_t num, int dir, ui_dual_ref_t *r, uint16_t *out);
-bool ui_side_chan_is(uint16_t num, uint8_t mode);
-void ui_side_no_chan(uint8_t mode);	// says so
 bool ui_side_dual_key(const radio_view_t *v, const input_event_t *ev);
 #endif
 // the look, for the screens ui_screens.c draws: the strip (mode: a word instead of the channel), capitals

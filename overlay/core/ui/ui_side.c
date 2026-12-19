@@ -36,7 +36,7 @@
 #define HOLD_MS		700u	// after a mode change: the view may still show the old frequency
 #define TAP_MS		1000u	// the same key again within this time types its next letter
 #define STORE_MS	5000u	// quiet this long before the modes' values are written
-#define STEP_MS		300u	// steps this close follow each other, whatever the view shows
+#define ZONE_MS		500u	// a zone just opened: the view may still show the one before
 #define GOTO_MS		400u	// a channel just saved: the radio core has followed the zone edit by then
 #define NONE		0xFFu
 
@@ -58,18 +58,19 @@ static const char *const label[F_COUNT] = {
 };
 #define FIELDS_MAX	9
 static const uint8_t fields[NAV_COUNT][FIELDS_MAX] = {
-	{ F_FREQ, F_SHIFT, F_TS, F_TG, F_CC, F_LISTEN, F_POWER },
-	{ F_FREQ, F_SHIFT, F_UR, F_RPT1, F_RPT2, F_POWER },
-	{ F_FREQ, F_SHIFT, F_TXTONE, F_RXTONE, F_WIDTH, F_SQUELCH, F_POWER },
-	{ F_FREQ, F_SHIFT, F_CAN, F_DEST, F_POWER },
-	{ F_FREQ, F_SHIFT, F_RATE, F_RAN, F_TG, F_LISTEN, F_POWER },
-	{ F_FREQ, F_SHIFT, F_NAC, F_TG, F_LISTEN, F_POWER },
-	{ F_FREQ, F_SHIFT, F_TYPE, F_DGID, F_DEST, F_POWER },
+	{ F_FREQ, F_SHIFT, F_TS, F_TG, F_CC, F_LISTEN },
+	{ F_FREQ, F_SHIFT, F_UR, F_RPT1, F_RPT2 },
+	{ F_FREQ, F_SHIFT, F_TXTONE, F_RXTONE, F_WIDTH, F_SQUELCH },
+	{ F_FREQ, F_SHIFT, F_CAN, F_DEST },
+	{ F_FREQ, F_SHIFT, F_RATE, F_RAN, F_TG, F_LISTEN },
+	{ F_FREQ, F_SHIFT, F_NAC, F_TG, F_LISTEN },
+	{ F_FREQ, F_SHIFT, F_TYPE, F_DGID, F_DEST },
 	{ F_NONE }, { F_NONE },
 	{ F_CALL, F_DMRID, F_NXDNID, F_P25ID, F_KEYS, F_LIGHT, F_MIC, F_MENU, F_MORE },
 };
 
 enum { LIST_NONE, LIST_FIELD, LIST_SAVE, LIST_ZONE };
+#define ROW_H		26	// a field, and the channel name
 #define METER_H		92	// the needle meter
 #define FLOOR_START	(-115)	// the noise before it has been measured
 #define FLOOR_NEW	(-85)	// dBm: the most noise there can be on a frequency just tuned to
@@ -103,9 +104,8 @@ static struct {
 		bool known;
 		uint16_t zone, pos, num;
 	} mem[2];
-	uint16_t last[SIDE_MODES];	// the channel each mode was on last, 0 none
-	uint16_t step_num;	// the channel just stepped to: the view may still show the one before
-	uint32_t step_ms;
+	uint16_t open_zone;	// the zone just opened, until open_ms
+	uint32_t open_ms;
 	uint8_t fm[SIDE_FM_LEN];	// the broadcast stations as they are stored (ui_side.h)
 	bool fm_changed;
 	int16_t needle;		// where the meter's needle is, 1/8 dBm
@@ -151,103 +151,6 @@ static uint8_t mode_nav(uint8_t mode)
 	return 2;	// AUTO and the rest: FM's fields
 }
 
-// --- the channels of each mode ---
-
-// For every channel number the side menu's row of its mode + 1, two to a byte; 0: none, or in no zone. Filled a few
-// channels per pass, as each is a read of the flash, and to the end at once when it is needed before
-static uint8_t tab[(CODEPLUG_CHANNELS_MAX + 2) / 2];
-static uint16_t tab_at;		// the next number to look at, 0: start over
-static uint32_t tab_serial;
-#define TAB_PASS	16u
-#define TAB_ZONED	15u	// in a zone, not looked at yet
-
-static uint8_t tab_get(uint16_t num) { return (uint8_t)(tab[num / 2] >> (num % 2 * 4) & 15u); }
-
-static void tab_set(uint16_t num, uint8_t x)
-{
-	uint8_t s = (uint8_t)(num % 2 * 4);
-	tab[num / 2] = (uint8_t)((tab[num / 2] & ~(15u << s)) | (unsigned)x << s);
-}
-
-static void tab_fill(uint16_t n)
-{
-	static channel_t ch;	// too big for the stack
-	if (tab_at == 0 || tab_serial != codeplug_serial()) {
-		tab_serial = codeplug_serial();
-		memset(tab, 0, sizeof tab);
-		for (uint16_t z = 0; z < codeplug_zone_count(); z++) {
-			if (!codeplug_zone(z, &zone_work))
-				continue;
-			for (uint16_t i = 0; i < zone_work.count; i++)
-				if (zone_work.channels[i] >= 1 && zone_work.channels[i] <= CODEPLUG_CHANNELS_MAX)
-					tab_set(zone_work.channels[i], TAB_ZONED);
-		}
-		tab_at = 1;
-	}
-	for (; tab_at <= CODEPLUG_CHANNELS_MAX && n > 0; tab_at++) {
-		if (tab_get(tab_at) != TAB_ZONED)
-			continue;
-		n--;
-#if CONFIG_DUAL_WATCH
-		tab_set(tab_at, codeplug_channel(tab_at, &ch) ? (uint8_t)(mode_nav(ui_shown_mode(&ch)) + 1u) : 0);
-#else
-		tab_set(tab_at, codeplug_channel(tab_at, &ch) ? (uint8_t)(mode_nav(ch.mode) + 1u) : 0);
-#endif
-	}
-}
-
-static bool chan_in(uint16_t num, uint8_t nav)
-{
-	tab_fill(0xFFFFu);
-	return num >= 1 && num <= CODEPLUG_CHANNELS_MAX && tab_get(num) == nav + 1u;
-}
-
-static uint16_t chan_count(uint8_t nav)
-{
-	uint16_t n = 0;
-	for (uint16_t i = 1; i <= CODEPLUG_CHANNELS_MAX; i++)
-		n += chan_in(i, nav);
-	return n;
-}
-
-static uint16_t chan_nth(uint8_t nav, uint16_t k)
-{
-	for (uint16_t i = 1; i <= CODEPLUG_CHANNELS_MAX; i++)
-		if (chan_in(i, nav) && k-- == 0)
-			return i;
-	return 0;
-}
-
-// The row of channel num in its mode's list, or of the next one after it
-static uint16_t chan_row(uint8_t nav, uint16_t num)
-{
-	uint16_t n = 0;
-	for (uint16_t i = 1; i < num && i <= CODEPLUG_CHANNELS_MAX; i++)
-		n += chan_in(i, nav);
-	return n;
-}
-
-// The next channel of the mode after num, round the end; num itself when it is the only one. 0: none
-static uint16_t chan_next(uint8_t nav, uint16_t num, int dir)
-{
-	for (uint16_t k = 0; k <= CODEPLUG_CHANNELS_MAX; k++) {
-		num = (uint16_t)((num + CODEPLUG_CHANNELS_MAX + 1u + (unsigned)dir) % (CODEPLUG_CHANNELS_MAX + 1u));
-		if (chan_in(num, nav))
-			return num;
-	}
-	return 0;
-}
-
-static void no_chan(uint8_t nav)
-{
-	sbuf_t s;
-	sb_init(&s, msg, sizeof msg);
-	sb_str(&s, "NO ");
-	sb_str(&s, nav_name[nav]);
-	sb_str(&s, " CHANNELS");
-	ui_toast(msg);
-}
-
 static field_t field(void)
 {
 	if (sd.nav < SIDE_MODES && ui_view()->bcast)
@@ -262,10 +165,19 @@ static uint8_t key_rows(void)
 	return (uint8_t)(2u * (board.side_key_count + board.home_key_count));
 }
 
+// The zone the CHAN list shows, into zone_work
+static bool list_zone(const radio_view_t *v)
+{
+	bool open = sd.open_ms != 0 && (int32_t)(sd.open_ms - sd.now) > 0;
+	return codeplug_zone(open ? sd.open_zone : v->zone_index, &zone_work);
+}
+
+static uint16_t rows_zone(const radio_view_t *v) { return list_zone(v) ? zone_work.count : 0; }
+
 static uint16_t rows(const radio_view_t *v)
 {
 	if (sd.nav == NAV_CHAN)
-		return chan_count(mode_nav(v->ch.mode));
+		return rows_zone(v);
 	if (sd.nav == NAV_ZONES)
 		return codeplug_zone_count();
 	if (sd.keys)
@@ -432,7 +344,8 @@ static bool mem_find(uint8_t i, ui_dual_ref_t *r)
 static bool chan_go(const radio_view_t *v, uint16_t num)
 {
 	ui_dual_ref_t r;
-	if (num == 0 || !num_find(v->zone_index, v->zone_pos, num, &r))
+	bool open = sd.open_ms != 0 && (int32_t)(sd.open_ms - sd.now) > 0;
+	if (num == 0 || !num_find(open ? sd.open_zone : v->zone_index, sd.nav == NAV_CHAN ? sd.cur : v->zone_pos, num, &r))
 		return false;
 	if (v->vfo)
 		radio_req_vfo(false);
@@ -442,18 +355,6 @@ static bool chan_go(const radio_view_t *v, uint16_t num)
 	sd.hold_ms = sd.now + HOLD_MS;
 	return true;
 }
-
-#if CONFIG_DUAL_WATCH
-bool ui_side_chan_next(uint8_t mode, uint16_t num, int dir, ui_dual_ref_t *r, uint16_t *out)
-{
-	const radio_view_t *v = ui_view();
-	*out = chan_next(mode_nav(mode), num, dir);
-	return *out != 0 && num_find(v->zone_index, v->zone_pos, *out, r);
-}
-
-bool ui_side_chan_is(uint16_t num, uint8_t mode) { return chan_in(num, mode_nav(mode)); }
-void ui_side_no_chan(uint8_t mode) { no_chan(mode_nav(mode)); }
-#endif
 
 static bool mem_go(uint8_t i)
 {
@@ -478,7 +379,6 @@ static void mem_note(const radio_view_t *v)
 	sd.mem[sd.ab].zone = v->zone_index;
 	sd.mem[sd.ab].pos = v->zone_pos;
 	sd.mem[sd.ab].num = v->channel_number;
-	sd.last[mode_nav(v->ch.mode)] = v->channel_number;
 }
 
 // --- the broadcast stations ---
@@ -756,14 +656,11 @@ void ui_side_vfo_toggle(const radio_view_t *v)
 		changed();
 		toast_vfo(sd.ab);
 	} else {
-		// The channel it was on if it is one of this mode, else the one this mode was on, else the mode's first
-		uint8_t nav = sd.nav;
-		if (sd.mem[sd.ab].known && chan_in(sd.mem[sd.ab].num, nav) && mem_go(sd.ab)) {
-			// there
-		} else if (chan_go(v, chan_in(sd.last[nav], nav) ? sd.last[nav] : chan_next(nav, 0, 1))) {
+		// The channel it was on, whatever the mode of the VFO; the first time the zone's
+		if (!mem_go(sd.ab) && rows_zone(v) != 0) {
+			radio_req_vfo(false);
+			sd.hold_ms = sd.now + HOLD_MS;
 			ui_toast(sd.ab ? "MEMORY B" : "MEMORY A");
-		} else {
-			no_chan(nav);
 		}
 	}
 	ui_dirty();
@@ -852,10 +749,8 @@ void ui_side_menu_step(int dir)
 	sd.nav = (uint8_t)((sd.nav + NAV_COUNT + dir) % NAV_COUNT);
 	if (sd.nav == NAV_CHAN) {	// on the channel in use
 		const radio_view_t *v = ui_view();
-		uint8_t nav = mode_nav(v->ch.mode);
-		sd.cur = chan_row(nav, v->vfo ? (sd.src != 0 ? sd.src : sd.last[nav]) : v->channel_number);
-		if (sd.cur >= chan_count(nav))
-			sd.cur = 0;
+		sd.open_ms = 0;
+		sd.cur = v->zone_pos < rows(v) ? v->zone_pos : 0;
 	}
 	sd.pending = sd.nav < SIDE_MODES;
 	sd.nav_ms = sd.now;
@@ -1369,22 +1264,11 @@ static void set_route(const radio_view_t *v, int which, const char *text)
 }
 #endif
 
-// Into zone z: on its first channel in the mode the radio is in, else on its first. The channel
-static uint16_t zone_enter(const radio_view_t *v, uint16_t z)
+static void zone_enter(uint16_t z)
 {
-	uint8_t nav = mode_nav(v->ch.mode);
-	uint16_t i = 0;
-	tab_fill(0xFFFFu);	// before: it uses zone_work
 	radio_req_zone(z);
-	if (!codeplug_zone(z, &zone_work) || zone_work.count == 0)
-		return 0;
-	while (i < zone_work.count && !chan_in(zone_work.channels[i], nav))
-		i++;
-	if (i >= zone_work.count)
-		i = 0;
-	if (i != 0)
-		radio_req_zone_pos(i);
-	return zone_work.channels[i];
+	sd.open_zone = z;
+	sd.open_ms = sd.now + ZONE_MS;
 }
 
 static void zone_go(const radio_view_t *v, int dir)
@@ -1394,7 +1278,7 @@ static void zone_go(const radio_view_t *v, int dir)
 		return;
 	uint16_t z = (uint16_t)((v->zone_index + n + dir) % n);
 	char name[CODEPLUG_NAME_LEN + 1];
-	(void)zone_enter(v, z);
+	zone_enter(z);
 	sd.src = 0;
 	if (codeplug_zone_name(z, name)) {
 		ui_side_upper(name);
@@ -1428,21 +1312,6 @@ static bool key_fixed(uint8_t row)
 }
 
 // On a channel: the next one of its mode, through every zone
-static void chan_step(const radio_view_t *v, int dir)
-{
-	uint8_t nav = mode_nav(v->ch.mode);
-	uint16_t from = v->channel_number;
-	if (sd.step_num != 0 && sd.now - sd.step_ms < STEP_MS && chan_in(sd.step_num, nav))
-		from = sd.step_num;
-	uint16_t num = chan_next(nav, from, dir);
-	if (num == 0 || num == from)
-		return;
-	if (chan_go(v, num)) {
-		sd.step_num = num;
-		sd.step_ms = sd.now;
-	}
-}
-
 static void step(const radio_view_t *v, int dir)
 {
 	if (sd.keys) {
@@ -1465,7 +1334,7 @@ static void step(const radio_view_t *v, int dir)
 		if (v->vfo)
 			radio_req_vfo_step((int8_t)dir);
 		else
-			chan_step(v, dir);
+			radio_req_channel_step((int8_t)dir);	// the zone's channels, whatever their modes: the menu follows
 		changed();
 		break;
 	case F_SHIFT: {
@@ -1912,14 +1781,14 @@ static void select_key(const radio_view_t *v)
 	if (sd.nav == NAV_ZONES) {
 		if (v->vfo)
 			radio_req_vfo(false);
-		uint16_t num = zone_enter(v, sd.cur);
+		zone_enter(sd.cur);
+		sd.cur = 0;
 		sd.src = 0;
 		sd.nav = NAV_CHAN;
-		sd.cur = num != 0 && tab_get(num) != 0 ? chan_row((uint8_t)(tab_get(num) - 1u), num) : 0;
 		return;
 	}
 	if (sd.nav == NAV_CHAN) {
-		if (chan_go(v, chan_nth(mode_nav(v->ch.mode), sd.cur)))
+		if (list_zone(v) && sd.cur < zone_work.count && chan_go(v, zone_work.channels[sd.cur]))
 			sd.seen_ch = 0;		// the menu follows to the channel's mode (tick)
 		return;
 	}
@@ -2220,8 +2089,12 @@ void ui_side_tick(const radio_view_t *v, uint32_t now_ms)
 		sd.nav = mode_nav(v->ch.mode);
 		ui_dirty();
 	}
-	if (v->state != RS_TX)
-		tab_fill(TAB_PASS);
+	if (sd.open_ms != 0 && v->zone_index == sd.open_zone) {	// the zone is open: CHAN on the channel the radio took
+		sd.open_ms = 0;
+		if (sd.nav == NAV_CHAN)
+			sd.cur = v->zone_pos;
+		ui_dirty();
+	}
 	if (sd.fm_changed && v->state != RS_TX)
 		fm_store();
 	meter_tick(v, now_ms);
@@ -2495,6 +2368,28 @@ static void draw_freq(const radio_view_t *v, int y, int h)
 	gfx_text(s, BOX_X + 5, y + h - s->h - 1, t, sel ? C_WH : C_GR);
 }
 
+// A name on a bar beside the menu: the channel's under the frequency, its zone's beside ZONES
+static void draw_name(int y, int h, const char *name, color_t c)
+{
+	char t[24], o[24];
+	gfx_fill(BOX_X, y, gfx_width() - BOX_X, h, C_PN);
+	str_copy(t, sizeof t, name);
+	ui_side_upper(t);
+	gfx_text_fit(ui_layout.small, t, gfx_width() - BOX_X - 9, o, sizeof o);
+	gfx_text(ui_layout.small, BOX_X + 5, mid(y, h, ui_layout.small), o, c);
+}
+
+static void draw_channel_name(const radio_view_t *v, int y, int h)
+{
+	channel_t ch;
+	if (!v->vfo)
+		draw_name(y, h, v->ch.name, C_WH);
+	else if (sd.src != 0 && codeplug_channel(sd.src, &ch))	// edited and not saved yet
+		draw_name(y, h, ch.name, C_WH);
+	else
+		draw_name(y, h, v->vfo_index ? "VFO B" : "VFO A", C_GR);
+}
+
 // Who talks now or talked last
 static bool caller(const radio_view_t *v, char *out, size_t len)
 {
@@ -2627,13 +2522,12 @@ static void draw_channels(const radio_view_t *v, int y, int y1)
 	const font_t *f = ui_layout.small, *s = ui_layout.tiny;
 	int w = gfx_width(), rh = f->h + s->h + 8;
 	char t[28], o[20];
-	uint8_t nav = mode_nav(v->ch.mode);
-	int n = chan_count(nav);
+	int n = rows(v);	// the zone's, of every mode
 	sbuf_t b;
-	sb_init(&b, t, sizeof t);
-	sb_str(&b, nav_name[nav]);
-	sb_str(&b, " CHANNELS");
-	gfx_text(s, BOX_X + 4, y + 4, t, C_GR);
+	str_copy(t, sizeof t, zone_work.name);
+	ui_side_upper(t);
+	gfx_text_fit(s, t, w - BOX_X - 30, o, sizeof o);
+	gfx_text(s, BOX_X + 4, y + 4, o, C_GR);
 	sb_init(&b, t, sizeof t);
 	sb_u32(&b, (uint32_t)n, 1);
 	text_right(s, w - 4, y + 4, t, C_GR);
@@ -2650,7 +2544,7 @@ static void draw_channels(const radio_view_t *v, int y, int y1)
 		bool sel = i == sd.cur;
 		if (sel)
 			gfx_fill(BOX_X, y, w - BOX_X, rh, C_AM);
-		uint16_t num = chan_nth(nav, (uint16_t)i);
+		uint16_t num = zone_work.channels[i];
 		if (!codeplug_channel(num, &ch))
 			continue;
 		sb_init(&b, t, sizeof t);
@@ -2662,6 +2556,12 @@ static void draw_channels(const radio_view_t *v, int y, int y1)
 		gfx_text(f, BOX_X + 4, y + 3, o, sel ? C_OR : C_WH);
 		sb_init(&b, t, sizeof t);
 		sb_freq5(&b, ch.rx_hz);
+#if CONFIG_DUAL_WATCH
+		const char *mode = nav_name[mode_nav(ui_shown_mode(&ch))];
+#else
+		const char *mode = nav_name[mode_nav(ch.mode)];
+#endif
+		text_right(s, w - 4, y + 4 + f->h, mode, sel ? C_WH : C_GR);
 		gfx_text_fit(s, t, w - BOX_X - 8, o, sizeof o);
 		gfx_text(s, BOX_X + 4, y + 4 + f->h, o, sel ? C_WH : C_GR);
 	}
@@ -2876,7 +2776,7 @@ static void draw_fields(const radio_view_t *v, int y, int y1)
 {
 	const font_t *s = ui_layout.tiny;
 	bool mode = sd.nav < SIDE_MODES;
-	int n = rows(v), first = mode ? 1 : 0, rh = mode ? 26 : 27;
+	int n = rows(v), first = mode ? 1 : 0, rh = mode ? ROW_H : 27;
 	char t[24];
 	if (!mode) {
 		sbuf_t b;
@@ -2999,10 +2899,16 @@ void __attribute__((noinline)) ui_side_draw(const radio_view_t *v)
 				  label[field()], top + fh, y1);
 		} else {
 			int end = ui_side_meter() ? heard - METER_H : heard;
-			if (v->bcast)
+			if (v->bcast) {
 				draw_stations(v, top + fh, end);
-			else
-				draw_fields(v, top + fh, end);
+			} else {
+				draw_channel_name(v, top + fh + 1, ROW_H - 1);
+				draw_fields(v, top + fh + ROW_H, end);
+				if (end == heard && !v->vfo && v->zone_name[0] != 0) {
+					int rh = (y1 - top - 2) / NAV_COUNT;
+					draw_name(top + NAV_ZONES * rh + 2, rh - 1, v->zone_name, C_GR);
+				}
+			}
 			if (end != heard)
 				draw_meter(v, end, METER_H - 3);
 			draw_heard(v, heard);

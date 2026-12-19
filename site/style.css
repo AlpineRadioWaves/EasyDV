@@ -110,3 +110,10 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--or2); outline-o
 .countries label { display: block; break-inside: avoid; }
 #t-ids progress { width: 100%; height: 14px; accent-color: var(--or); }
 .err { color: var(--err); }
+/* screen mirror */
+.mi-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 14px 0; }
+.mi-bar .btn { font: 600 15px var(--sans); border: 2px solid var(--or); cursor: pointer; padding: 8px 18px; }
+.mi-bar .btn:disabled { opacity: .45; cursor: default; }
+.mi-bar label { display: flex; gap: 6px; align-items: center; cursor: pointer; } .mi-bar input { accent-color: var(--or); width: 18px; height: 18px; }
+#mi-stage { display: none; place-items: center; background: #000; border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+#mi-stage.live { display: grid; } #mi-stage:fullscreen { border: 0; border-radius: 0; padding: 0; cursor: none; }

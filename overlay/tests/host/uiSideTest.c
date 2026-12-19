@@ -64,7 +64,7 @@ static const struct { const char *name, *script; } flows[] = {
 	  "wait:900 expect:vfo=1 expect:shows=VFO_B long:8 wait:200 expect:toast=MEMORY_A wait:900 expect:vfo=0 expect:pos=3 "
 	  "expect:shows=DMR_CH3_A expect:writes=0" },
 	{ "A and B each on their own channel", "wait:900 long:8 wait:900 long:back wait:900 expect:vfo=0 expect:shows=_B right "
-	  "wait:900 expect:pos=2 long:8 wait:900 expect:pos=3 expect:shows=CH3_A long:8 wait:900 expect:vfo=0 expect:pos=2 "
+	  "wait:900 expect:pos=4 long:8 wait:900 expect:pos=3 expect:shows=CH3_A long:8 wait:900 expect:vfo=0 expect:pos=4 "
 	  "expect:writes=0" },
 	{ "holding 8 on SETUP", "wait:900 menu- wait:300 long:8 wait:900 expect:vfo=1 expect:shows=VFO_B" },
 	{ "holding 8 in the edited copy of a channel", "wait:900 4 3 8 9 5 ok wait:900 long:8 wait:900 expect:shows=VFO_B long:8 "
@@ -127,7 +127,7 @@ static const struct { const char *name, *script; } flows[] = {
 	{ "the meter: a strong carrier no mode receives", "wait:900 long:6 noise:-120 wait:8000 noise:-80 wait:60000 expect:shows=S9+13" },
 	{ "the meter on an empty broadcast frequency", "bcast wait:900 long:2 wait:900 long:6 noise:-72 expect:shows=S0 level:-45 "
 	  "expect:shows=S9+48" },
-	{ "the fields scroll above the meter", "wait:900 long:6 down down down down down expect:shows=LISTEN down expect:shows=POWER" },
+	{ "the fields scroll above the meter", "wait:900 long:6 down down down down down expect:shows=LISTEN" },
 	{ "holding 6 on SETUP", "wait:900 menu- wait:300 long:6 expect:shows=TIMESLOT" },
 	{ "holding 2 with no broadcast receiver", "long:2 expect:toast=NO_FM_RADIO" },
 	{ "no switch while a value is typed", "4 3 long:8 long:7 wait:200 expect:vfo=0 expect:power=1" },
@@ -140,22 +140,22 @@ static const struct { const char *name, *script; } flows[] = {
 	  "expect:freq=453625000 long:back wait:900 expect:vfo=1 expect:freq=438950000 expect:writes=0" },
 	{ "holding Back on an edited channel keeps the edit", "4 3 8 9 5 ok long:back wait:900 expect:toast=VFO "
 	  "expect:vfo=1 expect:freq=438950000" },
-	{ "holding Back from another mode's VFO: a channel of that mode", "menu+ menu+ wait:900 expect:mode=fm long:back wait:900 "
-	  "expect:vfo=0 expect:pos=1 expect:mode=fm long:back wait:900 menu- menu- wait:900 expect:mode=dmr long:back wait:900 "
-	  "expect:vfo=0 expect:pos=3 expect:mode=dmr expect:writes=0" },
-	{ "holding Back in a mode with no channels", "menu+ wait:900 long:back wait:200 expect:toast=NO_DSTAR_CHANNELS expect:vfo=1" },
-	{ "stepping stays in the mode, through every zone", "wait:900 right wait:400 expect:pos=5 right expect:pos=6 right "
-	  "expect:pos=7 right expect:pos=9 left left expect:pos=6 wait:900 left left wait:900 expect:pos=3 left wait:900 "
-	  "expect:zone=2 expect:shows=CH40 right wait:900 expect:zone=0 expect:pos=3 expect:writes=0" },
-	{ "CHAN lists the mode's channels", "wait:900 menu- menu- menu- wait:200 expect:shows=DMR_CHANNELS expect:shows=3_COUNTY_DMR "
-	  "expect:shows=5_METRO_DMR up ok wait:900 expect:zone=2 expect:shows=CH40 expect:shows=TIMESLOT expect:writes=0" },
-	{ "CHAN on FM", "menu+ menu+ wait:900 menu+ menu+ menu+ menu+ menu+ wait:900 expect:shows=FM_CHANNELS "
-	  "expect:shows=1_BASE_REPEATER expect:shows=4_COUNTY_FIRE down down ok wait:900 expect:pos=4 expect:mode=fm expect:vfo=0" },
-	{ "CHAN with none", "menu+ wait:900 menu- menu- menu- menu- wait:300 expect:shows=DSTAR_CHANNELS expect:shows=NONE_STORED "
-	  "down up ok wait:300 expect:vfo=1" },
-	{ "a zone opens on a channel of the mode", "wait:900 menu- menu- wait:200 down down ok wait:900 expect:zone=2 expect:pos=1 "
+	{ "holding Back from another mode's VFO: the channel it was on", "wait:900 menu+ menu+ wait:900 expect:mode=fm expect:vfo=1 "
+	  "long:back wait:900 expect:vfo=0 expect:pos=3 expect:mode=dmr expect:shows=TIMESLOT expect:writes=0" },
+	{ "holding Back in a mode with no channels: back to the zone", "wait:900 menu+ wait:900 expect:vfo=1 long:back wait:900 "
+	  "expect:toast=MEMORY_A expect:vfo=0 expect:pos=3 expect:mode=dmr" },
+	{ "stepping goes through the zone, whatever the modes", "wait:900 expect:pos=3 expect:mode=dmr right wait:100 expect:pos=4 "
+	  "expect:mode=fm expect:shows=TX_TONE expect:shows=COUNTY_FIRE right wait:100 expect:pos=5 expect:mode=dmr "
+	  "expect:shows=TIMESLOT left left left wait:100 expect:pos=2 expect:zone=0 expect:writes=0" },
+	{ "the channel's and the zone's name", "wait:900 expect:shows=COUNTY_DMR expect:shows=LOCAL_REPEATERS long:back wait:4000 "
+	  "expect:shows=VFO_A 4 3 8 9 5 ok wait:100 expect:shows=VFO_A" },
+	{ "CHAN lists the zone's channels", "wait:900 menu- menu- menu- wait:200 expect:shows=LOCAL_REPEATERS expect:shows=3_COUNTY_DMR "
+	  "expect:shows=4_COUNTY_FIRE down ok wait:900 expect:pos=4 expect:mode=fm expect:shows=CH4 expect:shows=TX_TONE expect:writes=0" },
+	{ "CHAN from another mode's VFO", "menu+ menu+ wait:900 menu+ menu+ menu+ menu+ menu+ wait:900 expect:shows=1_BASE_REPEATER "
+	  "1 ok wait:900 expect:pos=1 expect:mode=fm expect:vfo=0" },
+	{ "a zone opens on its last channel, else its first", "wait:900 menu- menu- wait:200 down down ok wait:900 expect:zone=2 expect:pos=1 "
 	  "expect:mode=dmr" },
-	{ "dual watch: stepping stays in the mode", "wait:900 quick 7 wait:900 up wait:300 expect:shows=CH5 down wait:300 "
+	{ "dual watch: stepping goes through the zone", "wait:900 quick 7 wait:900 up wait:900 expect:shows=CH4 down wait:300 "
 	  "expect:shows=CH3 long:8 wait:500 long:back wait:500 expect:shows=CH1 expect:shows=BASE_REPEATER up wait:300 "
 	  "expect:shows=CH2 expect:writes=0" },
 	{ "holding Back on SETUP", "menu- wait:300 long:back wait:900 expect:vfo=1 expect:shows=TIMESLOT" },
@@ -192,7 +192,7 @@ static const struct { const char *name, *script; } flows[] = {
 	{ "QUICK: * and Back close it", "quick expect:screen=quick quick expect:screen=home quick back expect:screen=home" },
 	{ "QUICK: the side keys go on in the menu", "quick menu+ expect:screen=home wait:600 expect:mode=dstar" },
 	{ "DSTAR, without the hyphen", "menu+ wait:600 expect:shows=DSTAR_VFO" },
-	{ "channels and zones", "menu- menu- expect:shows=LOCAL_REPEATERS down ok wait:900 expect:zone=1 expect:shows=FM_CHANNELS "
+	{ "channels and zones", "menu- menu- expect:shows=LOCAL_REPEATERS down ok wait:900 expect:zone=1 "
 	  "down ok wait:900 expect:pos=2 expect:mode=fm expect:vfo=0" },
 	{ "SK1 and SK2 short are fixed", "menu- down down down down ok expect:shows=SK1_SHORT ok "
 	  "expect:toast=FIXED" },
