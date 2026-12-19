@@ -52,7 +52,8 @@ if [ "${1:-}" = test ]; then
 	cd "$tree/tests/host"
 	make -j"$jobs" uiSideTest radioCoreTestSide radioCoreTest uiFlowTest keyassignTest zoneEditTest
 	for t in uiSideTest radioCoreTestSide radioCoreTest uiFlowTest keyassignTest zoneEditTest; do
-		./$t | tail -1
+		./"$t" > "$root/.work/$t.log" 2>&1 || { cat "$root/.work/$t.log"; exit 1; }
+		tail -1 "$root/.work/$t.log"
 	done
 	exit 0
 fi

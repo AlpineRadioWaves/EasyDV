@@ -73,3 +73,8 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--or2); outline-o
   --warn-soft: #2a2200; --bad: #ff7a70; --bad-soft: #3b1716; --info-soft: #222; --grad: linear-gradient(var(--accent), var(--accent));
   --grad-signal: linear-gradient(var(--accent), var(--accent)); --glow: none; --shadow: none; --screen-scale: 2; }
 .fl .c7-map { --link: #59b0ff; }
+/* DMR IDs */
+.countries { columns: 3 200px; max-height: 320px; overflow: auto; border: 1px solid #333; border-radius: 6px; padding: 8px 12px; }
+.countries label { display: block; break-inside: avoid; }
+progress { width: 100%; height: 14px; accent-color: var(--or); }
+.err { color: var(--err); }

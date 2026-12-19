@@ -70,6 +70,22 @@ static const struct { const char *name, *script; } flows[] = {
 	{ "stored night theme: settings", "theme:night quick 0 wait:200 expect:shows=SETTINGS" },
 	{ "stored highlight color: settings", "color:teal quick 0 wait:200 expect:shows=SETTINGS" },
 	{ "stored highlight color: main menu", "color:pink menu- wait:300 up up ok wait:200 expect:shows=CONTACTS" },
+	{ "holding 0 opens Recent", "call:2320001,232,g long:0 wait:200 expect:screen=recent expect:shows=2320001" },
+	{ "no Recent while a value is typed", "4 3 long:0 wait:200 expect:screen=home" },
+	{ "a call sign for a heard ID", "call:2320001,232,g long:0 ok expect:shows=ID_2320001 expect:shows=ADD ok "
+	  "6 wait:1200 3 wait:1200 ok wait:200 expect:toast=CALL_SAVED expect:screen=recent expect:shows=MD "
+	  "back wait:4000 expect:screen=home expect:shows=MD_232" },
+	{ "another call sign for a contact", "call:9991234,91,g long:0 ok ok back back back back back back back back back "
+	  "6 wait:1200 ok wait:200 expect:toast=CALL_SAVED expect:shows=M" },
+	{ "delete one entry", "call:2320001,232,g call:2320123,91,g long:0 down ok down down ok wait:200 "
+	  "expect:shows=2320123 expect:hides=2320001" },
+	{ "delete all keeps the other modes", "call:2320001,232,g menu- menu- menu- menu- wait:900 ysfrx:OE4JHW wait:300 "
+	  "ysfrxend long:0 wait:200 expect:shows=OE4JHW ok expect:hides=ADD down ok wait:200 expect:hides=OE4JHW back "
+	  "menu+ menu+ menu+ menu+ wait:900 long:0 wait:200 expect:shows=2320001" },
+	{ "P25 keeps the last station", "menu- menu- menu- menu- menu- wait:900 p25rx:2320001,10 wait:300 p25rxend "
+	  "wait:300 expect:shows=2320001_10" },
+	{ "three themes to choose from, no languages", "quick 0 2 wait:200 expect:shows=ORANGE expect:hides=LANGUAGE down down "
+	  "ok wait:200 expect:shows=BLACK/WHITE ok wait:200 expect:shows=WHITE/BLACK ok wait:200 expect:shows=ORANGE" },
 	{ "battery charge in percent", "battery:57 expect:shows=57%" },
 	{ "battery charge in percent in a menu", "battery:100 quick 0 wait:200 expect:shows=100%" },
 	{ "QUICK: all four arrows walk the tiles", "quick right down expect:shows=DMON ok expect:toast=Digital" },
@@ -145,6 +161,11 @@ int main(void)
 		}
 		sprintf(s, "%s4 3 8 9 5 ok wait:4000 long:ok ok", worst ? "worst " : "");
 		layout("SAVE IN ZONE", s);
+		for (int i = 0; i < 4; i++) {
+			static const char *const th[] = { "theme:light", "theme:high_contrast" };
+			sprintf(s, "%s%s %s", worst ? "worst " : "", th[i / 2], i % 2 ? "quick 0" : "");
+			layout(th[i / 2], s);
+		}
 		sprintf(s, "%squick 0", worst ? "worst " : "");
 		layout("SETTINGS", s);
 		sprintf(s, "%slong:ctx", worst ? "worst " : "");

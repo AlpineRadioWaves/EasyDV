@@ -34,6 +34,7 @@ screen. The radio part, the modems and all the other menus are theirs.
 | 0-9 | type the value. `4 3 8 9 5` and Menu is 438.950 MHz; call signs are typed as on a phone |
 | Menu | open a list, confirm |
 | Menu held | save |
+| 0 held | RECENT: the stations heard last, 50 in all. Menu adds or changes a call sign, or deletes entries |
 | Back | delete a digit, go back |
 | Back held | switch between VFO and the stored channel (MEMORY); in a menu: back to Home |
 | # | change the sign of the shift |
@@ -51,6 +52,13 @@ The shift is set for you on the usual repeater outputs in Austria and Germany: 1
 Hold Menu. If you changed a stored channel, the radio asks: **save as new**, **overwrite** or **undo edits**. A new
 channel always asks **which zone** it goes in, with `+ NEW ZONE` at the end of the list. If the zone is full or can't
 be written, no channel is left behind and the radio says so.
+
+## DMR IDs
+
+The **DMR IDs** tab of the [website](https://alpineradiowaves.github.io/EasyDV/#ids) puts a RadioID.net file into the
+radio. Only the call sign and the first name are stored, 16 characters at most; the radio has about 7 MB for them. It
+writes the ID database's own memory area and nothing else (`tests/ids.test.mjs` checks this against the firmware's
+code). A call sign you add in RECENT is saved as a contact, of which the radio holds 1024.
 
 ## Install
 

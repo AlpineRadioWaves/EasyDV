@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.0
+
+- Holding 0 opens RECENT, the stations heard last. It holds 50 instead of 12, and DSTAR, M17 and YSF are in it too. It
+  shows the calls of the mode in use; on FM those of every mode.
+- RECENT can be edited: OK on an entry adds or changes its call sign (saved as a contact, if there is room), talks to
+  it, or deletes it or the whole list.
+- Website: the DMR IDs tab writes call sign and first name from a RadioID.net file into the radio, and nothing else.
+- Display > Theme: ORANGE, BLACK/WHITE (white on black) or WHITE/BLACK (black on white). Red and green still mark
+  transmit, receive and a low battery.
+- The language choice is gone from Display: the radio's screens are in English.
+- LAST HEARD keeps the station on P25 and NXDN when its call ends.
+
 ## 0.3.2
 
 - The battery charge stands in percent next to the battery at the top right, on every screen. It turns red at 15 %.

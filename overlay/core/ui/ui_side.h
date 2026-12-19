@@ -5,6 +5,7 @@
 #ifndef UI_SIDE_H
 #define UI_SIDE_H
 
+#include "ui/gfx.h"
 #include <stdbool.h>
 #include <stdint.h>
 #include "hal_input.h"
@@ -16,6 +17,13 @@
 #define SIDE_KV_KEY	0x7E01u
 #define SIDE_KV_VERSION	1u
 #define SIDE_KV_LEN	(2u + SIDE_MODES * 8u + 12u + 12u + 10u + 24u)
+
+// The look's colors (Settings > Display > Theme): bg is also the text on the accent, on the hint row and on the pill
+typedef struct {
+	color_t bg, text, panel, gray, accent, soft, red, green;
+} side_colors_t;
+extern const side_colors_t *side_colors;
+void ui_side_theme(uint8_t theme);	// UI_THEME_DARK orange, UI_THEME_HIGH_CONTRAST white on black, UI_THEME_LIGHT black on white
 
 #define SIDE_ORANGE	RGB565(0xFF, 0x9A, 0x1F)
 #define SIDE_AMBER	RGB565(0x40, 0x28, 0x00)

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 "use strict";
 const $ = id => document.getElementById(id);
-const TABS = ["home", "use", "flasher", "credits"];
+const TABS = ["home", "use", "flasher", "ids", "credits"];
 const FLASHER_LANGS = ["de", "en", "es", "ru", "ja", "ko"];
 let release = null, flasher = null;	// flasher: the language it was started in
 
@@ -60,6 +60,7 @@ function showTab() {
   let tab = location.hash.slice(1).split("&")[0] || "home";
   if (!TABS.includes(tab)) tab = "home";
   if (tab === "flasher") startFlasher();
+  if (tab === "ids") import("./ids.js?v=1");
   if (tab === shown) return;
   shown = tab;
   for (const s of TABS) $("t-" + s).hidden = s !== tab;

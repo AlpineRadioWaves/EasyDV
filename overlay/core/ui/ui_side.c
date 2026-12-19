@@ -1420,9 +1420,13 @@ bool ui_side_key(const radio_view_t *v, const input_event_t *ev)
 	if (sd.pending && ev->action != ACT_MENU_UP && ev->action != ACT_MENU_DOWN)
 		settle(v);
 	if (ev->action >= ACT_DIGIT_0 && ev->action <= ACT_DIGIT_9) {
+		int d = ev->action - ACT_DIGIT_0;
+		if (ev->gesture == GESTURE_LONG && d == 0 && !sd.typing) {
+			close_all();
+			ui_push(SCR_RECENT, 0);		// the stations heard
+		}
 		if (ev->gesture != GESTURE_PRESS)
 			return true;
-		int d = ev->action - ACT_DIGIT_0;
 		if (sd.list != LIST_NONE) {
 			if (sd.list != LIST_FIELD)
 				return true;
@@ -1605,14 +1609,29 @@ bool ui_side_on(const radio_view_t *v)
 
 // --- drawing ---
 
-#define C_OR	SIDE_ORANGE
-#define C_AM	SIDE_AMBER
-#define C_PN	SIDE_PANEL
-#define C_WH	SIDE_WHITE
-#define C_GR	SIDE_GRAY
-#define C_BK	RGB565(0, 0, 0)
-#define C_RED	RGB565(0xFF, 0x60, 0x50)
-#define C_GRN	RGB565(0x50, 0xE0, 0x70)
+static const side_colors_t themes[3] = {
+	{ RGB565(0, 0, 0), SIDE_WHITE, SIDE_PANEL, SIDE_GRAY, SIDE_ORANGE, SIDE_AMBER, RGB565(0xFF, 0x60, 0x50),
+	  RGB565(0x50, 0xE0, 0x70) },
+	{ RGB565(0, 0, 0), RGB565(255, 255, 255), SIDE_PANEL, SIDE_GRAY, RGB565(255, 255, 255), RGB565(0x50, 0x50, 0x50),
+	  RGB565(0xFF, 0x60, 0x50), RGB565(0x50, 0xE0, 0x70) },
+	{ RGB565(255, 255, 255), RGB565(0, 0, 0), RGB565(0xE0, 0xE0, 0xE0), RGB565(0x50, 0x50, 0x50), RGB565(0, 0, 0),
+	  RGB565(0xB8, 0xB8, 0xB8), RGB565(0xC0, 0, 0), RGB565(0, 0x80, 0x20) },
+};
+const side_colors_t *side_colors = &themes[0];
+
+void ui_side_theme(uint8_t theme)
+{
+	side_colors = &themes[theme == UI_THEME_LIGHT ? 2 : theme == UI_THEME_HIGH_CONTRAST ? 1 : 0];
+}
+
+#define C_OR	(side_colors->accent)
+#define C_AM	(side_colors->soft)
+#define C_PN	(side_colors->panel)
+#define C_WH	(side_colors->text)
+#define C_GR	(side_colors->gray)
+#define C_BK	(side_colors->bg)
+#define C_RED	(side_colors->red)
+#define C_GRN	(side_colors->green)
 #define SIDE_W	50
 #define BOX_X	53
 
@@ -1804,6 +1823,19 @@ static bool caller(const radio_view_t *v, char *out, size_t len)
 #endif
 	default: return false;
 	}
+	// The view forgets the station when its call ends: Recent has it
+	for (uint8_t i = 0; !rx && name[0] == 0 && src == 0 && i < ui_recent_count(); i++) {
+		const ui_recent_t *r = ui_recent_get(i);
+		if (r->mode == v->ch.mode && !r->out) {
+			name = r->name;
+			src = r->src;
+			dst = src != 0 ? r->dst : 0;
+		}
+	}
+	// A call sign saved in Recent after the call
+	for (uint8_t i = 0; name[0] == 0 && src != 0 && i < ui_recent_count(); i++)
+		if (ui_recent_get(i)->src == src && !ui_recent_get(i)->out)
+			name = ui_recent_get(i)->name;
 	if (name[0])
 		sb_str(&b, name);
 	else if (src != 0)
@@ -2151,6 +2183,18 @@ void __attribute__((noinline)) ui_side_quick_draw(const radio_view_t *v)
 }
 
 // --- the start screen ---
+// In its own colors whatever the theme: the picture is orange
+
+#undef C_OR
+#undef C_AM
+#undef C_WH
+#undef C_GR
+#undef C_BK
+#define C_OR	SIDE_ORANGE
+#define C_AM	SIDE_AMBER
+#define C_WH	SIDE_WHITE
+#define C_GR	SIDE_GRAY
+#define C_BK	RGB565(0, 0, 0)
 
 // A mountain with a mast on its summit that sends: the color at x, y of a 220 x 140 picture, or -1 for none
 static int alpine(int x, int y)
