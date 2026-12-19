@@ -1128,7 +1128,7 @@ static int32_t shift_khz(const radio_view_t *v)
 	return ((int32_t)freq_tx(v) - (int32_t)freq_rx(v)) / 1000;
 }
 
-static const int16_t shifts[] = { 0, -600, -7600, 600, 7600 };
+static const int16_t shifts[] = { 0, -600, -5000, -7600, 600, 5000, 7600 };	// 5 MHz: 70 cm in the USA
 
 // The usual repeater offsets of the IARU Region 1 band plans in Austria and Germany, by the repeater's output
 static int32_t auto_shift(uint32_t hz)

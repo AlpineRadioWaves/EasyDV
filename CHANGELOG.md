@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.6
+
+- SHIFT has -5 and +5 MHz in its list, the 70 cm repeater shift in the USA. P1 / P2 step through it too, # changes the sign.
+
 ## 0.9.5
 
 - AIR BAND: hold 2 for the FM radio and hold it again for the air band, 108 to 137 MHz in AM. It has 20 stations of its

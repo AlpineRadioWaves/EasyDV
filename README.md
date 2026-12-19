@@ -54,6 +54,7 @@ between VFO and MEMORY, and Back twice ends it.
 
 The shift is set for you on the usual repeater outputs in Austria and Germany: 145.575 to 145.79375 MHz gets
 -600 kHz, 438.650 to 439.425 MHz gets -7.6 MHz. Change it under SHIFT if your repeater differs.
+The SHIFT list has 0.6, 5 and 7.6 MHz, up and down. 5 MHz is the usual one on 70 cm in the USA. You can also type any other shift in kHz.
 
 ## FM radio
 

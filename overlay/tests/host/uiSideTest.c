@@ -31,6 +31,10 @@ static const struct { const char *name, *script; } flows[] = {
 	{ "2 m repeater", "menu+ menu+ wait:600 1 4 5 6 5 ok expect:txfreq=145050000" },
 	{ "out of band is refused", "menu+ menu+ wait:600 4 3 3 5 ok 9 9 9 ok expect:freq=433500000" },
 	{ "type a shift", "menu+ menu+ wait:600 4 3 8 3 ok down 7 6 0 0 ok expect:txfreq=430700000" },
+	{ "5 MHz from the list, both ways", "menu+ menu+ wait:600 4 4 2 1 ok down ok down down ok wait:100 expect:txfreq=437100000 "
+	  "expect:shows=-5.000 ctx wait:100 expect:txfreq=447100000 expect:shows=+5.000 expect:freq=442100000" },
+	{ "5 MHz with P1 and P2", "menu+ menu+ wait:600 4 4 7 1 ok down right right expect:txfreq=442100000 left left left left "
+	  "expect:txfreq=452100000" },
 	{ "shift sign with #", "menu+ menu+ wait:600 4 3 3 5 ok down 6 0 0 ctx ok expect:txfreq=434100000" },
 	{ "each mode keeps its frequency", "menu+ menu+ wait:600 4 3 3 5 ok menu+ wait:600 4 3 3 4 7 5 ok "
 	  "expect:freq=433475000 menu- wait:600 expect:mode=fm expect:freq=433500000 menu+ wait:600 "
