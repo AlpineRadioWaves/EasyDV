@@ -27,6 +27,8 @@ SHOTS = {
     "quick": "quick right wait:100",
     "dual": "menu+ menu+ wait:900 4 3 8 9 5 ok wait:900 long:back wait:900 quick 7 wait:4000",
     "radio": "bcast wait:900 long:2 wait:900 8 8 6 ok rds:KRONEHIT long:ok 9 9 9 ok rds:OE3 long:ok 1 0 3 8 ok rds:FM4 long:ok 9 2 0 ok rds:OE1 long:ok level:-60 wait:4000",
+    "air": "am bcast wait:900 long:2 wait:900 long:2 wait:900 1 1 8 7 0 5 ok long:ok 9 wait:1200 4 4 4 wait:1200 3 3 wait:1200 6 6 wait:1200 0 wait:1200 8 wait:1200 9 wait:1200 7 7 7 ok up 1 2 1 9 7 ok long:ok 2 wait:1200 8 wait:1200 4 4 4 wait:1200 7 7 7 7 ok down 1 2 4 5 5 ok long:ok 2 wait:1200 7 wait:1200 7 wait:1200 ok down 1 1 8 7 0 5 ok wait:4000",
+    "air-meter": "am bcast wait:900 long:2 wait:900 long:2 wait:900 1 1 8 7 0 5 ok long:ok 9 wait:1200 4 4 4 wait:1200 3 3 wait:1200 6 6 wait:1200 0 wait:1200 8 wait:1200 9 wait:1200 7 7 7 ok up 1 2 1 9 7 ok long:ok 2 wait:1200 8 wait:1200 4 4 4 wait:1200 7 7 7 7 ok down 1 2 4 5 5 ok long:ok 2 wait:1200 7 wait:1200 7 wait:1200 ok down 1 1 8 7 0 5 ok long:6 level:-78 wait:4000",
     "meter": "wait:900 long:6 level:-96 wait:4000",
     "radio-meter": "bcast wait:900 long:2 wait:900 8 8 6 ok rds:KRONEHIT long:ok 9 9 9 ok rds:OE3 long:ok 1 0 3 8 ok rds:FM4 long:ok 9 2 0 ok rds:OE1 long:ok level:-60 long:6 wait:4000",
     "hold-keys": "wait:900 long:5 wait:100",
@@ -50,6 +52,7 @@ SHEETS = {
     "save": ["typing", "save", "save-zone", "_saved", "_keys"],
     "quick": ["start", "quick", "dual", "hold-keys"],
     "radio": ["radio", "radio-meter", "meter"],
+    "air": ["air", "air-meter"],
 }
 
 

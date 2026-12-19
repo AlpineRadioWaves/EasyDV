@@ -26,7 +26,11 @@
 #define SIDE_FM_MAX	20
 #define SIDE_FM_ROW	10u
 #define SIDE_FM_LEN	(4u + SIDE_FM_MAX * SIDE_FM_ROW)
-// In its byte 2, beside the S meter (bit 0): no hints on the start screen (SET > START HINTS OFF)
+// The air band's stations, the same way: the channel in 5 kHz as it is called (118.705 is 23741) and 10 characters
+#define SIDE_AIR_KEY	0x7E04u
+#define SIDE_AIR_ROW	12u
+#define SIDE_AIR_LEN	(4u + SIDE_FM_MAX * SIDE_AIR_ROW)
+// In byte 2 of the broadcast ones, beside the S meter (bit 0): no hints on the start screen (SET > START HINTS OFF)
 #define SIDE_FM_NO_HINTS	2u
 
 // The look's colors (Settings > Display > Theme): bg is also the text on the accent, on the hint row and on the pill
@@ -83,5 +87,6 @@ bool ui_svc_side_save(const channel_t *ch, uint16_t number, uint16_t zone, uint3
 uint16_t ui_svc_side_saved(uint16_t *zone);
 bool ui_svc_side_store(const uint8_t *rec, uint16_t len);	// two records of SIDE_KV_LEN
 bool ui_svc_side_fm_store(const uint8_t *rec);		// SIDE_FM_LEN. false: another write is going on
+bool ui_svc_side_air_store(const uint8_t *rec);		// SIDE_AIR_LEN, the same way
 #endif
 #endif

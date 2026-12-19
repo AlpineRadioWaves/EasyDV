@@ -254,7 +254,7 @@ export function unite(st) {
 }
 
 export class CodeplugError extends Error {}
-const OWN = [[0x7E01, 123], [0x7E02, 123], [0x7E03, 204]];	// EasyDV: the side menu's VFOs and the FM stations
+const OWN = [[0x7E01, 123], [0x7E02, 123], [0x7E03, 204], [0x7E04, 244]];	// EasyDV: the side menu's VFOs, the FM and the air band stations
 
 export function apply(st, image) {
 	const m = decode(image);

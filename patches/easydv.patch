@@ -247,10 +247,10 @@ index 0878c97..ed595cc 100644
  
  // A role's function. Stored: append only, never renumbered (gotchas 9.11), and below 256 (a byte in layout 2)
 diff --git a/core/radio/radio.h b/core/radio/radio.h
-index 32e27ca..816249f 100644
+index 32e27ca..a5a9ef7 100644
 --- a/core/radio/radio.h
 +++ b/core/radio/radio.h
-@@ -683,6 +683,10 @@ void radio_req_channel_step(int8_t dir);	// next / previous channel in the zone,
+@@ -683,8 +683,16 @@ void radio_req_channel_step(int8_t dir);	// next / previous channel in the zone,
  void radio_req_zone_pos(uint16_t pos);		// jump to a position in the zone
  void radio_req_zone(uint16_t index);
  void radio_req_vfo(bool on);
@@ -260,8 +260,14 @@ index 32e27ca..816249f 100644
 +#endif
  void radio_req_vfo_step(int8_t dir);
  #if CONFIG_KEY_ASSIGN && CONFIG_BCAST_FM && CONFIG_VFO_FM
++#if CONFIG_SIDE_MENU
++// The same shortcut on a band: the broadcast station it was on last (hz 0), or an air band frequency. The toggle ends it
++void radio_req_bcast_band(uint32_t hz);
++#endif
  void radio_req_bcast_toggle(void);		// listen to broadcast FM, then return to the channel or VFO
-@@ -773,6 +777,10 @@ void radio_req_nxdn_settings(const radio_nxdn_settings_t *s);
+ #endif
+ void radio_req_vfo_set(uint32_t hz);		// RX frequency; TX keeps a split's offset where it can transmit, else = RX
+@@ -773,6 +781,10 @@ void radio_req_nxdn_settings(const radio_nxdn_settings_t *s);
  // A stored channel's RAN and/or talk group for now (mask RADIO_NXDN_QUICK_*): the same
  void radio_req_nxdn_quick(const radio_nxdn_settings_t *s, uint8_t mask);
  #endif
@@ -273,10 +279,105 @@ index 32e27ca..816249f 100644
  // The YSF settings (RAM only, radio_ysf.h): the same
  void radio_get_ysf_wx(radio_ysf_wx_view_t *out);
 diff --git a/core/radio/radio_sm.c b/core/radio/radio_sm.c
-index 2526bc2..f856ef4 100644
+index 2526bc2..ba56af7 100644
 --- a/core/radio/radio_sm.c
 +++ b/core/radio/radio_sm.c
-@@ -11935,6 +11935,15 @@ void radio_sm_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now_ms)
+@@ -1132,6 +1132,10 @@ static bool tune(radio_sm_t *sm, uint32_t now_ms)
+ 	sm->view.vfo_am = sm->view.vfo && (sm->vfo_am_mask & (1u << sm->view.vfo_index));
+ 	if (sm->view.vfo)
+ 		sm->view.ch.rx_only = sm->view.vfo_am || sm->view.ch.mode == RADIO_MODE_AUTO || sm->vfo_ch.rx_only;
++#endif
++#if CONFIG_SIDE_MENU && CONFIG_KEY_ASSIGN && CONFIG_BCAST_FM && CONFIG_VFO_FM
++	if (sm->view.vfo && sm->bcast_key.air && sm->bcast_key.idx == sm->vfo_idx)
++		sm->view.ch.mode = sm->vfo_ch.mode = RADIO_MODE_FM;	// the air band is only AM: no other mode there
+ #endif
+ 	radio_apply_nfm_rx(&sm->view.ch);
+ 	if (radio_listen_band(sm->view.ch.rx_hz)) {
+@@ -1448,6 +1452,9 @@ static void bcast_key_release(radio_sm_t *sm)
+ 	sm->vfo_ch = sm->bcast_key.saved;
+ 	sm->vfo_seeded = sm->bcast_key.seeded;
+ 	sm->bcast_key.active = false;
++#if CONFIG_SIDE_MENU
++	sm->bcast_key.air = false;
++#endif
+ }
+ #endif
+ 
+@@ -1517,12 +1524,26 @@ static uint32_t vfo_default_hz(void)
+ 	return board_band_count() > 0 ? board.bands[0].lo_hz : 0;
+ }
+ 
++#if CONFIG_KEY_ASSIGN && CONFIG_BCAST_FM && CONFIG_VFO_FM
++// hz is in the band the shortcut is on
++static bool bcast_key_band(const radio_sm_t *sm, uint32_t hz)
++{
++#if CONFIG_SIDE_MENU && CONFIG_AM_RX
++	if (sm->bcast_key.air)
++		return radio_am_band(hz);
++#else
++	(void)sm;
++#endif
++	return radio_bcast_band(hz);
++}
++#endif
++
+ // A new RX frequency. A split VFO keeps its offset within one transmit band (board_offset_carries); otherwise it is
+ // simplex
+ static void vfo_set_hz(radio_sm_t *sm, uint32_t hz)
+ {
+ #if CONFIG_KEY_ASSIGN && CONFIG_BCAST_FM && CONFIG_VFO_FM
+-	if (sm->bcast_key.active && sm->bcast_key.idx == sm->vfo_idx && !radio_bcast_band(hz)) {
++	if (sm->bcast_key.active && sm->bcast_key.idx == sm->vfo_idx && !bcast_key_band(sm, hz)) {
+ 		// A deliberate tune outside broadcast ends the shortcut and starts from the original VFO.
+ 		bcast_key_release(sm);
+ 		if (sm->view.vfo)
+@@ -1723,6 +1744,45 @@ static void bcast_key_toggle(radio_sm_t *sm, uint32_t now_ms)
+ 	vfo_set_hz(sm, hz);
+ 	enter_vfo(sm, now_ms);
+ }
++
++#if CONFIG_SIDE_MENU
++// The shortcut's other band: an air band frequency, or 0 for the broadcast station it was on last. What the VFO held
++// is kept from the first of the two, and comes back when the shortcut ends
++static void bcast_key_go(radio_sm_t *sm, uint32_t hz, uint32_t now_ms)
++{
++	if (!sm->bcast_key.active && (hz != 0 || !sm->view.bcast))
++		bcast_key_toggle(sm, now_ms);
++	if (!sm->bcast_key.active || sm->bcast_key.idx != sm->vfo_idx)
++		return;
++#if CONFIG_AM_RX
++	if (hz != 0) {
++		if (!radio_am_capable() || !radio_am_band(hz) || !board_in_band(hz, false))
++			return;
++		if (!sm->bcast_key.air) {
++			sm->bcast_key.station = sm->vfo_ch.rx_hz;
++			sm->bcast_key.air = true;
++			memset(&sm->vfo_ch, 0, sizeof sm->vfo_ch);	// plain FM, which the air band makes AM
++			strcpy(sm->vfo_ch.name, "VFO");
++			sm->vfo_ch.mode = RADIO_MODE_FM;
++			sm->vfo_ch.bw = RADIO_BW_25K;
++			sm->vfo_ch.power = CODEPLUG_POWER_DEFAULT;
++			sm->vfo_ch.rx_only = true;
++		}
++		sm->vfo_ch.rx_hz = sm->vfo_ch.tx_hz = hz;
++		sm->vfo_seeded = true;
++		enter_vfo(sm, now_ms);
++		return;
++	}
++#endif
++	if (sm->bcast_key.air) {
++		sm->bcast_key.air = false;
++		sm->vfo_ch = sm->bcast_key.saved;
++		sm->vfo_seeded = sm->bcast_key.seeded;
++		vfo_set_hz(sm, sm->bcast_key.station);
++		enter_vfo(sm, now_ms);
++	}
++}
++#endif
+ #endif
+ 
+ // Next band edge past hz in dir, wrapping round the board's bands
+@@ -11935,6 +11995,15 @@ void radio_sm_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now_ms)
  		break;
  	}
  	case RREQ_VFO:
@@ -292,7 +393,19 @@ index 2526bc2..f856ef4 100644
  		if (busy || !VFO_AVAILABLE || (req->arg != 0) == sm->view.vfo) {
  			break;
  		}
-@@ -12667,6 +12676,14 @@ void radio_sm_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now_ms)
+@@ -11951,6 +12020,11 @@ void radio_sm_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now_ms)
+ 		break;
+ #if CONFIG_KEY_ASSIGN && CONFIG_BCAST_FM && CONFIG_VFO_FM
+ 	case RREQ_BCAST_TOGGLE:
++#if CONFIG_SIDE_MENU
++		if (!busy && req->arg2 != 0)
++			bcast_key_go(sm, (uint32_t)req->arg, now_ms);
++		else
++#endif
+ 		if (!busy)
+ 			bcast_key_toggle(sm, now_ms);
+ 		break;
+@@ -12667,6 +12741,14 @@ void radio_sm_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now_ms)
  		radio_ysf_poll(&sm->view.ysf);
  		changed(sm);
  		break;
@@ -308,7 +421,7 @@ index 2526bc2..f856ef4 100644
  		// The same for YSF; a new data type or deviation starts the engine over (radio_ysf_apply)
  		if (sm->view.vfo && sm->view.ch.mode == RADIO_MODE_YSF && (req->arg & RADIO_YSF_QUICK_DT)) {
 diff --git a/core/radio/radio_sm.h b/core/radio/radio_sm.h
-index 7f1c006..821d234 100644
+index 7f1c006..d4e2609 100644
 --- a/core/radio/radio_sm.h
 +++ b/core/radio/radio_sm.h
 @@ -159,7 +159,7 @@ typedef enum {
@@ -328,8 +441,18 @@ index 7f1c006..821d234 100644
  } radio_req_type_t;
  
  #if CONFIG_MONITOR_SCAN
+@@ -391,6 +392,9 @@ typedef struct {
+ 		uint32_t station;
+ 		uint8_t idx;
+ 		bool active, was_vfo, seeded;
++#if CONFIG_SIDE_MENU
++		bool air;	// on the air band, not on a station
++#endif
+ 	} bcast_key;
+ #endif
+ 	bool have_channels;		// some zone holds a readable channel
 diff --git a/core/radio/radio_task.c b/core/radio/radio_task.c
-index f893f7a..a4af038 100644
+index f893f7a..fc5ef75 100644
 --- a/core/radio/radio_task.c
 +++ b/core/radio/radio_task.c
 @@ -102,6 +102,9 @@ __attribute__((section(YSF_WX_SECTION)))
@@ -368,7 +491,18 @@ index f893f7a..a4af038 100644
  void radio_req_vfo_step(int8_t dir) { post(RREQ_VFO_STEP, dir, 0); }
  void radio_req_vfo_copy(void) { post(RREQ_VFO_COPY, 0, 0); }
  #if CONFIG_SATELLITE_TLE
-@@ -978,6 +993,18 @@ static void nxdn_post(const radio_nxdn_settings_t *s, uint8_t quick)
+@@ -937,6 +952,10 @@ static void post_pair(uint8_t type, int32_t arg, uint32_t arg2, TickType_t wait)
+ 	send(&req, wait);
+ }
+ 
++#if CONFIG_SIDE_MENU
++void radio_req_bcast_band(uint32_t hz) { post_pair(RREQ_BCAST_TOGGLE, (int32_t)hz, 1, 0); }
++#endif
++
+ #if CONFIG_DMR || CONFIG_P25 || CONFIG_NXDN || CONFIG_YSF
+ void radio_req_mode(uint8_t mode) { post(RREQ_MODE, mode, 0); }
+ void radio_req_vfo_mode(uint8_t mode, uint8_t variant) { post_pair(RREQ_MODE, mode, variant, 0); }
+@@ -978,6 +997,18 @@ static void nxdn_post(const radio_nxdn_settings_t *s, uint8_t quick)
  void radio_req_nxdn_settings(const radio_nxdn_settings_t *s) { nxdn_post(s, 0); }
  void radio_req_nxdn_quick(const radio_nxdn_settings_t *s, uint8_t mask) { nxdn_post(s, mask); }
  #endif
@@ -1831,7 +1965,7 @@ index bcf8cfb..ce7580e 100644
  // Hotspot mode (hostlink in MMDVM mode): frequencies, color code, TX / RX, last call, how to leave
  void ui_draw_hotspot(const radio_view_t *v, const hotspot_view_t *h, const ui_state_t *s);
 diff --git a/core/ui/ui_svc_storage.c b/core/ui/ui_svc_storage.c
-index 82f90db..ca0957d 100644
+index 82f90db..3274735 100644
 --- a/core/ui/ui_svc_storage.c
 +++ b/core/ui/ui_svc_storage.c
 @@ -16,6 +16,8 @@
@@ -1843,7 +1977,7 @@ index 82f90db..ca0957d 100644
  #include "i18n.h"
  #include "radio/radio.h"
  #include "settings/settings.h"
-@@ -1932,6 +1934,188 @@ bool ui_svc_write_channel_air_own(uint16_t number, const channel_t *ch, uint16_t
+@@ -1932,6 +1934,207 @@ bool ui_svc_write_channel_air_own(uint16_t number, const channel_t *ch, uint16_t
  }
  #endif
  
@@ -2020,6 +2154,25 @@ index 82f90db..ca0957d 100644
 +	return storage_job_post(side_fm_job, NULL);
 +}
 +
++static uint8_t side_air[SIDE_AIR_LEN];
++
++static void side_air_job(void *ctx)
++{
++	(void)ctx;
++	if (codeplug_kv_set(SIDE_AIR_KEY, side_air, SIDE_AIR_LEN) || codeplug_source() != CODEPLUG_BUILTIN)
++		return;
++	if (codeplug_channel(1, &job_ch) && codeplug_set_channel(1, &job_ch))	// as side_store_job
++		(void)codeplug_kv_set(SIDE_AIR_KEY, side_air, SIDE_AIR_LEN);
++}
++
++bool ui_svc_side_air_store(const uint8_t *rec)
++{
++	if (job_busy())
++		return false;
++	memcpy(side_air, rec, SIDE_AIR_LEN);
++	return storage_job_post(side_air_job, NULL);
++}
++
 +bool ui_svc_side_store(const uint8_t *rec, uint16_t len)
 +{
 +	if (job_busy() || len > sizeof side_rec)
@@ -2045,7 +2198,7 @@ index 6f7d7bb..07351bc 100644
  } input_action_t;
  
 diff --git a/tests/host/Makefile b/tests/host/Makefile
-index 31ed66d..e931a67 100644
+index 31ed66d..ad1be4f 100644
 --- a/tests/host/Makefile
 +++ b/tests/host/Makefile
 @@ -929,6 +929,16 @@ check-bubble-ui: uiFlowTestBubble uiFlowTestBubbleCompact
@@ -2065,7 +2218,7 @@ index 31ed66d..e931a67 100644
  uiFlowTest: uiFlowTest.c $(UIDEPS)
  	$(CC) $(UIFLAGS) -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_NXDN=1 -DCONFIG_YSF=1 -o $@ uiFlowTest.c $(UIAPP) -lz -lm
  
-@@ -2192,3 +2202,9 @@ run: run-hrc-fm-rx
+@@ -2192,3 +2202,15 @@ run: run-hrc-fm-rx
  run-hrc-fm-rx: hrc7000FmRxTest
  	./hrc7000FmRxTest
  .PHONY: run-hrc-fm-rx
@@ -2075,6 +2228,12 @@ index 31ed66d..e931a67 100644
 +radioCoreTestSide: $(RCORE) $(wildcard $(CORE)/radio/*.h) $(wildcard $(CORE)/dmr/call/*.h) $(CORE)/ui/ui_svc.h $(CORE)/ui/ui_side.h
 +	$(CC) $(CFLAGS) $(CORE_HAL) -I. -DCODEPLUG_DM32_ZONE_SCAN=1 -DDMR_RX_TRACE=0 -DCONFIG_DMR_IP_GATEWAY=0 -DCONFIG_SFR=1 -DCONFIG_APRS=0 \
 +		-DCONFIG_SIDE_MENU=1 -o $@ $(RCORE) -lm
++
++# Its held 2: the broadcast radio and the air band, with the VFO kept
++TESTS   += radioListenBandsTestSide
++radioListenBandsTestSide: $(AMTEST) $(wildcard $(CORE)/radio/*.h) $(wildcard $(CORE)/dmr/call/*.h)
++	$(CC) $(CFLAGS) $(CORE_HAL) -I. -DDMR_RX_TRACE=0 -DCONFIG_DMR_IP_GATEWAY=0 -DCONFIG_HOTSPOT=0 -DCONFIG_APRS=0 \
++		-DCONFIG_SIDE_MENU=1 -o $@ $(AMTEST) -lm
 diff --git a/tests/host/radioCoreTest.c b/tests/host/radioCoreTest.c
 index 2b0cb71..f1e424a 100644
 --- a/tests/host/radioCoreTest.c
@@ -2234,10 +2393,10 @@ index 2b0cb71..f1e424a 100644
  	test_cw_rssi_edges();
  	test_cw_tool();
 diff --git a/tests/host/radioListenBandsTest.c b/tests/host/radioListenBandsTest.c
-index 12cf241..4e53759 100644
+index 12cf241..5d4d914 100644
 --- a/tests/host/radioListenBandsTest.c
 +++ b/tests/host/radioListenBandsTest.c
-@@ -890,6 +890,31 @@ static void test_bcast_key(void)
+@@ -890,6 +890,74 @@ static void test_bcast_key(void)
  	req(RREQ_BCAST_TOGGLE, 0);
  	run(50);
  	CHECK(!sm.view.vfo && !sm.view.bcast && sm.bcast_key.station == 101100000u);
@@ -2266,11 +2425,54 @@ index 12cf241..4e53759 100644
 +	run(50);
 +	CHECK(sm.view.vfo && !sm.view.bcast && sm.view.ch.mode == RADIO_MODE_DMR && sm.view.ch.rx_hz == 146520000u);
 +	req(RREQ_VFO, 0);
++#if CONFIG_SIDE_MENU
++	// Held 2 again: the air band in AM, only heard, and back to the station. The VFO stays what it was: DMR on 146.52
++	before = sm.view.channel_number;
++	req(RREQ_BCAST_TOGGLE, 0);
++	run(50);
++	uint32_t station = sm.view.ch.rx_hz;
++	radio_req_t air = { RREQ_BCAST_TOGGLE, 118700000, 1 };
++	radio_sm_request(&sm, &air, now);
++	run(50);
++	CHECK(sm.view.vfo && sm.view.am && !sm.view.bcast && !bc.on && hw.am && sm.view.ch.rx_hz == 118700000u);
++	CHECK(sm.view.ch.rx_only && sm.view.ch.mode == RADIO_MODE_FM);
++	req(RREQ_MODE, RADIO_MODE_DMR);		// no other mode there
++	run(50);
++	CHECK(sm.view.am);
++	air.arg = 121508333;
++	radio_sm_request(&sm, &air, now);
++	run(50);
++	CHECK(sm.view.am && sm.view.ch.rx_hz == 121508333u);
++	air.arg = 0;
++	radio_sm_request(&sm, &air, now);
++	run(50);
++	CHECK(sm.view.bcast && bc.on && !sm.view.am && sm.view.ch.rx_hz == station);
++	air.arg = 118700000;
++	radio_sm_request(&sm, &air, now);
++	run(50);
++	run(1000);
++	settings_read(&st);			// switched off now: the VFO's own values are kept
++	CHECK((sm.vfo_idx ? st.vfo2_rx_hz : st.vfo_rx_hz) == 146520000u);
++	req(RREQ_BCAST_TOGGLE, 0);
++	run(50);
++	CHECK(!sm.view.vfo && !sm.bcast_key.active && sm.view.channel_number == before);
++	req(RREQ_VFO, 1);
++	run(50);
++	CHECK(sm.view.ch.mode == RADIO_MODE_DMR && sm.view.ch.rx_hz == 146520000u && !sm.view.ch.rx_only);
++	// Off it by a mode picked, as by a frequency elsewhere
++	radio_sm_request(&sm, &air, now);
++	run(50);
++	CHECK(sm.view.am);
++	req(RREQ_VFO_SET, 146550000);
++	run(50);
++	CHECK(sm.view.vfo && !sm.view.am && sm.view.ch.mode == RADIO_MODE_DMR && !sm.bcast_key.active);
++	req(RREQ_VFO, 0);
++#endif
  }
  #endif
  
 diff --git a/tests/host/sim/ui_sim.c b/tests/host/sim/ui_sim.c
-index 3a4a09b..79ffa4e 100644
+index 3a4a09b..52a6a77 100644
 --- a/tests/host/sim/ui_sim.c
 +++ b/tests/host/sim/ui_sim.c
 @@ -64,6 +64,8 @@
@@ -2347,7 +2549,7 @@ index 3a4a09b..79ffa4e 100644
  	view.vfo_step_hz = sim_step == 833 ? 8333u : sim_step > 0 ? (uint32_t)sim_step * 10u :
  			   view.ch.mode == RADIO_MODE_DSTAR ? 6250u :
  			   view.ch.bw == RADIO_BW_25K ? 25000u : 12500u;
-@@ -1735,8 +1754,36 @@ void radio_req_vfo(bool on)
+@@ -1735,8 +1754,37 @@ void radio_req_vfo(bool on)
  	t3_view();
  #endif
  }
@@ -2366,11 +2568,12 @@ index 3a4a09b..79ffa4e 100644
 +static uint32_t fm_key_rx, fm_key_tx, fm_key_station;
 +static uint8_t fm_key_mode;
 +// As the radio core (bcast_key_release): the VFO is as it was before the broadcast key
++static bool fm_key_air;
 +static void fm_key_release(void)
 +{
 +	if (!fm_key_on)
 +		return;
-+	fm_key_on = false;
++	fm_key_on = fm_key_air = false;
 +	if (radio_bcast_band(vfo_rx_hz))
 +		fm_key_station = vfo_rx_hz;
 +	vfo_rx_hz = fm_key_rx;
@@ -2384,24 +2587,43 @@ index 3a4a09b..79ffa4e 100644
  	view.vfo = on;
  	if (on) {
  		memset(&view.ch, 0, sizeof view.ch);
-@@ -1794,6 +1841,10 @@ void radio_req_vfo_step(int8_t dir)
+@@ -1794,6 +1842,10 @@ void radio_req_vfo_step(int8_t dir)
  void radio_req_vfo_set(uint32_t hz)
  {
  	retune();
-+	if (fm_key_on && !radio_bcast_band(hz)) {
++	if (fm_key_on && !(fm_key_air ? radio_am_band(hz) : radio_bcast_band(hz))) {
 +		fm_key_release();
 +		sim_vfo(true);
 +	}
  	sim_vfo_rx(hz);
  	if (!view.vfo)
  		sim_vfo(true);
-@@ -1801,17 +1852,10 @@ void radio_req_vfo_set(uint32_t hz)
+@@ -1801,17 +1853,29 @@ void radio_req_vfo_set(uint32_t hz)
  	view.ch.tx_hz = vfo_tx_hz;
  	changed();
  }
 -static bool fm_key_on, fm_key_vfo;
 -static uint32_t fm_key_rx, fm_key_tx, fm_key_station;
 -static uint8_t fm_key_mode;
++#if CONFIG_SIDE_MENU
++void radio_req_bcast_toggle(void);
++void radio_req_bcast_band(uint32_t hz)
++{
++	if (!fm_key_on)
++		radio_req_bcast_toggle();
++	if (hz != 0) {
++		if (!fm_key_air)
++			fm_key_station = vfo_rx_hz;
++		fm_key_air = true;
++		vfo_mode = RADIO_MODE_FM;
++		vfo_rx_hz = vfo_tx_hz = hz;
++	} else {
++		fm_key_air = false;
++		vfo_rx_hz = vfo_tx_hz = fm_key_station;
++	}
++	sim_vfo(true);
++}
++#endif
  void radio_req_bcast_toggle(void)
  {
  	if (fm_key_on) {
@@ -2414,7 +2636,7 @@ index 3a4a09b..79ffa4e 100644
  		radio_req_vfo(fm_key_vfo);
  	} else {
  		fm_key_on = true;
-@@ -3158,6 +3202,14 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
+@@ -3158,6 +3222,14 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
  	board.side_keys = maps[map].side;
  	board.side_key_names = maps[map].names;
  	board.side_key_count = maps[map].side_n;
@@ -2429,7 +2651,16 @@ index 3a4a09b..79ffa4e 100644
  	board.caps = maps[map].caps;
  	board.bcast = NULL;
  	board.dmr = NULL;
-@@ -3191,6 +3243,9 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
+@@ -3178,7 +3250,7 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
+ 	vfo_mode = RADIO_MODE_FM;	// a fresh VFO
+ 	vfo_cc = vfo_ts = 1;
+ 	vfo_bw = RADIO_BW_25K;
+-	fm_key_on = false;
++	fm_key_on = fm_key_air = false;
+ 	fm_key_station = 0;
+ 	vfo_rx_hz = vfo_tx_hz = 146520000;
+ 	sim_receivers = 1;
+@@ -3191,6 +3263,9 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
  	view.vfo_step_hz = 12500;
  	view.tot_s = 180;
  	view.rssi_dbm = -95;
@@ -2439,7 +2670,7 @@ index 3a4a09b..79ffa4e 100644
  	view.source = CODEPLUG_OPENFW;
  	view.dmr.own_id = 9996543;
  	view.zone_index = 0;
-@@ -3382,6 +3437,9 @@ static const struct { const char *name; uint8_t action; } keys[] = {
+@@ -3382,6 +3457,9 @@ static const struct { const char *name; uint8_t action; } keys[] = {
  	{ "dgid+", ACT_DGID_UP }, { "dgid-", ACT_DGID_DOWN },	// side keys set to DG-ID up / down
  #endif
  	{ "volkey", ACT_VOLUME },
@@ -2449,7 +2680,7 @@ index 3a4a09b..79ffa4e 100644
  	{ "0", ACT_DIGIT_0 }, { "1", ACT_DIGIT_1 }, { "2", ACT_DIGIT_2 }, { "3", ACT_DIGIT_3 }, { "4", ACT_DIGIT_4 },
  	{ "5", ACT_DIGIT_5 }, { "6", ACT_DIGIT_6 }, { "7", ACT_DIGIT_7 }, { "8", ACT_DIGIT_8 }, { "9", ACT_DIGIT_9 },
  };
-@@ -3390,7 +3448,8 @@ static bool on_map(uint8_t action, bool lng)
+@@ -3390,7 +3468,8 @@ static bool on_map(uint8_t action, bool lng)
  {
  	if ((action >= ACT_POWER && action <= ACT_VOLUME) || action == ACT_VFO_TOGGLE || action == ACT_DUAL_WATCH ||
  	    action == ACT_AB || action == ACT_TALK_TARGET || action == ACT_TALK_LABEL || action == ACT_DMR_REPLAY ||
@@ -2459,7 +2690,7 @@ index 3a4a09b..79ffa4e 100644
  		// any side key can be set to send these; the few-key map has none, but a radio with side keys and no QUICK key
  		// is the case the key lock needs on it
  		return board.side_key_count != 0 || cur_map == SIM_MAP_F;
-@@ -3762,6 +3821,27 @@ static bool run_token(char *t, char *err, size_t len)
+@@ -3762,6 +3841,27 @@ static bool run_token(char *t, char *err, size_t len)
  		advance(100);
  		return true;
  	}
@@ -2487,7 +2718,7 @@ index 3a4a09b..79ffa4e 100644
  #endif
  	if (strcmp(t, "long") == 0)
  		return press(arg, true, err, len);
-@@ -4420,6 +4500,18 @@ static bool run_token(char *t, char *err, size_t len)
+@@ -4420,6 +4520,18 @@ static bool run_token(char *t, char *err, size_t len)
  		return true;
  	}
  	if (strcmp(t, "splash") == 0) {		// the boot screen (last in a script: nothing redraws over it)
@@ -2506,7 +2737,7 @@ index 3a4a09b..79ffa4e 100644
  		if (arg != NULL && strcmp(arg, "loader") == 0) {	// the stub entry's (stub_entry.c show_banner)
  			ui_draw_builtin_splash(board.name, "a1b2c3d4", tr(STUB_ENTRY_LINE1), tr(STUB_ENTRY_LINE2));
  			return true;
-@@ -4726,3 +4818,98 @@ bool sim_run(const char *script, char *err, size_t err_len)
+@@ -4726,3 +4838,111 @@ bool sim_run(const char *script, char *err, size_t err_len)
  	(void)cur_map;
  	return true;
  }
@@ -2556,10 +2787,18 @@ index 3a4a09b..79ffa4e 100644
 +	changed();
 +}
 +#if !CONFIG_SPLASH_IMAGE
-+static uint8_t sim_fm[SIDE_FM_LEN];
-+static void sim_side_reset(void) { memset(sim_fm, 0, sizeof sim_fm); }
++static uint8_t sim_fm[SIDE_FM_LEN], sim_airst[SIDE_AIR_LEN];
++static void sim_side_reset(void)
++{
++	memset(sim_fm, 0, sizeof sim_fm);
++	memset(sim_airst, 0, sizeof sim_airst);
++}
 +int codeplug_kv_get(uint16_t key, void *buf, uint16_t max)
 +{
++	if (key == SIDE_AIR_KEY && max >= SIDE_AIR_LEN && sim_airst[0] != 0) {
++		memcpy(buf, sim_airst, SIDE_AIR_LEN);
++		return SIDE_AIR_LEN;
++	}
 +	if (key != SIDE_FM_KEY || max < SIDE_FM_LEN || sim_fm[0] == 0)
 +		return -1;
 +	memcpy(buf, sim_fm, SIDE_FM_LEN);
@@ -2597,6 +2836,11 @@ index 3a4a09b..79ffa4e 100644
 +bool ui_svc_side_fm_store(const uint8_t *rec)
 +{
 +	memcpy(sim_fm, rec, SIDE_FM_LEN);
++	return true;
++}
++bool ui_svc_side_air_store(const uint8_t *rec)
++{
++	memcpy(sim_airst, rec, SIDE_AIR_LEN);
 +	return true;
 +}
 +bool ui_svc_side_store(const uint8_t *rec, uint16_t len)

@@ -102,7 +102,7 @@ const TXT = {
     k_8h_l: "8 lang",
     k_8h: "Zwischen A und B umschalten, jeder auf VFO oder Speicherkanal, mit eigener Betriebsart und Frequenz",
     k_2h_l: "2 lang",
-    k_2h: "UKW-Rundfunk ein und aus, mit 20 Senderspeichern (Menu lang speichert)",
+    k_2h: "FM RADIO (UKW-Rundfunk), nochmals 2 lang: AIR BAND (Flugfunk in AM). Je 20 benannte Speicher, Menu lang speichert, Back beendet",
   },
   en: {
     site_sub: "Multimode firmware for the Baofeng DM-32UV",
@@ -205,7 +205,7 @@ const TXT = {
     k_8h_l: "8 held",
     k_8h: "Switch between A and B, each on its VFO or a stored channel, with its own mode and frequency",
     k_2h_l: "2 held",
-    k_2h: "Broadcast FM radio on and off, with 20 station memories (Menu held saves)",
+    k_2h: "FM RADIO (broadcast), 2 held again: AIR BAND (AM). 20 named memories each, Menu held saves, Back ends it",
   },
   fr: {
     site_sub: "Firmware multimode pour le Baofeng DM-32UV",
@@ -308,7 +308,7 @@ const TXT = {
     k_8h_l: "8 long",
     k_8h: "Basculer entre A et B, chacun sur son VFO ou un canal mémorisé, avec son mode et sa fréquence",
     k_2h_l: "2 long",
-    k_2h: "Radio FM marche/arrêt, 20 stations en mémoire (Menu long enregistre)",
+    k_2h: "FM RADIO (radio FM), encore 2 long : AIR BAND (bande aviation en AM). 20 mémoires nommées chacun, Menu long enregistre, Back quitte",
   },
   es: {
     site_sub: "Firmware multimodo para el Baofeng DM-32UV",
@@ -411,7 +411,7 @@ const TXT = {
     k_8h_l: "8 largo",
     k_8h: "Cambiar entre A y B, cada uno en su VFO o en un canal guardado, con su modo y su frecuencia",
     k_2h_l: "2 largo",
-    k_2h: "Radio FM comercial, con 20 memorias de emisoras (Menu largo guarda)",
+    k_2h: "FM RADIO (radio comercial), otra vez 2 largo: AIR BAND (banda aérea en AM). 20 memorias con nombre en cada una, Menu largo guarda, Back sale",
   },
   pt: {
     site_sub: "Firmware multimodo para o Baofeng DM-32UV",
@@ -514,7 +514,7 @@ const TXT = {
     k_8h_l: "8 longo",
     k_8h: "Alternar entre A e B, cada um no seu VFO ou num canal guardado, com o seu modo e a sua frequência",
     k_2h_l: "2 longo",
-    k_2h: "Rádio FM comercial, com 20 memórias de estações (Menu longo guarda)",
+    k_2h: "FM RADIO (rádio comercial), 2 longo outra vez: AIR BAND (banda aérea em AM). 20 memórias com nome em cada uma, Menu longo guarda, Back sai",
   },
   ru: {
     site_sub: "Многорежимная прошивка для Baofeng DM-32UV",
@@ -617,7 +617,7 @@ const TXT = {
     k_8h_l: "8 долго",
     k_8h: "Переключение между A и B: у каждого свой VFO или сохранённый канал, свой режим и своя частота",
     k_2h_l: "2 долго",
-    k_2h: "Вещательное FM-радио, 20 ячеек для станций (Menu долго сохраняет)",
+    k_2h: "FM RADIO (вещание), ещё раз 2 долго: AIR BAND (авиадиапазон, AM). По 20 ячеек с именами, Menu долго сохраняет, Back завершает",
   },
   zh: {
     site_sub: "宝锋 DM-32UV 多模式固件",
@@ -720,7 +720,7 @@ const TXT = {
     k_8h_l: "长按 8",
     k_8h: "在 A 与 B 之间切换，各自处于 VFO 或存储信道，有自己的模式和频率",
     k_2h_l: "长按 2",
-    k_2h: "调频广播收音机开/关，可存 20 个电台（长按 Menu 保存）",
+    k_2h: "FM RADIO（调频广播），再次长按 2：AIR BAND（航空波段 AM）。各有 20 个可命名的存储，长按 Menu 保存，Back 退出",
   },
   ja: {
     site_sub: "Baofeng DM-32UV 用マルチモードファームウェア",
@@ -823,7 +823,7 @@ const TXT = {
     k_8h_l: "8 長押し",
     k_8h: "A と B を切り替え。それぞれ VFO または保存チャンネルにあり、独自のモードと周波数を持ちます",
     k_2h_l: "2 長押し",
-    k_2h: "FM 放送ラジオのオン/オフ。20 局まで保存（Menu 長押しで保存）",
+    k_2h: "FM RADIO（FM 放送）。もう一度 2 長押しで AIR BAND（航空無線、AM）。それぞれ名前付きで 20 局、Menu 長押しで保存、Back で終了",
   },
   ko: {
     site_sub: "Baofeng DM-32UV용 멀티모드 펌웨어",
@@ -926,7 +926,7 @@ const TXT = {
     k_8h_l: "8 길게",
     k_8h: "A와 B 전환. 각각 VFO 또는 저장 채널에 있으며 고유한 모드와 주파수를 가짐",
     k_2h_l: "2 길게",
-    k_2h: "FM 방송 라디오 켜기/끄기, 방송국 20개 저장(Menu 길게 눌러 저장)",
+    k_2h: "FM RADIO(FM 방송), 다시 2 길게: AIR BAND(항공 무선, AM). 각각 이름 붙인 메모리 20개, Menu 길게 눌러 저장, Back으로 종료",
   },
 };
 const LANGS = ["de", "en", "fr", "es", "pt", "ru", "zh", "ja", "ko"];

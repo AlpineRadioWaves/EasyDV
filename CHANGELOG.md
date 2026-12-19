@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.5
+
+- AIR BAND: hold 2 for the FM radio and hold it again for the air band, 108 to 137 MHz in AM. It has 20 stations of its
+  own with names of up to 10 characters: hold Menu to save, then type the name.
+- Channels are typed by the name they are called: 118.705 tunes 118.700 MHz, 118.710 the 8.33 kHz channel above it.
+  P1 / P2 go to the next one, # changes between steps of 25 and 8.33 kHz.
+- Back ends FM RADIO and AIR BAND, and the radio is where it was before. Holding 2 changes between the two.
+
 ## 0.9.4
 
 - The air band (108 to 137 MHz) is shown as what it is: AM in the top line, the side menu, the channel list and dual

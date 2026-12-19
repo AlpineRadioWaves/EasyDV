@@ -114,6 +114,10 @@ static struct {
 	uint32_t open_ms;
 	uint8_t fm[SIDE_FM_LEN];	// the broadcast stations as they are stored (ui_side.h)
 	bool fm_changed;
+	uint8_t am[SIDE_AIR_LEN];	// the air band's stations
+	bool am_changed;
+	bool air;		// holding 2 twice: the air band, with its stations
+	uint16_t air_ch;	// the channel there, in 5 kHz as it is called; kept for the next time
 	int16_t needle;		// where the meter's needle is, 1/8 dBm
 	uint32_t needle_ms;
 	int16_t floor, floor_top;	// the noise measured, dBm; the highest reading in this second
@@ -176,14 +180,19 @@ static const uint8_t *page_fields(const radio_view_t *v)
 	return v->am && sd.nav == mode_nav(RADIO_MODE_FM) ? am_fields : fields[sd.nav];
 }
 
+// FM RADIO or AIR BAND: a frequency and the stations, beside the radio's own channel
+static bool radio_page(const radio_view_t *v) { return v->bcast || sd.air; }
+
 static field_t field(void)
 {
-	if (sd.nav < SIDE_MODES && ui_view()->bcast)
+	if (sd.nav < SIDE_MODES && radio_page(ui_view()))
 		return sd.cur == 0 ? F_FREQ : F_STATION;
 	if (sd.keys || sd.nav == NAV_CHAN || sd.nav == NAV_ZONES || sd.cur >= FIELDS_MAX)
 		return F_NONE;
 	return (field_t)page_fields(ui_view())[sd.cur];
 }
+
+static uint8_t *fm_table(void) { return sd.air ? sd.am : sd.fm; }
 
 static uint8_t key_rows(void)
 {
@@ -207,8 +216,8 @@ static uint16_t rows(const radio_view_t *v)
 		return codeplug_zone_count();
 	if (sd.keys)
 		return key_rows();
-	if (v->bcast && sd.nav < SIDE_MODES)
-		return (uint16_t)(1u + sd.fm[1]);	// the broadcast radio: its frequency and the stations
+	if (radio_page(v) && sd.nav < SIDE_MODES)
+		return (uint16_t)(1u + fm_table()[1]);	// the frequency and the stations
 	uint8_t n = 0;
 	const uint8_t *f = page_fields(v);
 	while (n < FIELDS_MAX && f[n] != F_NONE)
@@ -407,10 +416,81 @@ static void mem_note(const radio_view_t *v)
 	sd.mem[sd.ab].num = v->channel_number;
 }
 
-// --- the broadcast stations ---
+// --- the air band's channels ---
 
-static uint8_t *fm_row(uint8_t i) { return sd.fm + 4 + i * SIDE_FM_ROW; }
+#define AIR_LO	(108000u / 5u)		// 5 kHz, as they are called
+#define AIR_HI	(137000u / 5u)		// not itself
+#define AIR_START	(118000u / 5u)
+
+// The frequency of a channel (ICAO Doc 9705): 118.700 and 118.705 are 118.7 MHz, 118.710 and 118.715 one and two times
+// 8.33 kHz more. 0: there is no 118.720
+static uint32_t air_hz(uint16_t ch)
+{
+	static const uint16_t add[5] = { 0, 0, 8333, 16667 };
+	unsigned r = ch % 5u;
+	return r == 4 ? 0 : (ch - r) * 5000u + add[r];
+}
+
+static uint16_t air_channel(const radio_view_t *v)
+{
+	uint32_t hz = v->ch.rx_hz, rem = hz % 25000u;
+	if (!v->am || air_hz(sd.air_ch) == hz)
+		return sd.air_ch;	// 118.705 stays that, not 118.700
+	return (uint16_t)(hz / 25000u * 5u + (rem < 4167u ? 0u : rem < 12500u ? 2u : rem < 20833u ? 3u : 5u));
+}
+
+static void sb_air(sbuf_t *b, uint16_t ch)
+{
+	sb_u32(b, ch / 200u, 1);
+	sb_chr(b, '.');
+	sb_u32(b, ch % 200u * 5u, 3);
+}
+
+static bool air_set(uint16_t ch)
+{
+	uint32_t hz = air_hz(ch);
+	if (ch < AIR_LO || ch >= AIR_HI || !board_in_band(hz, false))
+		return false;
+	sd.air_ch = ch;
+	radio_req_bcast_band(hz);
+	sd.hold_ms = sd.now + HOLD_MS;
+	return true;
+}
+
+static bool air_wide(void) { return ui_svc_setting_get(UI_SET_AIRBAND_STEP) != 833; }
+
+// The next channel: each 25 kHz, or each of 8.33 kHz by its own name (.005 .010 .015 .030)
+static void air_step(const radio_view_t *v, int dir)
+{
+	int c = air_channel(v), n = AIR_HI - AIR_LO;
+	bool wide = air_wide(), ok;
+	do {
+		c = AIR_LO + (c - AIR_LO + n + dir) % n;
+		ok = (wide ? c % 5 == 0 : c % 5 != 0 && c % 5 != 4) && air_hz((uint16_t)c) != v->ch.rx_hz;
+	} while (!ok);
+	(void)air_set((uint16_t)c);
+}
+
+// --- the stations of FM RADIO and of AIR BAND ---
+
+static uint8_t fm_row_len(void) { return sd.air ? SIDE_AIR_ROW : SIDE_FM_ROW; }
+static uint8_t fm_name_len(void) { return (uint8_t)(fm_row_len() - 2u); }
+static uint8_t *fm_row(uint8_t i) { return fm_table() + 4 + i * fm_row_len(); }
 static uint16_t fm_freq(uint8_t i) { return (uint16_t)(fm_row(i)[0] | fm_row(i)[1] << 8); }
+
+// The station on now, as the table holds it: 10 kHz, or the channel
+static uint16_t fm_now(const radio_view_t *v)
+{
+	return sd.air ? air_channel(v) : (uint16_t)(v->ch.rx_hz / 10000u);
+}
+
+static void fm_tune(uint8_t i)
+{
+	if (sd.air)
+		(void)air_set(fm_freq(i));
+	else
+		radio_req_vfo_set(fm_freq(i) * 10000u);
+}
 
 static void fm_store(void)
 {
@@ -418,29 +498,45 @@ static void fm_store(void)
 	sd.fm_changed = !ui_svc_side_fm_store(sd.fm);	// a write is going on: again later
 }
 
-static void fm_name(uint8_t i, char out[9])
+static void am_store(void)
 {
-	memcpy(out, fm_row(i) + 2, 8);
-	out[8] = 0;
+	sd.am[0] = 1;
+	sd.am_changed = !ui_svc_side_air_store(sd.am);
+}
+
+static void stations_store(void)
+{
+	if (sd.air)
+		am_store();
+	else
+		fm_store();
+}
+
+static void fm_name(uint8_t i, char out[SIDE_AIR_ROW])
+{
+	uint8_t n = fm_name_len();
+	memcpy(out, fm_row(i) + 2, n);
+	out[n] = 0;
 }
 
 static void fm_name_set(uint8_t i, const char *name)
 {
-	char t[9];
-	str_copy(t, sizeof t, name);
+	char t[SIDE_AIR_ROW];
+	str_copy(t, fm_name_len() + 1u, name);
 	ui_side_upper(t);
 	uint8_t n = (uint8_t)strlen(t);
 	while (n > 0 && t[n - 1] == ' ')
 		n--;
-	memset(fm_row(i) + 2, 0, 8);
+	memset(fm_row(i) + 2, 0, fm_name_len());
 	memcpy(fm_row(i) + 2, t, n);
 }
 
-// The station that is on, into its place by frequency. Its name is the one it sends (RDS), else it is typed later
+// The station that is on, into its place by frequency. Its name is the one it sends (RDS), else it is typed later; the
+// air band sends none, so the cursor goes there
 static void fm_save(const radio_view_t *v)
 {
-	uint16_t f = (uint16_t)(v->ch.rx_hz / 10000u);
-	uint8_t n = sd.fm[1], i = 0;
+	uint16_t f = fm_now(v);
+	uint8_t n = fm_table()[1], i = 0;
 	sbuf_t s;
 	while (i < n && fm_freq(i) < f)
 		i++;
@@ -451,12 +547,17 @@ static void fm_save(const radio_view_t *v)
 		ui_toast("20 STATIONS: FULL");
 		return;
 	} else {
-		memmove(fm_row((uint8_t)(i + 1u)), fm_row(i), (size_t)(n - i) * SIDE_FM_ROW);
+		memmove(fm_row((uint8_t)(i + 1u)), fm_row(i), (size_t)(n - i) * fm_row_len());
 		fm_row(i)[0] = (uint8_t)f;
 		fm_row(i)[1] = (uint8_t)(f >> 8);
-		fm_name_set(i, v->rds_ps);
-		sd.fm[1]++;
-		fm_store();
+		fm_name_set(i, sd.air ? "" : v->rds_ps);
+		fm_table()[1]++;
+		stations_store();
+		if (sd.air) {
+			sd.cur = (uint16_t)(i + 1u);
+			ui_toast("SAVED: TYPE A NAME");
+			return;
+		}
 		sb_str(&s, "SAVED: STATION ");
 	}
 	sb_u32(&s, i + 1u, 1);
@@ -465,11 +566,12 @@ static void fm_save(const radio_view_t *v)
 
 static void fm_delete(uint8_t i)
 {
-	memmove(fm_row(i), fm_row((uint8_t)(i + 1u)), (size_t)(sd.fm[1] - i - 1u) * SIDE_FM_ROW);
-	sd.fm[1]--;
-	if (sd.cur > sd.fm[1])
-		sd.cur = sd.fm[1];
-	fm_store();
+	uint8_t *t = fm_table();
+	memmove(fm_row(i), fm_row((uint8_t)(i + 1u)), (size_t)(t[1] - i - 1u) * fm_row_len());
+	t[1]--;
+	if (sd.cur > t[1])
+		sd.cur = t[1];
+	stations_store();
 	ui_toast("STATION DELETED");
 }
 
@@ -477,16 +579,23 @@ static void fm_load(void)
 {
 	if (codeplug_kv_get(SIDE_FM_KEY, sd.fm, SIDE_FM_LEN) != (int)SIDE_FM_LEN || sd.fm[0] != 1 || sd.fm[1] > SIDE_FM_MAX)
 		memset(sd.fm, 0, sizeof sd.fm);
+	if (codeplug_kv_get(SIDE_AIR_KEY, sd.am, SIDE_AIR_LEN) != (int)SIDE_AIR_LEN || sd.am[0] != 1 ||
+	    sd.am[1] > SIDE_FM_MAX)
+		memset(sd.am, 0, sizeof sd.am);
 }
 
-// P1 and P2: 0.1 MHz on the frequency, the next station on a station
+// P1 and P2: 0.1 MHz (or the air band's next channel) on the frequency, the next station on a station
 static void fm_step(const radio_view_t *v, int dir)
 {
 	uint32_t lo, hi, hz = v->ch.rx_hz;
-	uint8_t n = sd.fm[1];
+	uint8_t n = fm_table()[1];
 	if (sd.cur != 0) {
 		sd.cur = (uint16_t)((sd.cur - 1 + n + dir) % n + 1);
-		radio_req_vfo_set(fm_freq((uint8_t)(sd.cur - 1u)) * 10000u);
+		fm_tune((uint8_t)(sd.cur - 1u));
+		return;
+	}
+	if (sd.air) {
+		air_step(v, dir);
 		return;
 	}
 	radio_bcast_limits(&lo, &hi);
@@ -586,15 +695,8 @@ static void meter_tick(const radio_view_t *v, uint32_t now)
 	}
 }
 
-// Holding 2: the broadcast radio, and back to where the radio was
-static void fm_key(const radio_view_t *v)
+static void fm_switch(const radio_view_t *v, const char *toast)
 {
-	if (v->state == RS_TX)
-		return;
-	if (!radio_bcast_capable()) {
-		ui_toast("NO FM RADIO");
-		return;
-	}
 	close_all();
 	sd.keys = sd.pending = false;
 	sd.cur = 0;
@@ -603,18 +705,51 @@ static void fm_key(const radio_view_t *v)
 		ui_svc_scan(false);
 		ui_st.scanning = false;
 	}
-	if (v->bcast) {
-		sd.dual_again = sd.fm_dual;
-		sd.fm_dual = false;
-		ui_toast("FM RADIO OFF");
-	} else {
-		sd.fm_rx = v->ch.rx_hz;
-		sd.fm_tx = v->ch.tx_hz != 0 ? v->ch.tx_hz : v->ch.rx_hz;
-		ui_toast("FM RADIO ON");
-	}
-	radio_req_bcast_toggle();
+	ui_toast(toast);
 	sd.hold_ms = sd.now + HOLD_MS;
 	ui_dirty();
+}
+
+// Back, or holding Back or 8: to where the radio was before FM RADIO
+static void fm_off(const radio_view_t *v)
+{
+	if (v->state == RS_TX)
+		return;
+	fm_switch(v, sd.air ? "AIR BAND OFF" : "FM RADIO OFF");
+	sd.air = false;
+	sd.dual_again = sd.fm_dual;
+	sd.fm_dual = false;
+	radio_req_bcast_toggle();
+}
+
+// Holding 2: the broadcast radio, again: the air band, and again: the broadcast radio
+static void fm_key(const radio_view_t *v)
+{
+	if (v->state == RS_TX)
+		return;
+	if (!radio_bcast_capable()) {
+		ui_toast("NO FM RADIO");
+		return;
+	}
+	if (sd.air) {
+		fm_switch(v, "FM RADIO ON");
+		sd.air = false;
+		radio_req_bcast_band(0);
+	} else if (!v->bcast) {
+		sd.fm_rx = v->ch.rx_hz;
+		sd.fm_tx = v->ch.tx_hz != 0 ? v->ch.tx_hz : v->ch.rx_hz;
+		fm_switch(v, "FM RADIO ON");
+		radio_req_bcast_toggle();
+#if CONFIG_AM_RX
+	} else if (radio_am_capable()) {
+		fm_switch(v, "AIR BAND ON");
+		sd.air = true;
+		if (sd.air_ch == 0 || !air_set(sd.air_ch))	// the first time: the first station
+			(void)air_set(sd.am[1] != 0 ? fm_freq(0) : AIR_START);
+#endif
+	} else {
+		fm_off(v);
+	}
 }
 
 // The mode the side menu rests on: its own frequencies come back with it
@@ -635,7 +770,7 @@ static void enter_vfo(const radio_view_t *v)
 	if (rx == 0) {
 		rx = v->ch.rx_hz;	// the first time in this mode: where the radio is
 		tx = v->ch.tx_hz != 0 ? v->ch.tx_hz : rx;
-		if (v->bcast && sd.fm_rx != 0) {
+		if (radio_page(v) && sd.fm_rx != 0) {
 			rx = sd.fm_rx;
 			tx = sd.fm_tx;
 		}
@@ -644,7 +779,11 @@ static void enter_vfo(const radio_view_t *v)
 	sd.fm_dual = false;
 	if (!v->vfo)
 		radio_req_vfo(true);
-	if (v->bcast)
+	if (sd.air) {
+		sd.air = false;
+		radio_req_bcast_toggle();	// the mode's own frequency can be in the air band too, which wouldn't end it
+		radio_req_vfo_set(rx);
+	} else if (v->bcast)
 		radio_req_vfo_set(rx);	// ends the broadcast radio: the VFO's own settings are back before the mode
 	if (!ui_svc_vfo_mode(mode, VFO_VARIANT_DEFAULT)) {
 		ui_toast("MODE NOT AVAILABLE");
@@ -663,8 +802,8 @@ void ui_side_vfo_toggle(const radio_view_t *v)
 {
 	if (v->state == RS_TX)
 		return;
-	if (v->bcast) {
-		fm_key(v);
+	if (radio_page(v)) {
+		fm_off(v);
 		return;
 	}
 	close_all();
@@ -704,8 +843,8 @@ static void ab_key(const radio_view_t *v)
 {
 	if (v->state == RS_TX)
 		return;
-	if (v->bcast) {
-		fm_key(v);
+	if (radio_page(v)) {
+		fm_off(v);
 		return;
 	}
 	if (ui_st.scanning) {
@@ -1369,7 +1508,7 @@ static void step(const radio_view_t *v, int dir)
 		fm_step(v, dir);
 		break;
 	case F_FREQ:
-		if (v->bcast) {
+		if (radio_page(v)) {
 			fm_step(v, dir);
 			break;
 		}
@@ -1466,13 +1605,14 @@ static bool is_text(const radio_view_t *v, field_t f)
 static uint8_t entry_max(const radio_view_t *v, field_t f)
 {
 	switch (f) {
-	case F_FREQ: return 8;
+	case F_FREQ: return sd.air ? 6 : 8;
 	case F_SHIFT: return 6;		// the sign and 5 digits of kHz
 	case F_TG: return v->ch.mode == RADIO_MODE_DMR ? 8 : 5;
 	case F_CC: case F_CAN: case F_RAN: case F_DGID: return 2;
 	case F_NAC: return 3;
 	case F_TXTONE: case F_RXTONE: return 4;
-	case F_UR: case F_RPT1: case F_RPT2: case F_CALL: case F_STATION: return 8;
+	case F_UR: case F_RPT1: case F_RPT2: case F_CALL: return 8;
+	case F_STATION: return fm_name_len();
 	case F_DEST: return v->ch.mode == RADIO_MODE_M17 ? 9 : 10;
 	case F_DMRID: case F_P25ID: return 8;
 	case F_NXDNID: return 5;
@@ -1575,6 +1715,17 @@ static void commit(const radio_view_t *v)
 		return;
 	switch (f) {
 	case F_FREQ: {
+		if (sd.air) {
+			for (uint8_t i = len; i < 6; i++)
+				n *= 10u;
+			if (len == 5 && (n / 10u % 10u == 2 || n / 10u % 10u == 7))
+				n += 5u;	// 121.97 is said for 121.975
+			if (len < 3 || n < AIR_LO * 5u || n >= AIR_HI * 5u)
+				ui_toast("108 TO 137 MHZ");
+			else if (n % 5u != 0 || !air_set((uint16_t)(n / 5u)))
+				ui_toast("NO SUCH CHANNEL");
+			break;
+		}
 		for (uint8_t i = len; i < 8; i++)
 			n *= 10u;
 		uint32_t hz = n * 10u;
@@ -1586,7 +1737,7 @@ static void commit(const radio_view_t *v)
 	}
 	case F_STATION:
 		fm_name_set((uint8_t)(sd.cur - 1u), text);
-		fm_store();
+		stations_store();
 		break;
 	case F_SHIFT: set_shift(v, text[0] == '-' ? -(int32_t)n : (int32_t)n); break;
 	case F_TG: set_tg(v, n); break;
@@ -1782,7 +1933,7 @@ static void list_take(const radio_view_t *v)
 		if (i != 0)
 			fm_delete((uint8_t)(sd.cur - 1u));
 		else
-			radio_req_vfo_set(fm_freq((uint8_t)(sd.cur - 1u)) * 10000u);
+			fm_tune((uint8_t)(sd.cur - 1u));
 		break;
 #if CONFIG_DMR
 	case F_TS: ui_svc_dmr_timeslot((uint8_t)(i + 1u)); break;
@@ -1857,7 +2008,7 @@ static void select_key(const radio_view_t *v)
 	} else if (f == F_HINTS) {
 		hints_toggle();
 	} else if (f == F_STATION) {
-		radio_req_vfo_set(fm_freq((uint8_t)(sd.cur - 1u)) * 10000u);
+		fm_tune((uint8_t)(sd.cur - 1u));
 	} else if (list_count(v) != 0) {
 		list_open(v);
 	} else if (entry_max(v, f) != 0) {
@@ -1871,7 +2022,7 @@ static void hold_select(const radio_view_t *v)
 		return;
 	if (sd.typing)
 		commit(v);
-	if (v->bcast) {
+	if (radio_page(v)) {
 		if (sd.cur == 0) {
 			fm_save(v);
 		} else {
@@ -1919,6 +2070,8 @@ static void back_key(const radio_view_t *v)
 	} else if (sd.nav >= SIDE_MODES) {
 		sd.nav = mode_nav(v->ch.mode);
 		sd.cur = 0;
+	} else if (radio_page(v)) {
+		fm_off(v);
 	} else {
 		sd.cur = 0;
 	}
@@ -2079,7 +2232,12 @@ bool ui_side_key(const radio_view_t *v, const input_event_t *ev)
 	case ACT_CONTEXT:
 		if (ev->gesture != GESTURE_PRESS)
 			return false;
-		if (field() == F_SHIFT && sd.typing) {
+		if (sd.air && sd.nav < SIDE_MODES) {
+			if (!sd.typing && sd.list == LIST_NONE) {
+				am_step(!air_wide());
+				ui_toast(air_wide() ? "STEP 25 KHZ" : "STEP 8.33 KHZ");
+			}
+		} else if (field() == F_SHIFT && sd.typing) {
 			sd.text[0] = sd.text[0] == '-' ? '+' : '-';
 		} else if (field() == F_SHIFT) {
 			set_shift(v, -shift_khz(v));
@@ -2147,6 +2305,14 @@ void ui_side_tick(const radio_view_t *v, uint32_t now_ms)
 	}
 	if (sd.fm_changed && v->state != RS_TX)
 		fm_store();
+	if (sd.am_changed && v->state != RS_TX)
+		am_store();
+	if (sd.air && !(v->vfo && v->am) && (int32_t)(now_ms - sd.hold_ms) >= 0) {	// ended elsewhere
+		sd.air = false;
+		sd.cur = 0;
+		close_all();
+		ui_dirty();
+	}
 	meter_tick(v, now_ms);
 	uint8_t at = mode_nav(v->ch.mode);
 	bool dual = false;
@@ -2159,7 +2325,7 @@ void ui_side_tick(const radio_view_t *v, uint32_t now_ms)
 		sd.src = 0;
 		sd.cur = 0;
 		sd.nav = at;
-	} else if (sd.dual_again && !v->bcast && (int32_t)(now_ms - sd.hold_ms) >= 0) {
+	} else if (sd.dual_again && !radio_page(v) && (int32_t)(now_ms - sd.hold_ms) >= 0) {
 		sd.dual_again = false;
 		ui_dual_key();
 		return;
@@ -2178,9 +2344,9 @@ void ui_side_tick(const radio_view_t *v, uint32_t now_ms)
 			sd.hold_ms = now_ms + HOLD_MS;
 			return;
 		}
-		if (!dual && !v->bcast)
+		if (!dual && !radio_page(v))
 			mem_note(v);
-		if (v->vfo && !v->bcast) {
+		if (v->vfo && !radio_page(v)) {
 			if (sd.rx[at] != v->ch.rx_hz || sd.tx[at] != v->ch.tx_hz) {
 				sd.rx[at] = v->ch.rx_hz;
 				sd.tx[at] = v->ch.tx_hz;
@@ -2296,13 +2462,15 @@ void ui_side_strip(const radio_view_t *v, radio_state_t st, const char *mode, in
 	char t[24];
 	sbuf_t b;
 	sb_init(&b, t, sizeof t);
-	sb_str(&b, mode != NULL ? mode : v->am ? "AM" : nav_name[mode_nav(v->ch.mode)]);
+	sb_str(&b, mode != NULL ? mode : sd.air ? "AIR" : v->am ? "AM" : nav_name[mode_nav(v->ch.mode)]);
 	if (mode != NULL) {
 		// the hotspot's: no channel of its own
 #if CONFIG_DUAL_WATCH
 	} else if (ui_st.dual.on) {
 		sb_str(&b, " DUAL");
 #endif
+	} else if (sd.air) {
+		sb_str(&b, ui_st.scanning ? " SCAN" : " BAND");
 	} else if (v->bcast) {
 		sb_str(&b, " RADIO");
 	} else if (ui_st.scanning) {
@@ -2404,17 +2572,21 @@ static void draw_freq(const radio_view_t *v, int y, int h)
 		gfx_fill(BOX_X, y, gfx_width() - BOX_X, h, C_AM);
 	sb_init(&b, t, sizeof t);
 	if (sel && sd.typing) {
-		for (int i = 0; i < 8; i++) {
+		for (int i = 0; i < (sd.air ? 6 : 8); i++) {
 			if (i == 3)
 				sb_chr(&b, '.');
 			sb_chr(&b, i < sd.len ? sd.text[i] : '-');
 		}
+	} else if (sd.air) {
+		sb_air(&b, air_channel(v));
 	} else {
 		sb_freq5(&b, tx ? freq_tx(v) : freq_rx(v));
 	}
 	gfx_text(f, BOX_X + 5, y + 3, t, tx ? C_RED : sel ? C_OR : C_WH);
 	sb_init(&b, t, sizeof t);
-	if (v->bcast) {
+	if (sd.air) {
+		sb_str(&b, air_wide() ? "# STEP 25 KHZ" : "# STEP 8.33 KHZ");
+	} else if (v->bcast) {
 		sb_str(&b, v->rds_ps[0] ? v->rds_ps : "RECEIVE ONLY");
 	} else if (v->am) {
 		sb_str(&b, "RECEIVE ONLY");
@@ -2664,7 +2836,7 @@ static const char *key_fn_text(uint8_t row)
 // --- holding 5: what every key does when it is held ---
 
 static const struct { const char *key, *what; } held[] = {
-	{ "0", "RECENT CALLS" }, { "2", "FM RADIO" }, { "5", "THIS LIST" }, { "6", "S METER" }, { "7", "NEXT POWER" }, { "8", "A / B" },
+	{ "0", "RECENT CALLS" }, { "2", "FM RADIO / AIR BAND" }, { "5", "THIS LIST" }, { "6", "S METER" }, { "7", "NEXT POWER" }, { "8", "A / B" },
 	{ "*", "LOCK KEYS" }, { "#", "TALK TO (DMR)" }, { "MENU", "SAVE CHANNEL" }, { "BACK", "VFO / MEMORY" },
 };
 #define HELD_ROWS	(sizeof held / sizeof held[0])
@@ -2721,7 +2893,7 @@ const ui_scr_def_t ui_side_held_screen = {
 static void draw_stations(const radio_view_t *v, int y, int y1)
 {
 	const font_t *s = ui_layout.tiny, *f = ui_layout.small;
-	int n = sd.fm[1], w = gfx_width(), rh = 26, fit = (y1 - y) / rh;
+	int n = fm_table()[1], w = gfx_width(), rh = 26, fit = (y1 - y) / rh;
 	if (n == 0) {
 		gfx_text(s, BOX_X + 4, y + 8, "HOLD MENU SAVES", C_GR);
 		gfx_text(s, BOX_X + 4, y + 8 + s->h, "THE STATION", C_GR);
@@ -2729,16 +2901,20 @@ static void draw_stations(const radio_view_t *v, int y, int y1)
 	}
 	int top = sd.cur > fit ? sd.cur - fit : 0;
 	for (int i = top; i < n && i < top + fit; i++, y += rh) {
-		bool sel = i + 1 == sd.cur, on = fm_freq((uint8_t)i) == v->ch.rx_hz / 10000u;
+		bool sel = i + 1 == sd.cur, on = fm_freq((uint8_t)i) == fm_now(v);
 		char t[16];
 		sbuf_t b;
 		if (sel)
 			gfx_fill(BOX_X, y, w - BOX_X, rh, C_AM);
 		sb_init(&b, t, sizeof t);
-		sb_u32(&b, fm_freq((uint8_t)i) / 100u, 1);
-		sb_chr(&b, '.');
-		sb_u32(&b, fm_freq((uint8_t)i) % 100u, 2);
-		text_right(f, BOX_X + 62, mid(y, rh, f), t, on ? C_OR : C_WH);
+		if (sd.air) {
+			sb_air(&b, fm_freq((uint8_t)i));
+		} else {
+			sb_u32(&b, fm_freq((uint8_t)i) / 100u, 1);
+			sb_chr(&b, '.');
+			sb_u32(&b, fm_freq((uint8_t)i) % 100u, 2);
+		}
+		text_right(f, BOX_X + (sd.air ? 67 : 62), mid(y, rh, f), t, on ? C_OR : C_WH);
 		if (sel && sd.typing) {
 			str_copy(t, sizeof t - 1, sd.text);
 			strcat(t, "_");
@@ -2905,7 +3081,7 @@ static void draw_hint(const radio_view_t *v, int y, int h)
 	} else if (fl == F_STATION) {
 		l = "OK TUNES";
 		r = "HOLD: MORE";
-	} else if (v->bcast) {
+	} else if (radio_page(v)) {
 		l = "TYPE FREQ";
 		r = "HOLD: SAVE";
 	} else if (sd.cur == 0) {
@@ -2952,7 +3128,7 @@ void __attribute__((noinline)) ui_side_draw(const radio_view_t *v)
 				  label[field()], top + fh, y1);
 		} else {
 			int end = ui_side_meter() ? heard - METER_H : heard;
-			if (v->bcast) {
+			if (radio_page(v)) {
 				draw_stations(v, top + fh, end);
 			} else {
 				draw_channel_name(v, top + fh + 1, ROW_H - 1);

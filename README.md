@@ -34,7 +34,7 @@ screen. The radio part, the modems and all the other menus are theirs.
 | 0-9 | type the value. `4 3 8 9 5` and Menu is 438.950 MHz; call signs are typed as on a phone |
 | Menu | open a list, confirm |
 | Menu held | save |
-| 2 held | broadcast FM radio on / off |
+| 2 held | FM RADIO (broadcast), again: AIR BAND, again: FM RADIO. Back ends them |
 | 5 held | list of what every key does when it is held |
 | 6 held | S meter with a needle on / off |
 | 7 held | next power level: L-, L, M, M+, H |
@@ -62,6 +62,15 @@ The shift is set for you on the usual repeater outputs in Austria and Germany: 1
 Hold 2. Type the frequency (`9 9 9` and Menu is 99.9 MHz) or step it with P1 / P2. Hold Menu to save the station; it gets
 the name it sends by RDS. The stations, 20 at most, stand under the frequency: Down goes there, Menu tunes, P1 / P2 go
 to the previous / next one, the digits type another name, and holding Menu offers to delete it.
+
+## Air band
+
+![Stations in AIR BAND](docs/air.png)
+
+Hold 2 in FM RADIO. The air band, 108 to 137 MHz, is received in AM; there is no transmitting. Type a channel as it is
+called: `1 1 8 7 0 5` and Menu is the 8.33 kHz channel 118.705. P1 / P2 go to the next channel, # changes between steps of
+25 and 8.33 kHz. Hold Menu to save it, then type its name. The 20 stations work as those of FM RADIO do. In some countries
+listening to the air band is not allowed: check the rules where you are.
 
 ## Saving
 

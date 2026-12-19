@@ -202,6 +202,30 @@ static const struct { const char *name, *script; } flows[] = {
 	  "expect:shows=AM_VFO expect:shows=RECEIVE_ONLY expect:shows=STEP expect:shows=SQUELCH expect:hides=SHIFT expect:hides=TX_TONE "
 	  "expect:hides=WIDTH down wait:100 expect:shows=25_KHZ right wait:100 expect:shows=8.33_KHZ right wait:100 expect:shows=25_KHZ down down wait:100 "
 	  "up up up 4 3 9 0 ok wait:900 expect:shows=FM_VFO expect:shows=TX_TONE expect:shows=TX_431 expect:writes=0" },
+	{ "holding 2 twice: the air band, again: the broadcast radio, Back ends it", "am bcast wait:900 long:2 wait:900 right long:2 "
+	  "expect:toast=AIR_BAND_ON wait:900 expect:shows=AIR_BAND expect:freq=118000000 long:2 expect:toast=FM_RADIO_ON wait:900 "
+	  "expect:shows=FM_RADIO expect:freq=88200000 long:2 wait:900 back expect:toast=AIR_BAND_OFF wait:3000 expect:vfo=0 "
+	  "expect:pos=3 expect:shows=DMR_CH3 expect:hides=AIR expect:writes=0" },
+	{ "Back ends the broadcast radio", "bcast wait:900 long:2 wait:900 9 9 back back back expect:shows=FM_RADIO back wait:900 expect:vfo=0 "
+	  "expect:shows=DMR_CH3" },
+	{ "air band: the channels by their names", "am bcast wait:900 long:2 wait:900 long:2 wait:900 1 1 8 7 0 5 ok expect:freq=118700000 "
+	  "expect:shows=118.705 1 1 8 7 1 ok expect:freq=118708333 expect:shows=118.710 1 1 8 7 1 5 ok expect:freq=118716667 "
+	  "1 2 1 9 7 ok expect:freq=121975000 1 1 8 7 2 0 ok expect:toast=NO_SUCH_CHANNEL 1 4 5 ok expect:toast=108_TO_137_MHZ "
+	  "expect:freq=121975000" },
+	{ "air band: the steps", "am bcast wait:900 long:2 wait:900 long:2 wait:900 left expect:freq=117975000 right right "
+	  "expect:freq=118025000 ctx expect:toast=STEP_8.33_KHZ expect:shows=STEP_8.33 right expect:freq=118033333 expect:shows=118.035 "
+	  "left left expect:shows=118.015 expect:freq=118016667 1 3 6 9 9 0 ok right expect:freq=108000000 expect:shows=108.005" },
+	{ "air band: stations saved and named, there after power on", "am bcast wait:900 long:2 wait:900 long:2 wait:900 1 2 1 5 ok long:ok "
+	  "expect:toast=SAVED:_TYPE_A_NAME 4 4 4 ok wait:100 up 1 1 8 7 0 5 ok long:ok 9 wait:1200 8 wait:1200 9 wait:1200 7 7 7 ok wait:100 "
+	  "expect:shows=118.705 expect:shows=WTWR expect:shows=121.500 right expect:freq=121500000 right expect:freq=118700000 "
+	  "back wait:900 long:2 wait:900 expect:hides=WTWR long:2 wait:900 expect:shows=WTWR back wait:900 sidereload long:2 wait:900 long:2 wait:900 "
+	  "expect:shows=WTWR down long:ok down ok expect:toast=STATION_DELETED wait:100 expect:hides=TWR expect:shows=121.500" },
+	{ "a mode picked ends the air band", "am bcast wait:900 long:2 wait:900 long:2 wait:900 menu+ wait:1500 expect:shows=M17_VFO_A "
+	  "expect:freq=453625000" },
+	{ "the air band in dual watch, which goes on after", "am bcast wait:900 quick 7 wait:900 long:2 wait:900 long:2 wait:900 "
+	  "expect:shows=AIR_BAND back wait:1800 expect:shows=DMR_DUAL expect:shows=CH3 expect:writes=0" },
+	{ "holding Back or 8 ends the air band", "am bcast wait:900 long:2 wait:900 long:2 wait:900 long:back wait:900 expect:vfo=0 "
+	  "expect:pos=3 long:2 wait:900 long:2 wait:900 long:8 wait:900 expect:vfo=0 expect:pos=3" },
 	{ "dual watch: AM can only be heard", "am menu+ menu+ wait:900 1 1 8 7 ok wait:900 quick 7 wait:900 expect:shows=RECEIVE_ONLY" },
 	{ "an air band channel is saved as AM", "am menu+ menu+ wait:900 1 1 8 7 ok wait:900 long:ok wait:300 ok wait:300 ok wait:2000 "
 	  "expect:vfo=0 expect:shows=AM_118.700 expect:shows=RECEIVE_ONLY" },
