@@ -7,13 +7,13 @@
   "git_full": "easydv-0.9.2",
   "image": {
     "file": "easydv-0.9.2-dm32uv.bin",
-    "size": 789824,
-    "sha256": "a8c0e6c54c6426949769d85e1bccd1564f3a43771a5f53901dc1a1263439a19a"
+    "size": 789840,
+    "sha256": "80a552de6a4a8397f6e346628c09a979821dfeeb34714bc8103dccce3e8a77e9"
   },
   "ranges": [
     {
       "addr": "0x0300C000",
-      "size": 789824
+      "size": 789840
     }
   ],
   "sectors": [
