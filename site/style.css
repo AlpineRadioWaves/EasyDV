@@ -117,3 +117,7 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--or2); outline-o
 .mi-bar label { display: flex; gap: 6px; align-items: center; cursor: pointer; } .mi-bar input { accent-color: var(--or); width: 18px; height: 18px; }
 #mi-stage { display: none; place-items: center; background: #000; border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
 #mi-stage.live { display: grid; } #mi-stage:fullscreen { border: 0; border-radius: 0; padding: 0; cursor: none; }
+/* other projects */
+.tabs .tab-right { margin-left: auto; }
+.pr-shots { display: flex; gap: 10px; align-items: flex-start; height: 190px; margin: 12px 0; } .pr-shots img { max-height: 100%; width: auto; max-width: 100%; min-width: 0; object-fit: contain; object-position: top left; border-radius: 6px; }
+@media (max-width: 700px) { .tabs .tab-right { margin-left: 0; } .pr-shots { height: auto; } }
