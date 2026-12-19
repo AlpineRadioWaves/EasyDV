@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 OE4JHW; from the DM-32UV WaveX Codeplug Editor, whose look comes from the RadioFoundry editor
 import { tr, clone, clamp, ascii, LIMITS, fmtMHz, toneTxt, newCh, newTg, emptyState, sanitize, fromWavex, toState, apply, addTo, unite,
-	isOther, isFM, isAM, isDMR, hasTG, hasList, hasCode, hasTo, CODE_NAME } from "./cps-model.js";
-import { $, $$, h, toast, download, Grid } from "./cps-grid.js";
-import { ctx, ZCOLS, LCOLS, TCOLS, countIssues, readCSV, exportCSV, exportChirp } from "./cps-cols.js";
-import { identify, readImage, writeImage } from "./cps-radio.js";
+	isOther, isFM, isAM, isDMR, hasTG, hasList, hasCode, hasTo, CODE_NAME } from "./cps-model.js?v=2";
+import { $, $$, h, toast, download, Grid } from "./cps-grid.js?v=2";
+import { ctx, ZCOLS, LCOLS, TCOLS, countIssues, readCSV, exportCSV, exportChirp } from "./cps-cols.js?v=2";
+import { identify, readImage, writeImage } from "./cps-radio.js?v=2";
 import { decode, empty } from "../flasher/js/codeplug/model.js";
 import { CodeplugImage } from "../flasher/js/codeplug/image.js";
 import { classify } from "../flasher/js/codeplug/detect.js";
@@ -108,6 +108,7 @@ function page() {
 				row([K("Alt+Enter"), tr(" / ✎ an der Zeilennummer", " / ✎ at the row number")], tr("Kanal im Dialog bearbeiten", "Edit the channel in a dialog")),
 				row([K(shiftK), tr(" + Pfeile, oder mit der Maus ziehen", " + arrows, or drag the mouse")], tr("Bereich markieren; eine Auswahl gilt dann für alle markierten Zeilen, Text mit ", "Select a range; a picked value then goes to every selected row, text with ") + ctrl + "+Enter"),
 				row(tr("Zeilennummer ziehen", "Drag a row number"), tr(`Kanäle verschieben, auch auf eine Zone links (mit ${ctrl}: kopieren)`, `Move channels, also onto a zone on the left (with ${ctrl}: copy)`)),
+				row(tr("Kästchen rechts unten an der Markierung ziehen", "Drag the small square at the selection's lower right"), tr("Kopiert den Inhalt in die Nachbarzellen, wie in Excel; Doppelklick darauf füllt bis zur letzten Zeile", "Copies the contents into the cells beside, as in Excel; a double-click on it fills down to the last row")),
 				row([K(ctrl + "+C"), " ", K(ctrl + "+X"), " ", K(ctrl + "+V")], tr("Auch mit Excel, LibreOffice und Google Sheets; was nicht mehr hineinpasst, wird zu neuen Kanälen", "Also with Excel, LibreOffice and Google Sheets; rows beyond the end become new channels")),
 				row([K(ctrl + "+D"), " ", K(ctrl + "+J"), " ", K(ins), " ", K(del)], tr("Nach unten ausfüllen · duplizieren · neuer Kanal · leeren oder löschen", "Fill down · duplicate · new channel · clear or delete")),
 				row([K(ctrl + "+Z"), " ", K(ctrl + "+Y")], tr("Rückgängig · wiederholen", "Undo · redo")),
@@ -146,7 +147,7 @@ const App = {
 		this.fromRadio = store.get("-radio") === "1";
 		ctx.lists = () => this.state.lists; ctx.use = () => this.listUse; ctx.tgs = () => this.tgCount; ctx.tgUse = () => this.tgUse;
 		const mutate = f => this.mutate(f), other = [...ZCOLS, ...LCOLS, ...TCOLS];
-		this.zg = new Grid($("#zGrid"), { cols: ZCOLS, otherCols: other, label: tr("Kanäle der Zone", "Channels of the zone"), rows: () => this.zone()?.ch ?? null, mutate, newRow: () => newCh(), structural: true, max: () => this.zone()?.loose ? LIMITS.channels : LIMITS.zoneChannels,
+		this.zg = new Grid($("#zGrid"), { cols: ZCOLS, fit: true, otherCols: other, label: tr("Kanäle der Zone", "Channels of the zone"), rows: () => this.zone()?.ch ?? null, mutate, newRow: () => newCh(), structural: true, max: () => this.zone()?.loose ? LIMITS.channels : LIMITS.zoneChannels,
 			emptyText: () => this.zone() ? tr(`Diese Zone ist leer. „+ Kanal“, ${ctrl}+V aus Excel, oder Import.`, `This zone is empty. "+ Channel", ${ctrl}+V from Excel, or Import.`) : tr("Noch keine Zone – links mit „+“ anlegen.", "No zone yet – create one with \"+\" on the left."),
 			dragTitle: tr(`Ziehen: verschieben (auch auf eine Zone links, mit ${ctrl}: kopieren)`, `Drag to move (also onto a zone on the left, hold ${ctrl} to copy)`),
 			menu: g => this.gridMenu(g), onDropZone: (rows, z, copy) => this.rowsToZone(rows, z, copy), dropHover: el => this.dropHover(el), onSel: () => this.footers(), editRow: i => Edit.open(i), editTitle: tr("Kanal bearbeiten (Alt+Enter)", "Edit channel (Alt+Enter)") });
@@ -634,10 +635,10 @@ const Edit = {
 		const set = (t, ...f) => h("fieldset", null, h("legend", null, t), h("div", { class: "ed-grid" }, f.filter(Boolean)));
 		const other = isOther(c), rx = isAM(c) || other ? null : h("label", { class: "ed-chk" }, h("input", { type: "checkbox", id: "eRxOnly", checked: !c.tx, onchange: () => this.live() }), tr("Nur Empfang", "Receive only"));
 		$("#eForm").replaceChildren(...[
-			set(tr("Allgemein", "General"), fld("name", tr(`Name (bis ${NAME} Zeichen)`, `Name (up to ${NAME} characters)`)), fld("mode", tr("Betriebsart", "Mode")), rx && fld("pw"), isFM(c) && fld("sq", "Squelch"), fld("skip", tr("Im Suchlauf", "In scans"))),
+			set(tr("Allgemein", "General"), fld("name", tr(`Name (bis ${NAME} Zeichen)`, `Name (up to ${NAME} characters)`)), fld("mode", tr("Betriebsart", "Mode")), rx && fld("pw", tr("Leistung", "Power")), isFM(c) && fld("sq", "Squelch"), fld("skip", tr("Im Suchlauf", "In scans"))),
 			set(tr("Frequenzen", "Frequencies"), fld("rx", "RX MHz"), rx && fld("tx", "TX MHz", tr("leer = wie RX", "empty = same as RX")), rx && fld("off", "", tr("z. B. +0.6 oder -7.6", "e.g. +0.6 or -7.6")), rx),
 			isFM(c) && set("FM", fld("wide", tr("Bandbreite (kHz)", "Bandwidth (kHz)")), fld("rt"), fld("tt")),
-			!isFM(c) && !isAM(c) && !other && set(mode, hasTG(c) && fld("tg", tr("Talkgroup / ID", "Talk group / ID")), hasTG(c) && fld("call", tr("Rufart", "Call type")), isDMR(c) && fld("cc", "Color Code"), isDMR(c) && fld("ts", tr("Zeitschlitz", "Timeslot")), hasList(c) && fld("rxl"),
+			!isFM(c) && !isAM(c) && !other && set(mode, hasTG(c) && fld("tg", tr("Talkgroup / ID", "Talk group / ID")), hasTG(c) && fld("call", tr("Rufart", "Call type")), isDMR(c) && fld("cc", "Color Code"), isDMR(c) && fld("ts", tr("Zeitschlitz", "Timeslot")), hasList(c) && fld("rxl", tr("RX-Liste", "RX list")),
 				hasCode(c) && fld("code", CODE_NAME[mode], mode === "P25" ? tr("F7E = jeder · zum Senden anders: 293/F01", "F7E = any · different for transmit: 293/F01") : mode === "M17" ? "0–15" : tr("0 = jeder · zum Senden anders: 1/2", "0 = any · different for transmit: 1/2")),
 				hasTo(c) && fld("to", mode === "DSTAR" ? "URCALL" : tr("Ziel-Rufzeichen", "Destination call sign"), mode === "DSTAR" ? tr("leer = CQCQCQ", "empty = CQCQCQ") : tr("ALL = alle", "ALL = everybody")),
 				mode === "DSTAR" && fld("r1", "RPT1", tr("z. B. OE4XUB B; leer = direkt", "e.g. OE4XUB B; empty = direct")), mode === "DSTAR" && fld("r2", "RPT2", tr("z. B. OE4XUB G; leer = direkt", "e.g. OE4XUB G; empty = direct"))),

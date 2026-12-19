@@ -1,7 +1,7 @@
 // EasyDV site, codeplug editor: the spreadsheet, its context menu and small helpers
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 OE4JHW; from the DM-32UV WaveX Codeplug Editor
-import { tr as say, clamp, clone, ascii } from "./cps-model.js";
+import { tr as say, clamp, clone, ascii } from "./cps-model.js?v=2";
 
 export const $ = (s, r = document) => r.querySelector(s);
 export const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
@@ -38,15 +38,16 @@ const modeName = row => row.mode?.replace(/^\*/, "");
 // A spreadsheet over an array of rows. Only the rows in view are drawn, so thousands stay quick.
 // o: { cols, rows(): array, mutate(fn), newRow(), structural, max, emptyText(), menu(grid), onDropZone(rows, zone, copy) }
 const ROW_H = 30;
+const plain = s => String(s).toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");	// a heading as pasted ones are compared
 export class Grid {
 	constructor(host, o) {
-		this.o = o; this.cols = o.cols; this.labels = new Set([...this.cols, ...(o.otherCols ?? [])].map(c => c.l.toLowerCase()));
+		this.o = o; this.cols = o.cols; this.labels = new Set([...this.cols, ...(o.otherCols ?? [])].flatMap(c => [c.l, ...(c.also ?? [])].map(plain)));
 		this.ar = 0; this.ac = 0; this.sr = 0; this.sc = 0; this.rowMode = false;
 		this.view = []; this.filter = ""; this.edit = null; this.range = [-1, -1]; this.sort = null; this.dropAt = -1;
 		this.wrap = h("div", { class: "grid-wrap" + (o.short ? " short" : ""), tabindex: "0", role: "grid", "aria-label": o.label || say("Tabelle", "Table") });
 		this.table = h("table", { class: "grid" });
 		this.thead = h("thead"); this.tbody = h("tbody");
-		this.table.append(h("colgroup", null, h("col", { style: "width:4.3rem" }), this.cols.map(c => h("col", { style: `width:${c.w}rem` }))), this.thead, this.tbody);
+		this.table.append(h("colgroup", null, h("col", { style: "width:3.7rem" }), this.cols.map(c => h("col", { style: `width:${c.w}rem` }))), this.thead, this.tbody);
 		this.wrap.append(this.table); host.append(this.wrap);
 		this.head();
 		this.wrap.addEventListener("scroll", () => {
@@ -54,7 +55,7 @@ export class Grid {
 			if (!this.raf) this.raf = requestAnimationFrame(() => { this.raf = 0; this.body(false); });
 		});
 		this.wrap.addEventListener("mousedown", e => this.down(e));
-		this.wrap.addEventListener("dblclick", e => { const p = this.pos(e.target); if (p && p.c >= 0) { this.setActive(p.r, p.c); this.startEdit(); } });
+		this.wrap.addEventListener("dblclick", e => { if (e.target === this.knob || Date.now() - (this.noEdit ?? 0) < 600) return; const p = this.pos(e.target); if (p && p.c >= 0) { this.setActive(p.r, p.c); this.startEdit(); } });
 		this.wrap.addEventListener("keydown", e => this.key(e));
 		this.wrap.addEventListener("contextmenu", e => this.ctx(e));
 		new ResizeObserver(() => this.body(false)).observe(this.wrap);
@@ -70,6 +71,19 @@ export class Grid {
 	}
 	get max() { return typeof this.o.max === "function" ? this.o.max() : this.o.max; }
 	rows() { return this.o.rows() || []; }
+	// Every column as wide as its heading and this table's own contents need, so that as many as possible fit the screen
+	fit() {
+		if (!this.o.fit || !this.wrap.clientWidth) return;
+		const s = getComputedStyle(this.table), g = (Grid.pen ??= document.createElement("canvas").getContext("2d")), rows = this.rows();
+		const width = (t, f) => { g.font = f; return g.measureText(t).width; }, font = `${s.fontSize} ${s.fontFamily}`;
+		this.table.querySelectorAll("col").forEach((el, i) => {
+			const c = this.cols[i - 1]; if (!c) return;
+			const texts = new Set(rows.map((r, j) => c.na && c.na(r) ? "" : c.get(r, j)));
+			let w = width(c.l, `600 ${font}`) + (this.sort?.c === i - 1 ? 16 : 0);
+			for (const t of texts) w = Math.max(w, width(String(t).replace(/\d/g, "0"), font));	// figures are all as wide as a 0
+			el.style.width = Math.ceil(Math.min(w + 12, c.w * 16)) + "px";
+		});
+	}
 	rowAt(r) { return this.rows()[this.view[r]]; }
 	canStructure(quiet) {
 		const ok = this.o.structural && !this.filter && this.o.rows() != null;
@@ -86,7 +100,7 @@ export class Grid {
 		const n = this.view.length, nc = this.cols.length;
 		this.ar = clamp(this.ar, 0, Math.max(0, n - 1)); this.sr = clamp(this.sr, 0, Math.max(0, n - 1));
 		this.ac = clamp(this.ac, 0, nc - 1); this.sc = clamp(this.sc, 0, nc - 1);
-		this.head(); this.body(true);
+		this.head(); this.fit(); this.body(true);
 	}
 	rect() {
 		const r0 = Math.min(this.sr, this.ar), r1 = Math.max(this.sr, this.ar);
@@ -123,7 +137,7 @@ export class Grid {
 			let cls = c.num ? "num" : "";
 			if (na) cls += " c-na";
 			else {
-				td.textContent = c.get(row, real);
+				td.textContent = td.title = c.get(row, real);
 				const is = c.chk && c.chk(row);
 				if (is) { cls += " " + is[0]; td.title = is[1]; }
 			}
@@ -146,6 +160,12 @@ export class Grid {
 				tds[k].classList.toggle("act", has && ri === this.ar && c === this.ac && this.wrap === document.activeElement);
 			}
 		}
+		const on = has && !this.rowMode && !this.edit && this.wrap === document.activeElement, f = this.fill;
+		this.knob ??= h("i", { class: "fill", title: say("Ziehen kopiert in die Nachbarzellen, Doppelklick füllt bis zum Ende", "Drag to copy into the cells beside, double-click fills to the end") });
+		const at = on ? this.cellEl(r1, c1) : null;
+		if (at) { if (this.knob.parentNode !== at) at.append(this.knob); } else this.knob.remove();
+		this.tbody.querySelectorAll("td.fillp").forEach(td => td.classList.remove("fillp"));
+		if (f) for (let r = Math.max(f.r0, this.range[0]); r <= Math.min(f.r1, this.range[1] - 1); r++) for (let c = f.c0; c <= f.c1; c++) this.cellEl(r, c)?.classList.add("fillp");
 		if (this.o.onSel) this.o.onSel(this);
 	}
 	cellEl(r, c) { const tr = this.tbody.querySelector(`tr[data-r="${r}"]`); return tr ? tr.children[c + 1] : null; }
@@ -177,9 +197,43 @@ export class Grid {
 	}
 	focus() { this.wrap.focus({ preventScroll: true }); this.paint(); }
 
+	// ---- the handle at the selection's lower right corner: dragging it copies the cells down, up or sideways ----
+	fillDrag(e) {
+		e.preventDefault(); this.wrap.focus({ preventScroll: true });
+		const s = this.rect();
+		if (e.detail > 1) { this.noEdit = Date.now(); this.fillTo({ r0: s.r1 + 1, r1: this.view.length - 1, c0: s.c0, c1: s.c1 }); return; }
+		const move = ev => {
+			const b = this.wrap.getBoundingClientRect();
+			if (ev.clientY < b.top + this.theadH() + 6) this.wrap.scrollTop -= ROW_H / 2; else if (ev.clientY > b.bottom - 6) this.wrap.scrollTop += ROW_H / 2;
+			if (ev.clientX > b.right - 6) this.wrap.scrollLeft += 15; else if (ev.clientX < b.left + 6) this.wrap.scrollLeft -= 15;
+			const q = this.pos(document.elementFromPoint(clamp(ev.clientX, b.left + 2, b.left + this.wrap.clientWidth - 2), clamp(ev.clientY, b.top + this.theadH() + 2, b.top + this.wrap.clientHeight - 2)));
+			if (!q) return;
+			const c = Math.max(0, q.c), dr = q.r > s.r1 ? q.r - s.r1 : Math.min(0, q.r - s.r0), dc = c > s.c1 ? c - s.c1 : Math.min(0, c - s.c0);
+			this.fill = !dr && !dc ? null : Math.abs(dr) >= Math.abs(dc) ? { ...s, r0: dr > 0 ? s.r1 + 1 : q.r, r1: dr > 0 ? q.r : s.r0 - 1 } : { ...s, c0: dc > 0 ? s.c1 + 1 : c, c1: dc > 0 ? c : s.c0 - 1 };
+			this.paint();
+		};
+		const end = () => { document.removeEventListener("mousemove", move); document.removeEventListener("mouseup", up); document.removeEventListener("keydown", esc, true); document.body.classList.remove("ce-filling"); };
+		const up = () => { end(); const f = this.fill; this.fill = null; if (f) this.fillTo(f); else this.paint(); };
+		const esc = ev => { if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); end(); this.fill = null; this.paint(); } };
+		document.body.classList.add("ce-filling");
+		document.addEventListener("mousemove", move); document.addEventListener("mouseup", up); document.addEventListener("keydown", esc, true);
+	}
+	fillTo(f) {	// the selection's cells over and over into the range f beside it
+		const s = this.rect(), list = [], mod = (a, n) => ((a % n) + n) % n;
+		for (let r = f.r0; r <= f.r1; r++) for (let c = f.c0; c <= f.c1; c++) {
+			const sr = s.r0 + mod(r - s.r0, s.r1 - s.r0 + 1), sc = s.c0 + mod(c - s.c0, s.c1 - s.c0 + 1), col = this.cols[sc], row = this.rowAt(sr);
+			if (!(col.na && col.na(row))) list.push([this.view[r], c, col.get(row, this.view[sr])]);
+		}
+		if (!list.length) { this.paint(); return; }
+		this.apply(list);
+		this.sr = Math.min(s.r0, f.r0); this.ar = Math.max(s.r1, f.r1); this.sc = Math.min(s.c0, f.c0); this.ac = Math.max(s.c1, f.c1);
+		this.paint();
+	}
+
 	// ---- mouse ----
 	down(e) {
 		if (e.target.closest("input,select")) return;
+		if (e.target === this.knob && e.button === 0) { this.fillDrag(e); return; }
 		const pen = e.target.closest(".pen");
 		if (pen && this.o.editRow) { e.preventDefault(); const r = +pen.closest("tr").dataset.r; this.selectRows(r, r); this.o.editRow(this.view[r]); return; }
 		const p = this.pos(e.target); if (!p) return;
@@ -391,10 +445,10 @@ export class Grid {
 	}
 	pasteText(text) {
 		let data = parseTSV(text); if (!data.length) return;
-		const lab = s => String(s).trim().toLowerCase(), mine = this.cols.map(c => lab(c.l));
+		const lab = plain, mine = this.cols.map(c => [c.l, ...(c.also ?? [])].map(lab));
 		let map = null;	// a first line of column names: values go to the columns of the same name
 		if (data.length > 1 && data[0].filter(v => v.trim()).length >= 2 && data[0].every(v => !v.trim() || this.labels.has(lab(v)))) {
-			map = data[0].map(v => mine.indexOf(lab(v))); data.shift();
+			map = data[0].map(v => v.trim() ? mine.findIndex(m => m.includes(lab(v))) : -1); data.shift();
 			if (!map.some(x => x >= 0)) { toast(say("Die eingefügten Spalten passen nicht zu dieser Tabelle", "The pasted columns do not match this table"), "warn"); return; }
 		}
 		const { r0, r1, c0, c1 } = this.rect(), list = [];

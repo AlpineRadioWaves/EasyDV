@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 OE4JHW; from the DM-32UV WaveX Codeplug Editor
 import { tr, ascii, clamp, LIMITS, ALL_ID, inBand, inAir, fmtMHz, trimNum, parseMHz, DCS, DCS_SET, toneTxt, toneParse, MODES, CODE_NAME, isOther, isFM, isAM, isDMR,
-	hasTG, hasList, hasCode, hasTo, parseCode, parseTo, parseRpt, newCh, switchMode } from "./cps-model.js";
-import { NOTE, parseDelimited } from "./cps-grid.js";
+	hasTG, hasList, hasCode, hasTo, parseCode, parseTo, parseRpt, newCh, switchMode } from "./cps-model.js?v=2";
+import { NOTE, parseDelimited } from "./cps-grid.js?v=2";
 
 export const ctx = { lists: () => [], tgs: () => new Map(), use: () => [], tgUse: () => new Map() };	// what the cells need from the project
 
@@ -138,38 +138,38 @@ const CODE_WHAT = tr("P25: NAC · NXDN: RAN · YSF: DG-ID · M17: CAN. Anderer W
 	"P25: NAC · NXDN: RAN · YSF: DG-ID · M17: CAN. A different one for transmit after a slash, e.g. 293/F01");
 
 export const ZCOLS = [
-	{ k: "name", l: "Name", max: LIMITS.name, w: 9.2, get: c => c.name, set: setName(LIMITS.name), chk: c => !c.name ? ["bad", tr("Der Name fehlt", "The name is missing")] : null },
-	{ k: "rx", l: "RX MHz", w: 6, num: 1, get: c => fmtMHz(c.rx), set: (c, s) => setRx(c, parseMHz(s)), sortv: c => c.rx,
+	{ k: "name", l: "Name", max: LIMITS.name, w: 10.5, get: c => c.name, set: setName(LIMITS.name), chk: c => !c.name ? ["bad", tr("Der Name fehlt", "The name is missing")] : null },
+	{ k: "rx", l: "RX MHz", w: 6.4, num: 1, get: c => fmtMHz(c.rx), set: (c, s) => setRx(c, parseMHz(s)), sortv: c => c.rx,
 		chk: c => !c.rx ? ["bad", tr("Die RX-Frequenz fehlt", "RX frequency missing")] : !inBand(c.rx) && !(isAM(c) && inAir(c.rx)) ? ["warn", tr("Außerhalb von 136–174 / 400–480 MHz", "Outside 136–174 / 400–480 MHz")] : null },
-	{ k: "tx", l: "TX MHz", w: 6, num: 1, na: naTX, get: c => c.tx ? fmtMHz(c.tx) : c.rx ? tr("nur RX", "RX only") : "", set: (c, s) => { c.tx = parseTx(c, s); }, sortv: c => c.tx,
+	{ k: "tx", l: "TX MHz", w: 6.4, num: 1, na: naTX, get: c => c.tx ? fmtMHz(c.tx) : c.rx ? tr("nur RX", "RX only") : "", set: (c, s) => { c.tx = parseTx(c, s); }, sortv: c => c.tx,
 		chk: c => c.tx && !inBand(c.tx) ? ["warn", tr("Senden geht nur auf 136–174 / 400–480 MHz", "Transmit only possible on 136–174 / 400–480 MHz")] : null },
-	{ k: "off", l: tr("Ablage", "Offset"), w: 4.3, num: 1, na: naTX, get: offTxt, set: (c, s) => { c.tx = parseOff(c, s); }, sortv: c => c.tx ? c.tx - c.rx : -1e12 },
-	{ k: "mode", l: "Mode", w: 6.6, sel: () => MODE_OPTS, get: c => c.mode.replace(/^\*/, ""), set: setMode, sortv: c => c.mode.toLowerCase(),
+	{ k: "off", l: tr("Ablage", "Offset"), w: 6.4, num: 1, na: naTX, get: offTxt, set: (c, s) => { c.tx = parseOff(c, s); }, sortv: c => c.tx ? c.tx - c.rx : -1e12 },
+	{ k: "mode", l: "Mode", w: 7, sel: () => MODE_OPTS, get: c => c.mode.replace(/^\*/, ""), set: setMode, sortv: c => c.mode.toLowerCase(),
 		chk: c => isOther(c) ? ["warn", tr("Diese Betriebsart bleibt, wie sie ist. Andere Werte davon ändert dieser Editor nicht.", "This mode stays as it is; this editor does not change its other values.")] : null },
-	{ k: "wide", l: "kHz", tip: tr("Bandbreite", "Bandwidth"), w: 3.3, sel: () => WIDE_OPTS, get: c => c.wide ? "25" : "12.5", set: (c, s) => { c.wide = parseWide(s); }, na: naFM },
-	{ k: "rt", l: tr("RX-Ton", "RX tone"), w: 4.6, sel: () => TONE_OPTS, free: 1, get: c => toneTxt(c.rt), set: (c, s) => { c.rt = toneParse(s); }, na: naFM, chk: c => toneIssue(c.rt), sortv: c => c.rt },
-	{ k: "tt", l: tr("TX-Ton", "TX tone"), w: 4.6, sel: () => TONE_OPTS, free: 1, get: c => toneTxt(c.tt), set: (c, s) => { c.tt = toneParse(s); }, na: naFM, chk: c => toneIssue(c.tt), sortv: c => c.tt },
-	{ k: "tg", l: "TG / ID", w: 4.8, num: 1, get: c => c.call === "A" && hasTG(c) ? tr("alle", "all") : c.tg ? String(c.tg) : "", set: (c, s) => {
+	{ k: "wide", l: "kHz", also: ["Bandwidth"], tip: tr("Bandbreite", "Bandwidth"), w: 3.6, sel: () => WIDE_OPTS, get: c => c.wide ? "25" : "12.5", set: (c, s) => { c.wide = parseWide(s); }, na: naFM },
+	{ k: "rt", l: tr("RX-Ton", "RX tone"), also: ["RX tone"], w: 5.4, sel: () => TONE_OPTS, free: 1, get: c => toneTxt(c.rt), set: (c, s) => { c.rt = toneParse(s); }, na: naFM, chk: c => toneIssue(c.rt), sortv: c => c.rt },
+	{ k: "tt", l: tr("TX-Ton", "TX tone"), also: ["TX tone"], w: 5.4, sel: () => TONE_OPTS, free: 1, get: c => toneTxt(c.tt), set: (c, s) => { c.tt = toneParse(s); }, na: naFM, chk: c => toneIssue(c.tt), sortv: c => c.tt },
+	{ k: "tg", l: "TG/ID", w: 5.6, num: 1, get: c => c.call === "A" && hasTG(c) ? tr("alle", "all") : c.tg ? String(c.tg) : "", set: (c, s) => {
 		if (/^(all|alle)$/i.test(String(s).trim())) { c.call = "A"; c.tg = ALL_ID; return; }
 		c.tg = parseInt0(s, ALL_ID, "TG/ID"); if (c.call === "A") c.call = "G"; }, na: c => !hasTG(c), sortv: c => c.tg,
 		chk: c => isDMR(c) && !c.tg && c.tx ? ["warn", tr("Ohne Talkgroup oder ID kann der Kanal nicht senden", "Without a talk group or ID the channel can't transmit")] : c.call === "G" && !isDMR(c) && c.tg > 65535 ? ["warn", tr("P25 und NXDN: höchstens 65535", "P25 and NXDN: at most 65535")] : null },
-	{ k: "call", l: tr("Ruf", "Call"), w: 4.3, sel: () => CALL_OPTS, get: c => CALL_OPTS.find(o => o[0] === c.call)[1],
+	{ k: "call", l: tr("Ruf", "Call"), also: ["Call"], w: 5, sel: () => CALL_OPTS, get: c => CALL_OPTS.find(o => o[0] === c.call)[1],
 		set: (c, s) => { c.call = pick(CALL_OPTS, s, callAlias, tr("Ruf", "Call")); if (c.call === "A") c.tg = ALL_ID; else if (c.tg === ALL_ID) c.tg = 0; }, na: c => !hasTG(c) },
-	{ k: "cc", l: "CC", tip: "Color Code", w: 2.6, num: 1, sel: () => CC_OPTS, get: c => String(c.cc), set: (c, s) => { c.cc = String(s).trim() === "" ? 1 : parseInt0(s, 15, "Color Code"); }, na: naDMR, sortv: c => c.cc },
-	{ k: "ts", l: "TS", tip: tr("Zeitschlitz", "Timeslot"), w: 2.6, num: 1, sel: () => TS_OPTS, get: c => String(c.ts), set: (c, s) => { c.ts = pick(TS_OPTS, String(s).replace(/^(ts|slot|zeitschlitz)\s*/i, ""), t => t === "" ? "1" : undefined, "TS") === "2" ? 2 : 1; }, na: naDMR },
-	{ k: "rxl", l: tr("RX-Liste", "RX list"), w: 6, sel: () => [["0", "—"], ...ctx.lists().map((l, i) => [String(i + 1), listLabel(i + 1), l]).filter(o => o[2].name || o[2].tg.length).map(o => o.slice(0, 2))], get: c => listLabel(c.rxl),
+	{ k: "cc", l: "CC", tip: "Color Code", w: 3.2, num: 1, sel: () => CC_OPTS, get: c => String(c.cc), set: (c, s) => { c.cc = String(s).trim() === "" ? 1 : parseInt0(s, 15, "Color Code"); }, na: naDMR, sortv: c => c.cc },
+	{ k: "ts", l: "TS", tip: tr("Zeitschlitz", "Timeslot"), w: 3.2, num: 1, sel: () => TS_OPTS, get: c => String(c.ts), set: (c, s) => { c.ts = pick(TS_OPTS, String(s).replace(/^(ts|slot|zeitschlitz)\s*/i, ""), t => t === "" ? "1" : undefined, "TS") === "2" ? 2 : 1; }, na: naDMR },
+	{ k: "rxl", l: tr("Liste", "List"), also: ["RX-Liste"], tip: tr("RX-Liste", "RX list"), w: 6, sel: () => [["0", "—"], ...ctx.lists().map((l, i) => [String(i + 1), listLabel(i + 1), l]).filter(o => o[2].name || o[2].tg.length).map(o => o.slice(0, 2))], get: c => listLabel(c.rxl),
 		set: (c, s) => { c.rxl = parseListRef(s); }, na: c => !hasList(c), sortv: c => c.rxl,
 		chk: c => c.rxl && !ctx.lists()[c.rxl - 1]?.tg.length ? ["warn", tr("Diese RX-Liste ist leer", "This RX list is empty")] : null },
-	{ k: "code", l: "Code", tip: CODE_WHAT, w: 4.6, get: c => c.code, set: (c, s) => { c.code = parseCode(c.mode, s); }, na: c => !hasCode(c) },
-	{ k: "to", l: tr("Ziel", "To"), tip: tr("M17 und YSF: Ziel-Rufzeichen (ALL: alle) · DSTAR: URCALL (leer: CQCQCQ)", "M17 and YSF: destination call sign (ALL: everybody) · DSTAR: URCALL (empty: CQCQCQ)"), w: 5.6, max: 10,
+	{ k: "code", l: "Code", tip: CODE_WHAT, w: 5.2, get: c => c.code, set: (c, s) => { c.code = parseCode(c.mode, s); }, na: c => !hasCode(c) },
+	{ k: "to", l: tr("Ziel", "To"), also: ["To", "Ziel"], tip: tr("M17 und YSF: Ziel-Rufzeichen (ALL: alle) · DSTAR: URCALL (leer: CQCQCQ)", "M17 and YSF: destination call sign (ALL: everybody) · DSTAR: URCALL (empty: CQCQCQ)"), w: 7, max: 10,
 		get: c => c.to, set: (c, s) => { c.to = parseTo(c.mode, s); }, na: c => !hasTo(c) },
-	{ k: "r1", l: "RPT1", tip: tr("Relais mit Modul, z. B. OE4XUB B; leer: direkt", "Repeater with module, e.g. OE4XUB B; empty: direct"), w: 5.4, max: 8, get: c => c.r1, set: (c, s) => { c.r1 = parseRpt(s, "RPT1"); }, na: c => c.mode !== "DSTAR",
+	{ k: "r1", l: "RPT1", tip: tr("Relais mit Modul, z. B. OE4XUB B; leer: direkt", "Repeater with module, e.g. OE4XUB B; empty: direct"), w: 6.6, max: 8, get: c => c.r1, set: (c, s) => { c.r1 = parseRpt(s, "RPT1"); }, na: c => c.mode !== "DSTAR",
 		chk: c => !c.r1 && c.r2 ? ["bad", tr("RPT1 und RPT2 gehören zusammen", "RPT1 and RPT2 go together")] : null },
-	{ k: "r2", l: "RPT2", tip: tr("Gateway, z. B. OE4XUB G; leer: direkt", "Gateway, e.g. OE4XUB G; empty: direct"), w: 5.4, max: 8, get: c => c.r2, set: (c, s) => { c.r2 = parseRpt(s, "RPT2"); }, na: c => c.mode !== "DSTAR",
+	{ k: "r2", l: "RPT2", tip: tr("Gateway, z. B. OE4XUB G; leer: direkt", "Gateway, e.g. OE4XUB G; empty: direct"), w: 6.6, max: 8, get: c => c.r2, set: (c, s) => { c.r2 = parseRpt(s, "RPT2"); }, na: c => c.mode !== "DSTAR",
 		chk: c => !c.r2 && c.r1 ? ["bad", tr("RPT1 und RPT2 gehören zusammen", "RPT1 and RPT2 go together")] : null },
-	{ k: "sq", l: "SQ", tip: "Squelch", w: 3.8, sel: () => SQ_OPTS, get: c => SQ_OPTS[c.sq][1], set: (c, s) => { c.sq = parseSq(s); }, na: naFM, sortv: c => c.sq },
-	{ k: "pw", l: tr("Leistung", "Power"), w: 4.6, na: naTX, sel: () => PW_OPTS, get: c => PW_OPTS[c.pw][1], set: (c, s) => { c.pw = parsePower(s); }, sortv: c => c.pw },
-	{ k: "skip", l: "Scan", w: 3.6, sel: () => SCAN_OPTS, get: c => c.skip ? NO : YES, set: (c, s) => { c.skip = pick(SCAN_OPTS, s, t => /^(1|true|ja|yes|j|y|x|scan|on|an)$/.test(t) || !t ? "0" : /^(0|false|no|n|nein|skip|s|off|aus)$/.test(t) ? "1" : undefined, "Scan") === "1"; }, sortv: c => c.skip ? 1 : 0 },
+	{ k: "sq", l: "SQ", tip: "Squelch", w: 4.6, sel: () => SQ_OPTS, get: c => SQ_OPTS[c.sq][1], set: (c, s) => { c.sq = parseSq(s); }, na: naFM, sortv: c => c.sq },
+	{ k: "pw", l: "PWR", also: ["Leistung", "Power"], tip: tr("Sendeleistung", "Transmit power"), w: 4.6, na: naTX, sel: () => PW_OPTS, get: c => PW_OPTS[c.pw][1], set: (c, s) => { c.pw = parsePower(s); }, sortv: c => c.pw },
+	{ k: "skip", l: "Scan", w: 4, sel: () => SCAN_OPTS, get: c => c.skip ? NO : YES, set: (c, s) => { c.skip = pick(SCAN_OPTS, s, t => /^(1|true|ja|yes|j|y|x|scan|on|an)$/.test(t) || !t ? "0" : /^(0|false|no|n|nein|skip|s|off|aus)$/.test(t) ? "1" : undefined, "Scan") === "1"; }, sortv: c => c.skip ? 1 : 0 },
 ];
 const nUse = n => n ? tr(`${n} ${n === 1 ? "Kanal" : "Kanäle"}`, `${n} channel${n === 1 ? "" : "s"}`) : "";
 export const LCOLS = [
@@ -180,7 +180,7 @@ export const LCOLS = [
 ];
 export const TCOLS = [
 	{ k: "name", l: "Name", max: LIMITS.name, w: 14, get: t => t.name, set: setName(LIMITS.name), chk: t => !t.name ? ["warn", tr("Ohne Namen: TG und Nummer", "No name: TG and number")] : null },
-	{ k: "id", l: "TG / ID", w: 9, num: 1, na: t => t.call === "A", get: t => t.id ? String(t.id) : "", set: (t, s) => { t.id = parseInt0(s, ALL_ID, "TG/ID"); }, sortv: t => t.id,
+	{ k: "id", l: "TG/ID", w: 9, num: 1, na: t => t.call === "A", get: t => t.id ? String(t.id) : "", set: (t, s) => { t.id = parseInt0(s, ALL_ID, "TG/ID"); }, sortv: t => t.id,
 		chk: t => !t.id ? ["bad", tr("Die Nummer fehlt", "The number is missing")] : ctx.tgs().get(t.call + t.id) > 1 ? ["warn", tr("Diese Nummer gibt es mehrmals", "This number is here more than once")] : null },
 	{ k: "call", l: tr("Ruf", "Call"), w: 8, sel: () => CALL_OPTS, get: t => CALL_OPTS.find(o => o[0] === t.call)[1], set: (t, s) => { t.call = pick(CALL_OPTS, s, callAlias, tr("Ruf", "Call")); if (t.call === "A") t.id = ALL_ID; else if (t.id === ALL_ID) t.id = 0; } },
 	{ k: "use", l: tr("Benutzt von", "Used by"), w: 10, ro: 1, num: 1, get: t => nUse(ctx.tgUse().get(t.call + t.id)) },
