@@ -57,6 +57,7 @@ bool ui_side_key(const radio_view_t *v, const input_event_t *ev);
 void ui_side_quick_move(uint8_t *focus, int dx, int dy);	// quick settings: the arrows on its tiles
 void ui_side_quick_draw(const radio_view_t *v);
 bool ui_side_talk_page(void);
+bool ui_side_reverse(const radio_view_t *v);	// holding # in FM. false: not this key's page
 void ui_side_vfo_toggle(const radio_view_t *v);
 #if CONFIG_DUAL_WATCH
 // A and B, each on its VFO or on a channel. r: where each one is, ch: the channel it was on last, if ok. The one in use

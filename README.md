@@ -43,6 +43,7 @@ screen. The radio part, the modems and all the other menus are theirs.
 | Back | delete a digit, go back |
 | Back held | switch between VFO and the stored channel it was on (MEMORY); in a menu: back to Home |
 | # | change the sign of the shift |
+| # held | FM: REVERSE, hear the repeater's input, and back. DMR: pick whom to call |
 | * | QUICK settings: the four arrows walk the tiles, Menu changes one; on the P25 NAC: A to F |
 
 ![Start screen, QUICK, dual watch and the held keys](docs/quick.png)

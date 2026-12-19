@@ -52,7 +52,14 @@ static const struct { const char *name, *script; } flows[] = {
 	{ "a VFO save asks for the zone at once", "menu+ menu+ wait:600 4 3 3 5 ok long:ok expect:shows=SAVE_IN_ZONE "
 	  "expect:writes=0 back expect:writes=0 expect:freq=433500000" },
 	{ "holding # on DMR opens the talk target", "long:ctx wait:200 expect:shows=TALK_TO" },
-	{ "holding # on FM", "menu+ menu+ wait:700 long:ctx expect:toast=NOT_IN_USE" },
+	{ "holding # on FM simplex", "menu+ menu+ wait:700 4 3 3 5 ok long:ctx expect:toast=NO_SHIFT_TO_REVERSE" },
+	{ "holding # on FM: the repeater's input", "menu+ menu+ wait:700 4 3 8 9 5 ok wait:100 long:ctx expect:toast=REVERSE_ON wait:100 "
+	  "expect:shows=431.35000 expect:shows=TX_438.95000 expect:shows=REVERSE expect:freq=438950000 expect:txfreq=431350000 "
+	  "long:ctx expect:toast=REVERSE_OFF wait:100 expect:shows=438.95000 expect:shows=TX_431.35000 expect:shows=-7.600 expect:writes=0" },
+	{ "a new frequency ends the reverse", "menu+ menu+ wait:700 4 3 8 9 5 ok long:ctx wait:100 4 3 8 7 ok wait:100 "
+	  "expect:shows=438.70000 expect:shows=TX_431.10000 expect:hides=431.35000" },
+	{ "holding # on M17", "menu+ menu+ menu+ wait:700 long:ctx expect:toast=NOT_IN_USE" },
+	{ "holding # in the list of held keys", "long:5 wait:100 expect:shows=DMR_TG_/_FM_REVERSE" },
 	{ "holding # on SETUP", "menu- wait:300 long:ctx expect:toast=NOT_IN_USE" },
 	{ "holding # on ZONES", "menu- menu- wait:700 long:ctx expect:toast=NOT_IN_USE" },
 	{ "holding # on CHAN", "menu- menu- menu- wait:700 long:ctx expect:toast=NOT_IN_USE" },

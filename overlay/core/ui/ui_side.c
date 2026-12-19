@@ -623,8 +623,8 @@ static void floor_tick(const radio_view_t *v, uint32_t now)
 {
 	if (sd.floor == 0)
 		sd.floor = FLOOR_START;
-	if (v->ch.rx_hz != sd.floor_hz) {
-		sd.floor_hz = v->ch.rx_hz;
+	if (radio_rx_frequency(v) != sd.floor_hz) {
+		sd.floor_hz = radio_rx_frequency(v);
 		sd.floor_new = true;
 		sd.floor_ms = now;
 		sd.floor_top = METER_MIN;
@@ -1092,7 +1092,7 @@ static void unpack(void)
 static uint32_t freq_rx(const radio_view_t *v)
 {
 	return sd.pending && sd.nav < SIDE_MODES && sd.rx[sd.nav] != 0 && v->ch.mode != nav_mode[sd.nav] ?
-		sd.rx[sd.nav] : v->ch.rx_hz;
+		sd.rx[sd.nav] : radio_rx_frequency(v);
 }
 
 static uint32_t freq_tx(const radio_view_t *v)
@@ -1125,6 +1125,8 @@ static void sb_shift(sbuf_t *b, int32_t khz)
 
 static int32_t shift_khz(const radio_view_t *v)
 {
+	if (v->reverse)		// the programmed one, which it goes back to
+		return ((int32_t)v->ch.tx_hz - (int32_t)v->ch.rx_hz) / 1000;
 	return ((int32_t)freq_tx(v) - (int32_t)freq_rx(v)) / 1000;
 }
 
@@ -1173,7 +1175,12 @@ static void field_text(const radio_view_t *v, field_t f, char *out, size_t len)
 		return;
 	}
 	switch (f) {
-	case F_SHIFT: sb_shift(&b, shift_khz(v)); break;
+	case F_SHIFT:
+		if (v->reverse)
+			sb_str(&b, "REVERSE");
+		else
+			sb_shift(&b, shift_khz(v));
+		break;
 #if CONFIG_DMR
 	case F_TS:
 		sb_str(&b, "TS ");
@@ -2097,6 +2104,32 @@ bool ui_side_talk_page(void)
 	return sd.nav < SIDE_MODES && nav_mode[sd.nav] == RADIO_MODE_DMR;
 }
 
+// Holding # in FM: the repeater's input is heard, and the output again. The next channel or frequency ends it too
+bool ui_side_reverse(const radio_view_t *v)
+{
+	if (v->ch.mode != RADIO_MODE_FM || sd.nav >= SIDE_MODES || nav_mode[sd.nav] != RADIO_MODE_FM || radio_page(v) || v->am ||
+	    v->state == RS_TX)
+		return false;
+	if (ui_st.scanning)
+		return false;
+#if CONFIG_DUAL_WATCH
+	if (ui_st.dual.on)
+		return false;
+#endif
+	close_all();
+	if (v->reverse) {
+		radio_req_reverse(false);
+		ui_toast("REVERSE OFF");
+	} else if (v->ch.rx_only || v->ch.tx_hz == 0 || v->ch.tx_hz == v->ch.rx_hz) {
+		ui_toast("NO SHIFT TO REVERSE");
+	} else {
+		radio_req_reverse(true);
+		ui_toast("REVERSE ON");
+	}
+	ui_dirty();
+	return true;
+}
+
 bool ui_side_editing(void)
 {
 	return sd.typing || sd.list != LIST_NONE || sd.nav >= SIDE_MODES;
@@ -2475,6 +2508,8 @@ void ui_side_strip(const radio_view_t *v, radio_state_t st, const char *mode, in
 		sb_str(&b, " RADIO");
 	} else if (ui_st.scanning) {
 		sb_str(&b, " SCAN");
+	} else if (v->reverse) {
+		sb_str(&b, " REVERSE");
 	} else if (v->vfo && sd.src == 0) {
 		sb_str(&b, v->vfo_index ? " VFO B" : " VFO A");
 	} else {
@@ -2837,7 +2872,7 @@ static const char *key_fn_text(uint8_t row)
 
 static const struct { const char *key, *what; } held[] = {
 	{ "0", "RECENT CALLS" }, { "2", "FM RADIO / AIR BAND" }, { "5", "THIS LIST" }, { "6", "S METER" }, { "7", "NEXT POWER" }, { "8", "A / B" },
-	{ "*", "LOCK KEYS" }, { "#", "TALK TO (DMR)" }, { "MENU", "SAVE CHANNEL" }, { "BACK", "VFO / MEMORY" },
+	{ "*", "LOCK KEYS" }, { "#", "DMR TG / FM REVERSE" }, { "MENU", "SAVE CHANNEL" }, { "BACK", "VFO / MEMORY" },
 };
 #define HELD_ROWS	(sizeof held / sizeof held[0])
 

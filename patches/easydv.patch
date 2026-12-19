@@ -247,10 +247,44 @@ index 0878c97..ed595cc 100644
  
  // A role's function. Stored: append only, never renumbered (gotchas 9.11), and below 256 (a byte in layout 2)
 diff --git a/core/radio/radio.h b/core/radio/radio.h
-index 32e27ca..a5a9ef7 100644
+index 32e27ca..38819ce 100644
 --- a/core/radio/radio.h
 +++ b/core/radio/radio.h
-@@ -683,8 +683,16 @@ void radio_req_channel_step(int8_t dir);	// next / previous channel in the zone,
+@@ -497,6 +497,9 @@ typedef struct {
+ 	uint8_t squelch;	// 0 = open .. 9 = tight
+ 	bool monitor;		// squelch held open by the user
+ 	bool talkaround;	// transmit on the RX frequency for this conventional channel or VFO
++#if CONFIG_SIDE_MENU
++	bool reverse;		// an FM split turned around: hears the repeater's input. ch keeps the programmed split
++#endif
+ #if CONFIG_MONITOR_SCAN
+ 	radio_monitor_view_t monitor_scan;
+ #endif
+@@ -622,9 +625,23 @@ typedef struct {
+ // The frequency actually used for channel transmit. The VFO and codeplug keep their programmed split.
+ static inline uint32_t radio_tx_frequency(const radio_view_t *v)
+ {
++#if CONFIG_SIDE_MENU
++	if (v->reverse)
++		return v->ch.rx_hz;
++#endif
+ 	return CONFIG_TALKAROUND && v->talkaround ? v->ch.rx_hz : v->ch.tx_hz;
+ }
+ 
++// ... and the one it hears
++static inline uint32_t radio_rx_frequency(const radio_view_t *v)
++{
++#if CONFIG_SIDE_MENU
++	if (v->reverse)
++		return v->ch.tx_hz;
++#endif
++	return v->ch.rx_hz;
++}
++
+ // view.temp bits
+ #define RADIO_TEMP_POWER	0x01u
+ #define RADIO_TEMP_SQUELCH	0x02u
+@@ -683,8 +700,16 @@ void radio_req_channel_step(int8_t dir);	// next / previous channel in the zone,
  void radio_req_zone_pos(uint16_t pos);		// jump to a position in the zone
  void radio_req_zone(uint16_t index);
  void radio_req_vfo(bool on);
@@ -267,7 +301,17 @@ index 32e27ca..a5a9ef7 100644
  void radio_req_bcast_toggle(void);		// listen to broadcast FM, then return to the channel or VFO
  #endif
  void radio_req_vfo_set(uint32_t hz);		// RX frequency; TX keeps a split's offset where it can transmit, else = RX
-@@ -773,6 +781,10 @@ void radio_req_nxdn_settings(const radio_nxdn_settings_t *s);
+@@ -727,6 +752,9 @@ void radio_req_monitor_scan(uint8_t cmd);
+ void radio_req_monitor_held_up(void);
+ void radio_req_power(int8_t dir);		// temporary change of power level, wraps
+ void radio_req_squelch(int8_t dir);
++#if CONFIG_SIDE_MENU
++void radio_req_reverse(bool on);		// RX and TX of an FM split swapped, until the channel or frequency changes
++#endif
+ void radio_req_talkaround(bool on);		// temporary simplex on a split FM or DMR channel
+ void radio_req_clear_temporary(void);		// BACK on Home: revert temporary changes
+ void radio_req_retune(void);			// tune again now, or after the transmission (the reference trim changed)
+@@ -773,6 +801,10 @@ void radio_req_nxdn_settings(const radio_nxdn_settings_t *s);
  // A stored channel's RAN and/or talk group for now (mask RADIO_NXDN_QUICK_*): the same
  void radio_req_nxdn_quick(const radio_nxdn_settings_t *s, uint8_t mask);
  #endif
@@ -279,10 +323,32 @@ index 32e27ca..a5a9ef7 100644
  // The YSF settings (RAM only, radio_ysf.h): the same
  void radio_get_ysf_wx(radio_ysf_wx_view_t *out);
 diff --git a/core/radio/radio_sm.c b/core/radio/radio_sm.c
-index 2526bc2..ba56af7 100644
+index 2526bc2..3845e19 100644
 --- a/core/radio/radio_sm.c
 +++ b/core/radio/radio_sm.c
-@@ -1132,6 +1132,10 @@ static bool tune(radio_sm_t *sm, uint32_t now_ms)
+@@ -606,6 +606,10 @@ static bool clear_temporary(radio_sm_t *sm)
+ {
+ 	bool retune = sm->view.talkaround || (sm->view.temp & (RADIO_TEMP_BW | RADIO_TEMP_RX_TONE | RADIO_TEMP_MODE | RADIO_TEMP_CC |
+ 					RADIO_TEMP_TS | RADIO_TEMP_AIR)) != 0;
++#if CONFIG_SIDE_MENU
++	retune = retune || sm->view.reverse;
++	sm->view.reverse = false;
++#endif
+ 	sm->view.talkaround = false;
+ 	sm->temp_air = false;
+ #if CONFIG_P25
+@@ -647,6 +651,10 @@ static bool tone_needed(const radio_sm_t *sm)
+ 	if (sm->view.am || sm->view.bcast) {
+ 		return false;	// AM and broadcast: sub-audio ignored
+ 	}
++#if CONFIG_SIDE_MENU
++	if (sm->view.reverse)
++		return false;	// the repeater's input: anyone there is heard, whatever tone they send
++#endif
+ 	return sm->view.ch.rx_tone.type != TONE_NONE && sm->view.ch.mode == RADIO_MODE_FM;
+ }
+ 
+@@ -1132,6 +1140,10 @@ static bool tune(radio_sm_t *sm, uint32_t now_ms)
  	sm->view.vfo_am = sm->view.vfo && (sm->vfo_am_mask & (1u << sm->view.vfo_index));
  	if (sm->view.vfo)
  		sm->view.ch.rx_only = sm->view.vfo_am || sm->view.ch.mode == RADIO_MODE_AUTO || sm->vfo_ch.rx_only;
@@ -293,7 +359,19 @@ index 2526bc2..ba56af7 100644
  #endif
  	radio_apply_nfm_rx(&sm->view.ch);
  	if (radio_listen_band(sm->view.ch.rx_hz)) {
-@@ -1448,6 +1452,9 @@ static void bcast_key_release(radio_sm_t *sm)
+@@ -1226,7 +1238,10 @@ static bool tune(radio_sm_t *sm, uint32_t now_ms)
+ #endif
+ 	bool tuned = true;
+ 	if (!sm->view.am && !sm->view.bcast)
+-		tuned = board.radio->rx(sm->view.ch.rx_hz, air ? RADIO_BW_12K5 : (radio_bw_t)sm->view.ch.bw,
++		tuned = board.radio->rx(radio_rx_frequency(&sm->view), air ? RADIO_BW_12K5 : (radio_bw_t)sm->view.ch.bw,
++#if CONFIG_SIDE_MENU
++				sm->view.reverse ||
++#endif
+ 				mode != RADIO_MODE_FM ? &no_tone : &sm->view.ch.rx_tone);
+ 	if (mode == RADIO_MODE_DMR) {
+ 		dmr_begin(sm);		// after set_mode(DMR): the modem only starts in DMR mode
+@@ -1448,6 +1463,9 @@ static void bcast_key_release(radio_sm_t *sm)
  	sm->vfo_ch = sm->bcast_key.saved;
  	sm->vfo_seeded = sm->bcast_key.seeded;
  	sm->bcast_key.active = false;
@@ -303,7 +381,7 @@ index 2526bc2..ba56af7 100644
  }
  #endif
  
-@@ -1517,12 +1524,26 @@ static uint32_t vfo_default_hz(void)
+@@ -1517,12 +1535,26 @@ static uint32_t vfo_default_hz(void)
  	return board_band_count() > 0 ? board.bands[0].lo_hz : 0;
  }
  
@@ -331,7 +409,7 @@ index 2526bc2..ba56af7 100644
  		// A deliberate tune outside broadcast ends the shortcut and starts from the original VFO.
  		bcast_key_release(sm);
  		if (sm->view.vfo)
-@@ -1723,6 +1744,45 @@ static void bcast_key_toggle(radio_sm_t *sm, uint32_t now_ms)
+@@ -1723,6 +1755,45 @@ static void bcast_key_toggle(radio_sm_t *sm, uint32_t now_ms)
  	vfo_set_hz(sm, hz);
  	enter_vfo(sm, now_ms);
  }
@@ -377,7 +455,45 @@ index 2526bc2..ba56af7 100644
  #endif
  
  // Next band edge past hz in dir, wrapping round the board's bands
-@@ -11935,6 +11995,15 @@ void radio_sm_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now_ms)
+@@ -10164,6 +10235,24 @@ static bool retunes(uint8_t type)
+ 	}
+ }
+ 
++#if CONFIG_SIDE_MENU
++// What ends RREQ_REVERSE: a tone or the bandwidth doesn't
++static bool ends_reverse(uint8_t type)
++{
++	switch (type) {
++	case RREQ_TONE: case RREQ_BANDWIDTH:
++		return false;
++	case RREQ_SCAN: case RREQ_SCAN_VFO: case RREQ_DUAL: case RREQ_TONE_SCAN: case RREQ_TALKAROUND:
++#if CONFIG_MONITOR_SCAN
++	case RREQ_MONITOR_SCAN_START:
++#endif
++		return true;
++	default:
++		return retunes(type);
++	}
++}
++#endif
++
+ // Soft off (radio_req_standby): auto power off couldn't cut the supply, so the radio goes quiet instead of
+ // nagging every period — the receiver asleep, the speaker off, no transmission. The GPS module is the UI's (it
+ // switches it off on entry, back on wake). Waking tunes back and restarts the modem's receive, as the trunked
+@@ -11851,6 +11940,12 @@ void radio_sm_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now_ms)
+ #endif
+ #if CONFIG_AIR_RAW
+ 	busy = busy || sm->air_bench;				// ... or while the air interface bench has the modem
++#endif
++#if CONFIG_SIDE_MENU
++	if (sm->view.reverse && !busy && ends_reverse(req->type)) {
++		sm->view.reverse = false;
++		tune(sm, now_ms);
++	}
+ #endif
+ 	int dir = req->arg > 0 ? 1 : -1;
+ 	// (RREQ_DUAL packs a channel into arg, RADIO_DUAL_VFO in bit 31: INT32_MIN can't be negated, and isn't a step)
+@@ -11935,6 +12030,15 @@ void radio_sm_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now_ms)
  		break;
  	}
  	case RREQ_VFO:
@@ -393,7 +509,7 @@ index 2526bc2..ba56af7 100644
  		if (busy || !VFO_AVAILABLE || (req->arg != 0) == sm->view.vfo) {
  			break;
  		}
-@@ -11951,6 +12020,11 @@ void radio_sm_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now_ms)
+@@ -11951,6 +12055,11 @@ void radio_sm_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now_ms)
  		break;
  #if CONFIG_KEY_ASSIGN && CONFIG_BCAST_FM && CONFIG_VFO_FM
  	case RREQ_BCAST_TOGGLE:
@@ -405,7 +521,30 @@ index 2526bc2..ba56af7 100644
  		if (!busy)
  			bcast_key_toggle(sm, now_ms);
  		break;
-@@ -12667,6 +12741,14 @@ void radio_sm_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now_ms)
+@@ -12128,6 +12237,22 @@ void radio_sm_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now_ms)
+ 		}
+ 		break;
+ 	}
++#if CONFIG_SIDE_MENU
++	case RREQ_REVERSE: {
++		bool on = req->arg != 0;
++		const channel_t *ch = &sm->view.ch;
++		if (busy || sm->ptt || sm->standby || sm->view.scan || sm->view.reverse == on)
++			break;
++		if (on && (ch->kind != CODEPLUG_KIND_NONE || ch->mode != RADIO_MODE_FM || ch->rx_only || sm->view.am ||
++			   sm->view.vfo_am || sm->view.bcast || ch->tx_hz == 0 || ch->tx_hz == ch->rx_hz ||
++			   !board_in_band(ch->tx_hz, false)))
++			break;
++		sm->view.talkaround = false;
++		sm->view.reverse = on;
++		tune(sm, now_ms);
++		break;
++	}
++#endif
+ #if CONFIG_TALKAROUND
+ 	case RREQ_TALKAROUND: {
+ 		bool on = req->arg != 0;
+@@ -12667,6 +12792,14 @@ void radio_sm_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now_ms)
  		radio_ysf_poll(&sm->view.ysf);
  		changed(sm);
  		break;
@@ -420,8 +559,17 @@ index 2526bc2..ba56af7 100644
  	case RREQ_YSF_SET:
  		// The same for YSF; a new data type or deviation starts the engine over (radio_ysf_apply)
  		if (sm->view.vfo && sm->view.ch.mode == RADIO_MODE_YSF && (req->arg & RADIO_YSF_QUICK_DT)) {
+@@ -13176,7 +13309,7 @@ void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
+ 	sm->view.rssi_dbm = rssi_held(sm, st.rssi_dbm);
+ #if CONFIG_RSSI_GRAPH
+ 	if (own_rx && !sm->hotspot && !sm->view.scan && sm->view.state != RS_TX && st.rssi_dbm < 0) {
+-		sm->view.rssi_sample_hz = sm->view.ch.rx_hz;
++		sm->view.rssi_sample_hz = radio_rx_frequency(&sm->view);
+ 		sm->view.rssi_sample_ms = now_ms;
+ 		sm->view.rssi_sample_dbm = st.rssi_dbm;
+ 	}
 diff --git a/core/radio/radio_sm.h b/core/radio/radio_sm.h
-index 7f1c006..d4e2609 100644
+index 7f1c006..a31b7f5 100644
 --- a/core/radio/radio_sm.h
 +++ b/core/radio/radio_sm.h
 @@ -159,7 +159,7 @@ typedef enum {
@@ -433,7 +581,17 @@ index 7f1c006..d4e2609 100644
  	RREQ_VFO_STEP,		// arg: direction
  	RREQ_VFO_SET,		// arg: Hz
  	RREQ_PTT,		// arg: 1 down, 2 down with a host audio session's audio (radio_req_ptt_host), 0 up
-@@ -235,6 +235,7 @@ typedef enum {
+@@ -167,6 +167,9 @@ typedef enum {
+ 	RREQ_POWER,		// arg: direction
+ 	RREQ_SQUELCH,		// arg: direction
+ 	RREQ_CLEAR_TEMP,
++#if CONFIG_SIDE_MENU
++	RREQ_REVERSE,		// arg: 1 RX and TX of an FM split swapped, 0 as programmed
++#endif
+ 	RREQ_TALKAROUND,	// arg: 1 simplex on the RX frequency, 0 use the programmed split
+ 	RREQ_BANDWIDTH,		// arg: radio_bw_t
+ 	RREQ_TONE,		// arg: radio_tone_arg()
+@@ -235,6 +238,7 @@ typedef enum {
  #endif
  	RREQ_MONITOR_TOGGLE,	// FM latch: arg 1 from a held Monitor key, 0 from an ordinary press/hold
  	RREQ_BCAST_TOGGLE,	// assigned key: temporary broadcast FM
@@ -441,7 +599,7 @@ index 7f1c006..d4e2609 100644
  } radio_req_type_t;
  
  #if CONFIG_MONITOR_SCAN
-@@ -391,6 +392,9 @@ typedef struct {
+@@ -391,6 +395,9 @@ typedef struct {
  		uint32_t station;
  		uint8_t idx;
  		bool active, was_vfo, seeded;
@@ -452,7 +610,7 @@ index 7f1c006..d4e2609 100644
  #endif
  	bool have_channels;		// some zone holds a readable channel
 diff --git a/core/radio/radio_task.c b/core/radio/radio_task.c
-index f893f7a..fc5ef75 100644
+index f893f7a..1544f5e 100644
 --- a/core/radio/radio_task.c
 +++ b/core/radio/radio_task.c
 @@ -102,6 +102,9 @@ __attribute__((section(YSF_WX_SECTION)))
@@ -491,7 +649,17 @@ index f893f7a..fc5ef75 100644
  void radio_req_vfo_step(int8_t dir) { post(RREQ_VFO_STEP, dir, 0); }
  void radio_req_vfo_copy(void) { post(RREQ_VFO_COPY, 0, 0); }
  #if CONFIG_SATELLITE_TLE
-@@ -937,6 +952,10 @@ static void post_pair(uint8_t type, int32_t arg, uint32_t arg2, TickType_t wait)
+@@ -896,6 +911,9 @@ void radio_req_squelch(int8_t dir) { post(RREQ_SQUELCH, dir, 0); }
+ void radio_req_volume(uint8_t step) { post(RREQ_VOLUME, step, pdMS_TO_TICKS(50)); }
+ void radio_req_volume_override(int8_t step) { post(RREQ_VOLUME_OVERRIDE, step, pdMS_TO_TICKS(50)); }
+ void radio_req_volume_hold(bool hold) { post(RREQ_VOLUME_HOLD, hold, pdMS_TO_TICKS(50)); }
++#if CONFIG_SIDE_MENU
++void radio_req_reverse(bool on) { post(RREQ_REVERSE, on, 0); }
++#endif
+ void radio_req_talkaround(bool on) { post(RREQ_TALKAROUND, on, 0); }
+ void radio_req_clear_temporary(void) { post(RREQ_CLEAR_TEMP, 0, 0); }
+ void radio_req_retune(void) { post(RREQ_RETUNE, 0, pdMS_TO_TICKS(50)); }
+@@ -937,6 +955,10 @@ static void post_pair(uint8_t type, int32_t arg, uint32_t arg2, TickType_t wait)
  	send(&req, wait);
  }
  
@@ -502,7 +670,7 @@ index f893f7a..fc5ef75 100644
  #if CONFIG_DMR || CONFIG_P25 || CONFIG_NXDN || CONFIG_YSF
  void radio_req_mode(uint8_t mode) { post(RREQ_MODE, mode, 0); }
  void radio_req_vfo_mode(uint8_t mode, uint8_t variant) { post_pair(RREQ_MODE, mode, variant, 0); }
-@@ -978,6 +997,18 @@ static void nxdn_post(const radio_nxdn_settings_t *s, uint8_t quick)
+@@ -978,6 +1000,18 @@ static void nxdn_post(const radio_nxdn_settings_t *s, uint8_t quick)
  void radio_req_nxdn_settings(const radio_nxdn_settings_t *s) { nxdn_post(s, 0); }
  void radio_req_nxdn_quick(const radio_nxdn_settings_t *s, uint8_t mask) { nxdn_post(s, mask); }
  #endif
@@ -668,7 +836,7 @@ index e22b688..f2cd37d 100644
  			radio_get_view(&view);
  		}
 diff --git a/core/ui/ui_app.c b/core/ui/ui_app.c
-index da7f0f2..9ed6fb9 100644
+index da7f0f2..1b60b5c 100644
 --- a/core/ui/ui_app.c
 +++ b/core/ui/ui_app.c
 @@ -20,6 +20,7 @@
@@ -880,7 +1048,7 @@ index da7f0f2..9ed6fb9 100644
  		if (home_ev.action == ACT_NONE)
  			return;
  		ev = &home_ev;
-@@ -3234,12 +3353,23 @@ void ui_app_key(const input_event_t *ev)
+@@ -3234,12 +3353,25 @@ void ui_app_key(const input_event_t *ev)
  #endif
  	// Long BACK opens the configured VFO on Home. Long CONTEXT opens the talk target picker.
  	if (ev->action == ACT_BACK && ev->gesture == GESTURE_LONG) {
@@ -898,6 +1066,8 @@ index da7f0f2..9ed6fb9 100644
  	}
  	if (ev->action == ACT_CONTEXT && ev->gesture == GESTURE_LONG) {
 +#if CONFIG_SIDE_MENU
++		if (sp == 0 && ui_side_look(view) && ui_side_reverse(view))
++			return;
 +		if (view->ch.mode != RADIO_MODE_DMR || (sp == 0 && ui_side_on(view) && !ui_side_talk_page()))
 +			ui_toast("NOT IN USE");
 +		else
@@ -905,7 +1075,7 @@ index da7f0f2..9ed6fb9 100644
  		if (!CONFIG_DMR || view->ch.mode != RADIO_MODE_DMR)
  			ui_toast(TR(TALK_WHY_DMR_CHANNELS_ONLY, "Talk target: DMR channels only"));
  		else if (stack[sp].scr != SCR_PICKER && stack[sp].scr != SCR_DMR_DIAL)
-@@ -3250,12 +3380,26 @@ void ui_app_key(const input_event_t *ev)
+@@ -3250,12 +3382,26 @@ void ui_app_key(const input_event_t *ev)
  		if (CONFIG_DMR && view->ch.mode == RADIO_MODE_DMR)
  			ui_push(SCR_PICKER, 0);
  		else
@@ -933,7 +1103,7 @@ index da7f0f2..9ed6fb9 100644
  		case ACT_POWER:
  			radio_req_power(1);
  			return;
-@@ -3580,6 +3724,9 @@ bool ui_app_tick(const radio_view_t *v, uint32_t now_ms)
+@@ -3580,6 +3726,9 @@ bool ui_app_tick(const radio_view_t *v, uint32_t now_ms)
  #endif
  	ui_svc_poll();
  	ui_svc_keys_poll();
@@ -943,7 +1113,7 @@ index da7f0f2..9ed6fb9 100644
  #if CONFIG_ZONE_EDIT
  	ui_svc_zone_poll();
  #endif
-@@ -3679,6 +3826,9 @@ bool ui_app_tick(const radio_view_t *v, uint32_t now_ms)
+@@ -3679,6 +3828,9 @@ bool ui_app_tick(const radio_view_t *v, uint32_t now_ms)
  #if CONFIG_P25 || CONFIG_NXDN
  	recent_air_update(v);
  #endif
@@ -2235,7 +2405,7 @@ index 31ed66d..ad1be4f 100644
 +	$(CC) $(CFLAGS) $(CORE_HAL) -I. -DDMR_RX_TRACE=0 -DCONFIG_DMR_IP_GATEWAY=0 -DCONFIG_HOTSPOT=0 -DCONFIG_APRS=0 \
 +		-DCONFIG_SIDE_MENU=1 -o $@ $(AMTEST) -lm
 diff --git a/tests/host/radioCoreTest.c b/tests/host/radioCoreTest.c
-index 2b0cb71..f1e424a 100644
+index 2b0cb71..3e1b5dd 100644
 --- a/tests/host/radioCoreTest.c
 +++ b/tests/host/radioCoreTest.c
 @@ -5105,6 +5105,137 @@ static void test_position(void)
@@ -2376,8 +2546,55 @@ index 2b0cb71..f1e424a 100644
  static void test_ui_glue(void)
  {
  	const radio_dmr_view_t *d = &sm.view.dmr;
-@@ -15262,6 +15393,15 @@ static void test_monitor_air(void)
+@@ -15260,8 +15391,63 @@ static void test_monitor_air(void)
+ }
+ #endif
  
++#if CONFIG_SIDE_MENU
++// Holding # in FM: the receiver on the repeater's input, PTT on its output, and the programmed split untouched
++static void test_side_reverse(void)
++{
++	req(RREQ_VFO, 1);
++	req(RREQ_MODE, RADIO_MODE_FM);
++	req(RREQ_VFO_SET, 446000000);
++	req(RREQ_VFO_TX, 0);
++	req(RREQ_REVERSE, 1);			// simplex: nothing to turn around
++	CHECK(!sm.view.reverse);
++	req(RREQ_VFO_TX, 451000000);
++	req(RREQ_REVERSE, 1);
++	CHECK(sm.view.reverse && hw.rx_hz == 451000000);
++	CHECK(sm.view.ch.rx_hz == 446000000 && sm.view.ch.tx_hz == 451000000);
++	run(200);
++	req(RREQ_PTT, 1);
++	CHECK(sm.view.state == RS_TX && hw.tx_hz == 446000000);
++	req(RREQ_PTT, 0);
++	run(500);
++	CHECK(sm.view.reverse && hw.rx_hz == 451000000);
++	req(RREQ_REVERSE, 0);
++	CHECK(!sm.view.reverse && hw.rx_hz == 446000000);
++	req(RREQ_REVERSE, 1);
++	req(RREQ_VFO_SET, 447000000);		// a new frequency ends it, the shift stays
++	CHECK(!sm.view.reverse && hw.rx_hz == 447000000 && sm.view.ch.tx_hz == 452000000);
++	req(RREQ_REVERSE, 1);
++	req(RREQ_VFO_TX, 0);			// and so does a new shift
++	CHECK(!sm.view.reverse && hw.rx_hz == 447000000);
++	req(RREQ_VFO_TX, 452000000);
++	req(RREQ_REVERSE, 1);
++	req(RREQ_MODE, RADIO_MODE_DMR);
++	CHECK(!sm.view.reverse && hw.rx_hz == 447000000);
++	req(RREQ_REVERSE, 1);			// FM only
++	CHECK(!sm.view.reverse);
++	req(RREQ_MODE, RADIO_MODE_FM);
++	req(RREQ_REVERSE, 1);
++	req(RREQ_SCAN, RSCAN_TOGGLE);
++	CHECK(!sm.view.reverse);
++	req(RREQ_SCAN, RSCAN_CANCEL);
++	req(RREQ_REVERSE, 1);
++	req(RREQ_VFO, 0);			// the channel
++	CHECK(!sm.view.reverse && hw.rx_hz == sm.view.ch.rx_hz);
++}
++#endif
++
  int main(int argc, char **argv)
  {
 +#if CONFIG_SIDE_MENU
@@ -2386,6 +2603,7 @@ index 2b0cb71..f1e424a 100644
 +	run(200);
 +	test_side_save();
 +	test_side_ab();
++	test_side_reverse();
 +	printf("# radioCoreTestSide: %d checks, %s\n", checks, failures ? "FAILED" : "PASSED");
 +	return failures != 0;
 +#endif
@@ -2472,7 +2690,7 @@ index 12cf241..5d4d914 100644
  #endif
  
 diff --git a/tests/host/sim/ui_sim.c b/tests/host/sim/ui_sim.c
-index 3a4a09b..52a6a77 100644
+index 3a4a09b..827c7cf 100644
 --- a/tests/host/sim/ui_sim.c
 +++ b/tests/host/sim/ui_sim.c
 @@ -64,6 +64,8 @@
@@ -2539,9 +2757,19 @@ index 3a4a09b..52a6a77 100644
  };
  
  #if CONFIG_DMR_CRC_DIAG
-@@ -1554,6 +1570,9 @@ static uint8_t sim_bcast_step(void)
+@@ -1551,9 +1567,19 @@ static uint8_t sim_bcast_step(void)
+ {
+ 	return ui_svc_setting_get(UI_SET_BCAST_STEP) == 100 ? RADIO_BCAST_STEP_100 : RADIO_BCAST_STEP_200_ODD;
+ }
++#if CONFIG_SIDE_MENU
++static uint32_t sim_rev[2];
++#endif
  static void changed(void)
  {
++#if CONFIG_SIDE_MENU
++	if (view.ch.rx_hz != sim_rev[0] || view.ch.tx_hz != sim_rev[1] || view.ch.mode != RADIO_MODE_FM)
++		view.reverse = false;	// as the core does on any other frequency
++#endif
  	view.bcast = radio_bcast_band(view.ch.rx_hz);
 +#if CONFIG_SIDE_MENU
 +	view.am = view.vfo_am || radio_am_channel(&view.ch);
@@ -2549,7 +2777,7 @@ index 3a4a09b..52a6a77 100644
  	view.vfo_step_hz = sim_step == 833 ? 8333u : sim_step > 0 ? (uint32_t)sim_step * 10u :
  			   view.ch.mode == RADIO_MODE_DSTAR ? 6250u :
  			   view.ch.bw == RADIO_BW_25K ? 25000u : 12500u;
-@@ -1735,8 +1754,37 @@ void radio_req_vfo(bool on)
+@@ -1735,8 +1761,37 @@ void radio_req_vfo(bool on)
  	t3_view();
  #endif
  }
@@ -2587,7 +2815,7 @@ index 3a4a09b..52a6a77 100644
  	view.vfo = on;
  	if (on) {
  		memset(&view.ch, 0, sizeof view.ch);
-@@ -1794,6 +1842,10 @@ void radio_req_vfo_step(int8_t dir)
+@@ -1794,6 +1849,10 @@ void radio_req_vfo_step(int8_t dir)
  void radio_req_vfo_set(uint32_t hz)
  {
  	retune();
@@ -2598,7 +2826,7 @@ index 3a4a09b..52a6a77 100644
  	sim_vfo_rx(hz);
  	if (!view.vfo)
  		sim_vfo(true);
-@@ -1801,17 +1853,29 @@ void radio_req_vfo_set(uint32_t hz)
+@@ -1801,17 +1860,29 @@ void radio_req_vfo_set(uint32_t hz)
  	view.ch.tx_hz = vfo_tx_hz;
  	changed();
  }
@@ -2636,7 +2864,23 @@ index 3a4a09b..52a6a77 100644
  		radio_req_vfo(fm_key_vfo);
  	} else {
  		fm_key_on = true;
-@@ -3158,6 +3222,14 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
+@@ -2005,6 +2076,15 @@ void radio_req_squelch(int8_t dir)
+ 		set_temp(RADIO_TEMP_SQUELCH);
+ 	changed();
+ }
++#if CONFIG_SIDE_MENU
++void radio_req_reverse(bool on)
++{
++	sim_rev[0] = view.ch.rx_hz;
++	sim_rev[1] = view.ch.tx_hz;
++	view.reverse = on;
++	changed();
++}
++#endif
+ void radio_req_talkaround(bool on)
+ {
+ 	view.talkaround = on;
+@@ -3158,6 +3238,14 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
  	board.side_keys = maps[map].side;
  	board.side_key_names = maps[map].names;
  	board.side_key_count = maps[map].side_n;
@@ -2651,7 +2895,7 @@ index 3a4a09b..52a6a77 100644
  	board.caps = maps[map].caps;
  	board.bcast = NULL;
  	board.dmr = NULL;
-@@ -3178,7 +3250,7 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
+@@ -3178,7 +3266,7 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
  	vfo_mode = RADIO_MODE_FM;	// a fresh VFO
  	vfo_cc = vfo_ts = 1;
  	vfo_bw = RADIO_BW_25K;
@@ -2660,7 +2904,7 @@ index 3a4a09b..52a6a77 100644
  	fm_key_station = 0;
  	vfo_rx_hz = vfo_tx_hz = 146520000;
  	sim_receivers = 1;
-@@ -3191,6 +3263,9 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
+@@ -3191,6 +3279,9 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
  	view.vfo_step_hz = 12500;
  	view.tot_s = 180;
  	view.rssi_dbm = -95;
@@ -2670,7 +2914,7 @@ index 3a4a09b..52a6a77 100644
  	view.source = CODEPLUG_OPENFW;
  	view.dmr.own_id = 9996543;
  	view.zone_index = 0;
-@@ -3382,6 +3457,9 @@ static const struct { const char *name; uint8_t action; } keys[] = {
+@@ -3382,6 +3473,9 @@ static const struct { const char *name; uint8_t action; } keys[] = {
  	{ "dgid+", ACT_DGID_UP }, { "dgid-", ACT_DGID_DOWN },	// side keys set to DG-ID up / down
  #endif
  	{ "volkey", ACT_VOLUME },
@@ -2680,7 +2924,7 @@ index 3a4a09b..52a6a77 100644
  	{ "0", ACT_DIGIT_0 }, { "1", ACT_DIGIT_1 }, { "2", ACT_DIGIT_2 }, { "3", ACT_DIGIT_3 }, { "4", ACT_DIGIT_4 },
  	{ "5", ACT_DIGIT_5 }, { "6", ACT_DIGIT_6 }, { "7", ACT_DIGIT_7 }, { "8", ACT_DIGIT_8 }, { "9", ACT_DIGIT_9 },
  };
-@@ -3390,7 +3468,8 @@ static bool on_map(uint8_t action, bool lng)
+@@ -3390,7 +3484,8 @@ static bool on_map(uint8_t action, bool lng)
  {
  	if ((action >= ACT_POWER && action <= ACT_VOLUME) || action == ACT_VFO_TOGGLE || action == ACT_DUAL_WATCH ||
  	    action == ACT_AB || action == ACT_TALK_TARGET || action == ACT_TALK_LABEL || action == ACT_DMR_REPLAY ||
@@ -2690,7 +2934,7 @@ index 3a4a09b..52a6a77 100644
  		// any side key can be set to send these; the few-key map has none, but a radio with side keys and no QUICK key
  		// is the case the key lock needs on it
  		return board.side_key_count != 0 || cur_map == SIM_MAP_F;
-@@ -3762,6 +3841,27 @@ static bool run_token(char *t, char *err, size_t len)
+@@ -3762,6 +3857,27 @@ static bool run_token(char *t, char *err, size_t len)
  		advance(100);
  		return true;
  	}
@@ -2718,7 +2962,7 @@ index 3a4a09b..52a6a77 100644
  #endif
  	if (strcmp(t, "long") == 0)
  		return press(arg, true, err, len);
-@@ -4420,6 +4520,18 @@ static bool run_token(char *t, char *err, size_t len)
+@@ -4420,6 +4536,18 @@ static bool run_token(char *t, char *err, size_t len)
  		return true;
  	}
  	if (strcmp(t, "splash") == 0) {		// the boot screen (last in a script: nothing redraws over it)
@@ -2737,7 +2981,7 @@ index 3a4a09b..52a6a77 100644
  		if (arg != NULL && strcmp(arg, "loader") == 0) {	// the stub entry's (stub_entry.c show_banner)
  			ui_draw_builtin_splash(board.name, "a1b2c3d4", tr(STUB_ENTRY_LINE1), tr(STUB_ENTRY_LINE2));
  			return true;
-@@ -4726,3 +4838,111 @@ bool sim_run(const char *script, char *err, size_t err_len)
+@@ -4726,3 +4854,111 @@ bool sim_run(const char *script, char *err, size_t err_len)
  	(void)cur_map;
  	return true;
  }

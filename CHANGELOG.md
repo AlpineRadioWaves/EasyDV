@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.7
+
+- REVERSE in FM: hold # to hear the repeater's input, hold it again to go back. The frequencies are swapped, so PTT is on the
+  repeater's output. Another channel, frequency, shift or mode ends it, and the channel itself is not changed.
+- The RX tone is ignored in REVERSE, so every station on the input is heard.
+- The HOLD KEY list (hold 5) shows it: DMR TG / FM REVERSE.
+
 ## 0.9.6
 
 - SHIFT has -5 and +5 MHz in its list, the 70 cm repeater shift in the USA. P1 / P2 step through it too, # changes the sign.
