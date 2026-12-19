@@ -89,6 +89,10 @@ const TXT = {
     id_done: n => `Fertig: ${n} Einträge geschrieben und geprüft.`,
     id_dropped: n => `${n} hatten keinen Platz mehr.`,
     ide_failed: e => `Abgebrochen (${e}). Das Funkgerät hat jetzt möglicherweise keine ID-Datenbank. Einfach noch einmal schreiben.`,
+    k_7h_l: "7 lang",
+    k_7h: "Nächste Leistungsstufe: L-, L, M, M+, H",
+    k_8h_l: "8 lang",
+    k_8h: "Zwischen VFO A und VFO B umschalten, jeder mit eigener Betriebsart und Frequenz",
   },
   en: {
     site_sub: "Multimode firmware for the Baofeng DM-32UV",
@@ -178,6 +182,10 @@ const TXT = {
     id_done: n => `Done: ${n} entries written and checked.`,
     id_dropped: n => `${n} didn't fit.`,
     ide_failed: e => `Stopped (${e}). The radio may have no ID database now. Just write it again.`,
+    k_7h_l: "7 held",
+    k_7h: "Next power level: L-, L, M, M+, H",
+    k_8h_l: "8 held",
+    k_8h: "Switch between VFO A and VFO B, each with its own mode and frequency",
   },
   fr: {
     site_sub: "Firmware multimode pour le Baofeng DM-32UV",
@@ -267,6 +275,10 @@ const TXT = {
     id_done: n => `Terminé : ${n} entrées écrites et vérifiées.`,
     id_dropped: n => `${n} n'avaient plus de place.`,
     ide_failed: e => `Interrompu (${e}). Le poste n'a peut-être plus de base d'ID. Relancez simplement l'écriture.`,
+    k_7h_l: "7 long",
+    k_7h: "Niveau de puissance suivant : L-, L, M, M+, H",
+    k_8h_l: "8 long",
+    k_8h: "Basculer entre VFO A et VFO B, chacun avec son mode et sa fréquence",
   },
   es: {
     site_sub: "Firmware multimodo para el Baofeng DM-32UV",
@@ -356,6 +368,10 @@ const TXT = {
     id_done: n => `Listo: ${n} entradas escritas y comprobadas.`,
     id_dropped: n => `${n} no cabían.`,
     ide_failed: e => `Interrumpido (${e}). Puede que la radio no tenga ahora base de ID. Vuelve a escribirla.`,
+    k_7h_l: "7 largo",
+    k_7h: "Siguiente nivel de potencia: L-, L, M, M+, H",
+    k_8h_l: "8 largo",
+    k_8h: "Cambiar entre VFO A y VFO B, cada uno con su modo y su frecuencia",
   },
   pt: {
     site_sub: "Firmware multimodo para o Baofeng DM-32UV",
@@ -445,6 +461,10 @@ const TXT = {
     id_done: n => `Concluído: ${n} entradas gravadas e verificadas.`,
     id_dropped: n => `${n} não couberam.`,
     ide_failed: e => `Interrompido (${e}). O rádio pode estar agora sem base de ID. Basta gravar de novo.`,
+    k_7h_l: "7 longo",
+    k_7h: "Nível de potência seguinte: L-, L, M, M+, H",
+    k_8h_l: "8 longo",
+    k_8h: "Alternar entre VFO A e VFO B, cada um com o seu modo e a sua frequência",
   },
   ru: {
     site_sub: "Многорежимная прошивка для Baofeng DM-32UV",
@@ -534,6 +554,10 @@ const TXT = {
     id_done: n => `Готово: записано и проверено ${n}.`,
     id_dropped: n => `Не поместилось: ${n}.`,
     ide_failed: e => `Прервано (${e}). Возможно, в рации сейчас нет базы ID. Просто запишите её ещё раз.`,
+    k_7h_l: "7 долго",
+    k_7h: "Следующий уровень мощности: L-, L, M, M+, H",
+    k_8h_l: "8 долго",
+    k_8h: "Переключение между VFO A и VFO B, у каждого свой режим и своя частота",
   },
   zh: {
     site_sub: "宝锋 DM-32UV 多模式固件",
@@ -623,6 +647,10 @@ const TXT = {
     id_done: n => `完成：已写入并校验 ${n} 条。`,
     id_dropped: n => `${n} 条放不下。`,
     ide_failed: e => `已中断（${e}）。电台现在可能没有 ID 数据库，请重新写入。`,
+    k_7h_l: "长按 7",
+    k_7h: "下一个功率等级：L-、L、M、M+、H",
+    k_8h_l: "长按 8",
+    k_8h: "在 VFO A 与 VFO B 之间切换，各有自己的模式和频率",
   },
   ja: {
     site_sub: "Baofeng DM-32UV 用マルチモードファームウェア",
@@ -712,6 +740,10 @@ const TXT = {
     id_done: n => `完了：${n} 件を書き込み、確認しました。`,
     id_dropped: n => `${n} 件は入りませんでした。`,
     ide_failed: e => `中断しました（${e}）。無線機に ID データベースがない状態かもしれません。もう一度書き込んでください。`,
+    k_7h_l: "7 長押し",
+    k_7h: "次の送信出力：L-、L、M、M+、H",
+    k_8h_l: "8 長押し",
+    k_8h: "VFO A と VFO B を切り替え。それぞれ独自のモードと周波数を持ちます",
   },
   ko: {
     site_sub: "Baofeng DM-32UV용 멀티모드 펌웨어",
@@ -801,6 +833,10 @@ const TXT = {
     id_done: n => `완료: ${n}개를 쓰고 확인했습니다.`,
     id_dropped: n => `${n}개는 들어가지 않았습니다.`,
     ide_failed: e => `중단됨 (${e}). 무전기에 지금 ID 데이터베이스가 없을 수 있습니다. 다시 쓰십시오.`,
+    k_7h_l: "7 길게",
+    k_7h: "다음 출력 단계: L-, L, M, M+, H",
+    k_8h_l: "8 길게",
+    k_8h: "VFO A와 VFO B 전환, 각각 고유한 모드와 주파수",
   },
 };
 const LANGS = ["de", "en", "fr", "es", "pt", "ru", "zh", "ja", "ko"];

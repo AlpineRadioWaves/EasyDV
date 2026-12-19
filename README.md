@@ -34,6 +34,8 @@ screen. The radio part, the modems and all the other menus are theirs.
 | 0-9 | type the value. `4 3 8 9 5` and Menu is 438.950 MHz; call signs are typed as on a phone |
 | Menu | open a list, confirm |
 | Menu held | save |
+| 7 held | next power level: L-, L, M, M+, H |
+| 8 held | VFO A / VFO B, each with its own mode, frequencies and values; on a stored channel: to the VFO |
 | 0 held | RECENT: the stations heard last, 50 in all. Menu adds or changes a call sign, or deletes entries |
 | Back | delete a digit, go back |
 | Back held | switch between VFO and the stored channel (MEMORY); in a menu: back to Home |

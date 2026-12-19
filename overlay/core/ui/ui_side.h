@@ -14,7 +14,7 @@
 #if CONFIG_SIDE_MENU
 // What the radio forgets when it is switched off, kept in the codeplug's settings area. Little endian, packed by hand
 #define SIDE_MODES	7
-#define SIDE_KV_KEY	0x7E01u
+#define SIDE_KV_KEY	0x7E01u		// VFO A; VFO B the next
 #define SIDE_KV_VERSION	1u
 #define SIDE_KV_LEN	(2u + SIDE_MODES * 8u + 12u + 12u + 10u + 24u)
 
@@ -55,6 +55,6 @@ void ui_side_menu_step(int dir);		// SK1 (-1) and SK2 (+1)
 bool ui_svc_side_save(const channel_t *ch, uint16_t number, uint16_t zone, uint32_t tg);
 // The channel the last save wrote, once (0 none), and the zone a new one went to, else SIDE_ZONE_NEW
 uint16_t ui_svc_side_saved(uint16_t *zone);
-bool ui_svc_side_store(const uint8_t *rec, uint16_t len);
+bool ui_svc_side_store(const uint8_t *rec, uint16_t len);	// two records of SIDE_KV_LEN
 #endif
 #endif

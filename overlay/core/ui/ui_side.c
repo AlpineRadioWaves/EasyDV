@@ -84,6 +84,8 @@ static struct {
 	uint32_t nav_ms, tap_ms, hold_ms, change_ms;
 	uint32_t now;
 	uint32_t rx[SIDE_MODES], tx[SIDE_MODES];	// each mode's own frequencies
+	uint8_t ab;		// the VFO that rx, tx and the radio's P25, NXDN, M17 and D-STAR values belong to: 0 A, 1 B
+	uint8_t rec[2][SIDE_KV_LEN];	// both VFOs' values as stored; [ab] is as old as the last store
 } sd;
 #ifdef UI_ZONE_WORK_SECTION
 __attribute__((section(UI_ZONE_WORK_SECTION)))
@@ -261,6 +263,13 @@ static bool to_vfo(const radio_view_t *v)
 }
 
 static void enter_vfo(const radio_view_t *v);
+static void pack(void);
+static void unpack(void);
+
+static void toast_vfo(uint8_t ab)
+{
+	ui_toast(ab ? "VFO B" : "VFO A");
+}
 
 // The mode the side menu rests on: its own frequencies come back with it
 static void settle(const radio_view_t *v)
@@ -306,7 +315,7 @@ void ui_side_vfo_toggle(const radio_view_t *v)
 	sd.cur = 0;
 	if (sd.pending && sd.nav < SIDE_MODES && v->ch.mode != nav_mode[sd.nav]) {
 		settle(v);		// the mode scrolled to comes up in the VFO
-		ui_toast("VFO");
+		toast_vfo(sd.ab);
 		return;
 	}
 	sd.pending = false;
@@ -317,11 +326,11 @@ void ui_side_vfo_toggle(const radio_view_t *v)
 	}
 	if (!v->vfo) {
 		enter_vfo(v);
-		ui_toast("VFO");
+		toast_vfo(sd.ab);
 	} else if (sd.src != 0) {
 		sd.src = 0;
 		changed();
-		ui_toast("VFO");
+		toast_vfo(sd.ab);
 	} else if (v->zone_size == 0) {
 		ui_toast("NO CHANNELS");
 	} else {
@@ -329,6 +338,40 @@ void ui_side_vfo_toggle(const radio_view_t *v)
 		ui_toast("MEMORY");
 	}
 	ui_dirty();
+}
+
+// Holding 8: from VFO A to B and back, each with its own mode, frequencies and values. On a channel: into the VFO used
+// last
+static void ab_key(const radio_view_t *v)
+{
+	if (v->state == RS_TX)
+		return;
+	if (!v->vfo) {
+		ui_side_vfo_toggle(v);
+		return;
+	}
+	close_all();
+	sd.keys = sd.pending = false;
+	sd.cur = 0;
+	sd.src = 0;
+	pack();
+	sd.ab ^= 1u;
+	unpack();
+	radio_req_vfo_other();
+	sd.hold_ms = sd.now + HOLD_MS;	// then the menu follows to its mode (tick)
+	sd.nav = mode_nav(v->ch.mode);
+	changed();
+	toast_vfo(sd.ab);
+}
+
+// Holding 7: the next power level, from the highest back to the lowest
+static void power_key(const radio_view_t *v)
+{
+	if (v->state == RS_TX || board.power_count == 0)
+		return;
+	uint8_t next = (uint8_t)((v->power + 1u) % board.power_count);
+	radio_req_power(1);
+	toast2("POWER ", ui_power_name(next, v->ch.tx_hz));
 }
 
 void ui_side_menu_step(int dir)
@@ -356,11 +399,11 @@ static uint32_t get32(const uint8_t *p)
 	return p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
 }
 
-static void store(void)
+// The VFO in use into its record
+static void pack(void)
 {
-	uint8_t b[SIDE_KV_LEN];
-	uint8_t *p = b;
-	memset(b, 0, sizeof b);
+	uint8_t *p = sd.rec[sd.ab];
+	memset(p, 0, SIDE_KV_LEN);
 	*p++ = SIDE_KV_VERSION;
 	*p++ = sd.nav;
 	for (int i = 0; i < SIDE_MODES; i++) {
@@ -396,18 +439,26 @@ static void store(void)
 		memcpy(p + 8 * i, r.call[i], strlen(r.call[i]));
 #endif
 	(void)m;
-	if (ui_svc_side_store(b, sizeof b))
+}
+
+static void store(void)
+{
+	pack();
+	if (ui_svc_side_store(sd.rec[0], sizeof sd.rec))
 		sd.changed = false;
 	else
 		sd.change_ms = sd.now;	// a write is going on: later
 }
 
-static void load(void)
+static void load(const radio_view_t *v)
 {
-	uint8_t b[SIDE_KV_LEN];
 	sd.loaded = true;
-	int n = codeplug_kv_get(SIDE_KV_KEY, b, sizeof b);
-	if (n != (int)sizeof b || b[0] != SIDE_KV_VERSION) {
+	sd.ab = v->vfo_index & 1u;
+	for (uint16_t i = 0; i < 2; i++)
+		if (codeplug_kv_get((uint16_t)(SIDE_KV_KEY + i), sd.rec[i], SIDE_KV_LEN) != (int)SIDE_KV_LEN ||
+		    sd.rec[i][0] != SIDE_KV_VERSION)
+			sd.rec[i][0] = 0;	// none
+	if (sd.rec[0][0] == 0 && sd.rec[1][0] == 0) {
 		// The first start: hear every talkgroup, as nothing is programmed that could pick them
 #if CONFIG_DMR
 		ui_svc_setting_set(UI_SET_HEAR_ALL_DEFAULT, 1);
@@ -415,7 +466,16 @@ static void load(void)
 #endif
 		return;
 	}
-	const uint8_t *p = b + 2;
+	unpack();
+}
+
+// The record of the VFO in use into the radio. One never used starts with the values there are, on its own frequency
+static void unpack(void)
+{
+	memset(sd.rx, 0, sizeof sd.rx);
+	if (sd.rec[sd.ab][0] == 0)
+		return;
+	const uint8_t *p = sd.rec[sd.ab] + 2;
 	for (int i = 0; i < SIDE_MODES; i++, p += 8) {
 		uint32_t rx = get32(p), tx = get32(p + 4);
 		if (board_in_band(rx, false)) {
@@ -1421,6 +1481,10 @@ bool ui_side_key(const radio_view_t *v, const input_event_t *ev)
 		settle(v);
 	if (ev->action >= ACT_DIGIT_0 && ev->action <= ACT_DIGIT_9) {
 		int d = ev->action - ACT_DIGIT_0;
+		if (ev->gesture == GESTURE_LONG && d == 7 && !sd.typing)
+			power_key(v);
+		if (ev->gesture == GESTURE_LONG && d == 8 && !sd.typing)
+			ab_key(v);
 		if (ev->gesture == GESTURE_LONG && d == 0 && !sd.typing) {
 			close_all();
 			ui_push(SCR_RECENT, 0);		// the stations heard
@@ -1538,7 +1602,7 @@ void ui_side_tick(const radio_view_t *v, uint32_t now_ms)
 	if (v->ch.rx_hz == 0)
 		return;			// the radio core hasn't published yet
 	if (!sd.loaded) {
-		load();
+		load(v);
 		sd.nav = mode_nav(v->ch.mode);
 		ui_dirty();
 	}
@@ -1549,6 +1613,13 @@ void ui_side_tick(const radio_view_t *v, uint32_t now_ms)
 			ui_dirty();
 		}
 	} else if ((int32_t)(now_ms - sd.hold_ms) >= 0) {
+		if (v->vfo && (v->vfo_index & 1u) != sd.ab) {	// dual watch left the other one in use
+			pack();
+			sd.ab = v->vfo_index & 1u;
+			unpack();
+			sd.hold_ms = now_ms + HOLD_MS;
+			return;
+		}
 		if (v->vfo) {
 			if (sd.rx[at] != v->ch.rx_hz || sd.tx[at] != v->ch.tx_hz) {
 				sd.rx[at] = v->ch.rx_hz;
@@ -1665,7 +1736,7 @@ void ui_side_strip(const radio_view_t *v, radio_state_t st, const char *mode, in
 	} else if (ui_st.scanning) {
 		sb_str(&b, " SCAN");
 	} else if (v->vfo && sd.src == 0) {
-		sb_str(&b, " VFO");
+		sb_str(&b, v->vfo_index ? " VFO B" : " VFO A");
 	} else {
 		sb_str(&b, " CH");
 		sb_u32(&b, v->vfo ? sd.src : v->channel_number, 1);
@@ -2137,7 +2208,7 @@ void __attribute__((noinline)) ui_side_quick_draw(const radio_view_t *v)
 	gfx_clear(C_BK);
 	ui_side_strip(v, v->state, NULL, top - 2);
 	gfx_text(lf, 4, mid(top, 20, lf), "QUICK", C_OR);
-	str_copy(t, sizeof t, v->vfo ? "VFO" : v->ch.name);
+	str_copy(t, sizeof t, v->vfo ? (v->vfo_index ? "VFO B" : "VFO A") : v->ch.name);
 	ui_side_upper(t);
 	text_right(lf, w - 4, mid(top, 20, lf), t, C_GR);
 	top += 20;

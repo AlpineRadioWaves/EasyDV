@@ -52,6 +52,17 @@ static const struct { const char *name, *script; } flows[] = {
 	{ "holding # on SETUP", "menu- wait:300 long:ctx expect:toast=NOT_IN_USE" },
 	{ "holding # on ZONES", "menu- menu- wait:700 long:ctx expect:toast=NOT_IN_USE" },
 	{ "holding # on CHAN", "menu- menu- menu- wait:700 long:ctx expect:toast=NOT_IN_USE" },
+	{ "holding 7 walks the powers", "expect:power=1 long:7 expect:power=2 expect:toast=POWER_M long:7 long:7 expect:power=4 "
+	  "long:7 expect:power=0 expect:toast=POWER_L- expect:writes=0" },
+	{ "holding 8: A and B keep their own mode and frequency", "menu+ menu+ wait:900 4 3 3 5 ok wait:900 "
+	  "expect:shows=FM_VFO_A long:8 wait:200 expect:toast=VFO_B wait:900 expect:shows=VFO_B menu+ "
+	  "wait:900 1 4 5 5 ok wait:900 expect:shows=M17_VFO_B expect:freq=145500000 long:8 wait:900 expect:shows=FM_VFO_A "
+	  "expect:freq=433500000 long:8 wait:900 expect:shows=M17_VFO_B expect:freq=145500000 expect:writes=0" },
+	{ "each VFO keeps every mode's frequency", "menu+ menu+ wait:900 4 3 3 5 ok wait:900 menu+ wait:900 1 4 5 2 ok wait:900 "
+	  "long:8 wait:900 4 3 1 ok wait:900 long:8 wait:900 expect:freq=145200000 menu- wait:900 expect:freq=433500000" },
+	{ "holding 8 on a channel goes to the VFO", "long:8 wait:900 expect:vfo=1 expect:shows=VFO_A" },
+	{ "holding 8 on SETUP", "menu- wait:300 long:8 wait:900 expect:vfo=1 expect:shows=TIMESLOT" },
+	{ "no switch while a value is typed", "4 3 long:8 long:7 wait:200 expect:vfo=0 expect:power=1" },
 	{ "QUICK 1 walks all five powers", "quick expect:power=1 1 expect:power=2 1 expect:power=3 expect:toast=Power_M+ 1 "
 	  "expect:power=4 expect:toast=Power_H 1 expect:power=0 expect:toast=Power_L- 1 expect:power=1 expect:writes=0" },
 	{ "QUICK 0 opens the settings", "quick 0 wait:200 expect:shows=SETTINGS expect:shows=TALK_&_LISTEN" },

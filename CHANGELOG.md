@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0
+
+- Holding 8 switches between VFO A and VFO B. Each has its own mode, frequency per mode, talkgroup, tones, power and
+  other values, also after a restart. The top line says which one is in use.
+- Holding 7 goes to the next power level.
+
 ## 0.4.1
 
 - QUICK > 1 POWER walks all five levels, L-, L, M, M+ and H, as the mode's page does. It skipped L- and M+.
