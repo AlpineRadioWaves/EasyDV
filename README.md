@@ -36,7 +36,7 @@ screen. The radio part, the modems and all the other menus are theirs.
 | Menu held | save |
 | 2 held | FM RADIO (broadcast), again: AIR BAND, again: FM RADIO. Back ends them |
 | 5 held | list of what every key does when it is held |
-| 6 held | S meter with a needle on / off |
+| 6 held | S meter with a needle, again: audio waterfall (FM), again: off |
 | 7 held | next power level: L-, L, M, M+, H |
 | 8 held | A / B. Each is on its VFO or on a stored channel, with its own mode, frequencies and values |
 | 0 held | RECENT: the stations heard last, 50 in all. Menu adds or changes a call sign, or deletes entries |
@@ -64,6 +64,15 @@ The SHIFT list has 0.6, 5 and 7.6 MHz, up and down. 5 MHz is the usual one on 70
 Hold 2. Type the frequency (`9 9 9` and Menu is 99.9 MHz) or step it with P1 / P2. Hold Menu to save the station; it gets
 the name it sends by RDS. The stations, 20 at most, stand under the frequency: Down goes there, Menu tunes, P1 / P2 go
 to the previous / next one, the digits type another name, and holding Menu offers to delete it.
+
+## Audio waterfall
+
+![The audio waterfall in FM](docs/fall.png)
+
+Hold 6 twice on an FM channel or VFO. It shows the received audio from 0 to 4 kHz, the newest at the top, and measures the
+band the audio takes: what is within 26 dB of its strongest part. This is the audio after the FM demodulator, not the
+bandwidth on the air. It stands still while the squelch is closed. Digital modes, the air band and FM RADIO don't hand over
+this audio: the S meter shows there. While it is on, the receiver doesn't sleep to save battery.
 
 ## Air band
 

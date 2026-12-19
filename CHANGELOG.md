@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.8
+
+- Audio waterfall in FM: hold 6 for the S meter, again for the waterfall, again for neither. It shows the received audio
+  from 0 to 4 kHz and measures the band it takes.
+
 ## 0.9.7
 
 - REVERSE in FM: hold # to hear the repeater's input, hold it again to go back. The frequencies are swapped, so PTT is on the

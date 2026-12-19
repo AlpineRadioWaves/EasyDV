@@ -9,7 +9,7 @@
 //   Back             delete, cancel, leave
 //   hold 7 / hold 8  the next power / the other one of A and B
 //   hold Back        between the VFO and the channel
-//   hold 6           the needle meter on and off
+//   hold 6           the needle meter, the audio waterfall (FM), off
 //   hold 5           the list of what the held keys do
 //   hold 2           the broadcast FM radio on and off
 //   #                the shift's sign;  *  A-F in a NAC, else quick settings
@@ -31,6 +31,7 @@
 #include "input/keyassign.h"
 #include "radio/radio_bcast.h"
 #include "radio/radio_am.h"
+#include "radio/audio_fall.h"
 #include "radio/tones.h"
 
 #define SETTLE_MS	400u	// the side menu rests on a mode this long before the radio goes there
@@ -120,6 +121,7 @@ static struct {
 	uint16_t air_ch;	// the channel there, in 5 kHz as it is called; kept for the next time
 	int16_t needle;		// where the meter's needle is, 1/8 dBm
 	uint32_t needle_ms;
+	uint32_t fall;		// the waterfall's row drawn last
 	int16_t floor, floor_top;	// the noise measured, dBm; the highest reading in this second
 	uint32_t floor_hz, floor_ms;	// the frequency it is for, when this second began
 	uint8_t floor_n;	// seconds it has been higher
@@ -605,7 +607,21 @@ static void fm_step(const radio_view_t *v, int dir)
 
 // --- the needle meter ---
 
-bool ui_side_meter(void) { return (sd.fm[2] & 1u) != 0 && sd.nav < SIDE_MODES && !ui_st.dual.on; }
+bool ui_side_meter(void)
+{
+	return (sd.fm[2] & (SIDE_FM_METER | SIDE_FM_FALL)) != 0 && sd.nav < SIDE_MODES && !ui_st.dual.on;
+}
+
+// The waterfall needs the receive audio, which only the FM receiver hands over. Elsewhere the needle stands in for it
+static bool fall_here(const radio_view_t *v)
+{
+	return AUDIO_FALL && v->ch.mode == RADIO_MODE_FM && !v->am && !radio_page(v) && !ui_st.scanning;
+}
+
+static bool fall_shown(const radio_view_t *v)
+{
+	return ui_side_meter() && (sd.fm[2] & SIDE_FM_FALL) != 0 && fall_here(v);
+}
 
 // The level without the receiver's own noise: it reports both together, so an empty frequency would show several S. Up to
 // 4 dB over the noise is nothing, from 12 dB the reading stands as it is
@@ -662,9 +678,17 @@ static void meter_key(const radio_view_t *v)
 		sd.nav = mode_nav(v->ch.mode);
 		sd.cur = 0;
 	}
-	sd.fm[2] ^= 1u;
+	if ((sd.fm[2] & (SIDE_FM_METER | SIDE_FM_FALL)) == 0) {
+		sd.fm[2] |= SIDE_FM_METER;
+		ui_toast("S METER ON");
+	} else if ((sd.fm[2] & SIDE_FM_FALL) == 0 && fall_here(v)) {
+		sd.fm[2] = (uint8_t)((sd.fm[2] & ~SIDE_FM_METER) | SIDE_FM_FALL);
+		ui_toast("WATERFALL ON");
+	} else {
+		ui_toast(fall_shown(v) ? "WATERFALL OFF" : "S METER OFF");
+		sd.fm[2] &= (uint8_t)~(SIDE_FM_METER | SIDE_FM_FALL);
+	}
 	sd.needle = METER_MIN * 8;
-	ui_toast((sd.fm[2] & 1u) ? "S METER ON" : "S METER OFF");
 	fm_store();
 }
 
@@ -678,6 +702,14 @@ static void hints_toggle(void)
 // Up fast and down slowly, as a needle goes
 static void meter_tick(const radio_view_t *v, uint32_t now)
 {
+#if AUDIO_FALL
+	bool fall = fall_shown(v);
+	audio_fall_want(fall);
+	if (fall && audio_fall_serial() != sd.fall) {
+		sd.fall = audio_fall_serial();
+		ui_dirty();
+	}
+#endif
 	if (!ui_side_meter())
 		return;
 	floor_tick(v, now);
@@ -2871,7 +2903,7 @@ static const char *key_fn_text(uint8_t row)
 // --- holding 5: what every key does when it is held ---
 
 static const struct { const char *key, *what; } held[] = {
-	{ "0", "RECENT CALLS" }, { "2", "FM RADIO / AIR BAND" }, { "5", "THIS LIST" }, { "6", "S METER" }, { "7", "NEXT POWER" }, { "8", "A / B" },
+	{ "0", "RECENT CALLS" }, { "2", "FM RADIO / AIR BAND" }, { "5", "THIS LIST" }, { "6", AUDIO_FALL ? "S METER / WATERFALL" : "S METER" }, { "7", "NEXT POWER" }, { "8", "A / B" },
 	{ "*", "LOCK KEYS" }, { "#", "DMR TG / FM REVERSE" }, { "MENU", "SAVE CHANNEL" }, { "BACK", "VFO / MEMORY" },
 };
 #define HELD_ROWS	(sizeof held / sizeof held[0])
@@ -3036,6 +3068,66 @@ static void __attribute__((noinline)) draw_meter(const radio_view_t *v, int y, i
 			gfx_fill(x0 + (x1 - x0) * i / n - 1, y0 - i, 3, 1, C_OR);
 }
 
+#if AUDIO_FALL
+static color_t half(color_t a, color_t b)
+{
+	return (color_t)(((a >> 11) + (b >> 11)) / 2 << 11 | (((a >> 5) & 63) + ((b >> 5) & 63)) / 2 << 5 | ((a & 31) + (b & 31)) / 2);
+}
+
+static void sb_khz(sbuf_t *b, uint32_t hz)
+{
+	sb_u32(b, (hz + 50u) / 1000u, 1);
+	sb_chr(b, '.');
+	sb_u32(b, (hz + 50u) / 100u % 10u, 1);
+}
+
+// The audio from 0 to 4 kHz, the newest row at the top, and the band it takes
+static void __attribute__((noinline)) draw_fall(int y, int h)
+{
+	const font_t *f = ui_layout.tiny;
+	const int cw = 2, x0 = BOX_X + 4, fy = y + f->h + 1, ay = fy + (int)AUDIO_FALL_ROWS, cols = (int)AUDIO_FALL_COLS;
+	const color_t m = half(C_AM, C_OR);
+	const color_t pal[AUDIO_FALL_LEVELS] = { C_BK, C_AM, C_AM, m, m, C_OR, C_OR, C_WH };
+	uint16_t lo, hi;
+	char t[24];
+	sbuf_t b;
+	gfx_fill(BOX_X, y, gfx_width() - BOX_X, h, C_PN);
+	gfx_fill(x0, fy, cols * cw, (int)AUDIO_FALL_ROWS, C_BK);
+	for (int r = 0; r < (int)AUDIO_FALL_ROWS; r++) {
+		for (int c = 0, from; c < cols;) {
+			color_t p = pal[audio_fall_at((uint8_t)r, (uint8_t)c)];
+			for (from = c++; c < cols && pal[audio_fall_at((uint8_t)r, (uint8_t)c)] == p; c++)
+				;
+			if (p != C_BK)
+				gfx_fill(x0 + from * cw, fy + r, (c - from) * cw, 1, p);
+		}
+	}
+	for (int k = 1; k < 4; k++) {	// the scale, kHz
+		int x = x0 + k * 1000 * 8 / 375 * cw;
+		sb_init(&b, t, sizeof t);
+		sb_u32(&b, (uint32_t)k, 1);
+		if (k == 3)
+			sb_str(&b, " KHZ");
+		gfx_fill(x, ay, 1, 4, C_WH);
+		gfx_text(f, x - gfx_text_width(f, "1") / 2, ay + 2, t, C_GR);
+	}
+	sb_init(&b, t, sizeof t);
+	if (!audio_fall_running()) {
+		sb_str(&b, "NO AUDIO HERE");
+	} else if (!audio_fall_band(&lo, &hi)) {
+		sb_str(&b, "AUDIO: NO SIGNAL");
+	} else {
+		sb_str(&b, "AUDIO ");
+		sb_khz(&b, lo);
+		sb_chr(&b, '-');
+		sb_khz(&b, hi);
+		sb_str(&b, " KHZ");
+		gfx_fill(x0 + lo * 8 / 375 * cw, ay, (hi - lo) * 8 / 375 * cw, 2, C_GRN);
+	}
+	gfx_text(f, BOX_X + 4, y + 1, t, C_WH);
+}
+#endif
+
 static void draw_fields(const radio_view_t *v, int y, int y1)
 {
 	const font_t *s = ui_layout.tiny;
@@ -3173,8 +3265,14 @@ void __attribute__((noinline)) ui_side_draw(const radio_view_t *v)
 					draw_name(top + NAV_ZONES * rh + 2, rh - 1, v->zone_name, C_GR);
 				}
 			}
-			if (end != heard)
-				draw_meter(v, end, METER_H - 3);
+			if (end != heard) {
+#if AUDIO_FALL
+				if (fall_shown(v))
+					draw_fall(end, METER_H - 3);
+				else
+#endif
+					draw_meter(v, end, METER_H - 3);
+			}
 			draw_heard(v, heard);
 		}
 	} else if (sd.nav == NAV_CHAN) {

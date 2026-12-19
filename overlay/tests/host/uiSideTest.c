@@ -143,6 +143,12 @@ static const struct { const char *name, *script; } flows[] = {
 	  "noise:-101 expect:shows=S0 level:-91 expect:shows=S9 level:-70 expect:shows=S9+23 noise:-104 expect:shows=S0" },
 	{ "the meter: a signal there from the start is no noise", "wait:900 long:6 level:-100 wait:3000 expect:shows=S7" },
 	{ "the meter: a strong carrier no mode receives", "wait:900 long:6 noise:-120 wait:8000 noise:-80 wait:60000 expect:shows=S9+13" },
+	{ "holding 6 on FM: the meter, the waterfall, off", "menu+ menu+ wait:900 4 3 3 5 ok long:6 expect:toast=S_METER_ON noise:-120 expect:shows=S0 "
+	  "long:6 expect:toast=WATERFALL_ON wait:200 expect:shows=AUDIO:_NO_SIGNAL level:-70 wait:3000 expect:shows=2.8_KHZ noise:-120 "
+	  "wait:500 expect:shows=2.8_KHZ long:6 expect:toast=WATERFALL_OFF wait:200 expect:hides=2.8_KHZ expect:writes=0" },
+	{ "the waterfall is FM's: the needle elsewhere", "menu+ menu+ wait:900 long:6 long:6 wait:200 expect:shows=AUDIO:_NO_SIGNAL "
+	  "menu- menu- wait:1500 expect:mode=dmr expect:shows=S0 expect:hides=AUDIO:_NO_SIGNAL menu+ menu+ wait:1500 "
+	  "expect:shows=AUDIO:_NO_SIGNAL sidereload wait:500 expect:shows=AUDIO:_NO_SIGNAL" },
 	{ "the meter on an empty broadcast frequency", "bcast wait:900 long:2 wait:900 long:6 noise:-72 expect:shows=S0 level:-45 "
 	  "expect:shows=S9+48" },
 	{ "the fields scroll above the meter", "wait:900 long:6 down down down down down expect:shows=LISTEN" },

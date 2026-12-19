@@ -32,6 +32,8 @@
 #define SIDE_AIR_LEN	(4u + SIDE_FM_MAX * SIDE_AIR_ROW)
 // In byte 2 of the broadcast ones, beside the S meter (bit 0): no hints on the start screen (SET > START HINTS OFF)
 #define SIDE_FM_NO_HINTS	2u
+#define SIDE_FM_METER		1u
+#define SIDE_FM_FALL		4u	// the waterfall in place of the needle
 
 // The look's colors (Settings > Display > Theme): bg is also the text on the accent, on the hint row and on the pill
 typedef struct {
