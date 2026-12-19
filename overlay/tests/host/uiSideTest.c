@@ -198,6 +198,13 @@ static const struct { const char *name, *script; } flows[] = {
 	{ "QUICK: left and down are less", "quick left ok right right left down ok expect:cc=1" },
 	{ "QUICK: * and Back close it", "quick expect:screen=quick quick expect:screen=home quick back expect:screen=home" },
 	{ "QUICK: the side keys go on in the menu", "quick menu+ expect:screen=home wait:600 expect:mode=dstar" },
+	{ "the air band is AM: its name, its fields, nothing to send", "am menu+ menu+ wait:900 expect:shows=TX_TONE 1 1 8 7 ok wait:900 "
+	  "expect:shows=AM_VFO expect:shows=RECEIVE_ONLY expect:shows=STEP expect:shows=SQUELCH expect:hides=SHIFT expect:hides=TX_TONE "
+	  "expect:hides=WIDTH down wait:100 expect:shows=25_KHZ right wait:100 expect:shows=8.33_KHZ right wait:100 expect:shows=25_KHZ down down wait:100 "
+	  "up up up 4 3 9 0 ok wait:900 expect:shows=FM_VFO expect:shows=TX_TONE expect:shows=TX_431 expect:writes=0" },
+	{ "dual watch: AM can only be heard", "am menu+ menu+ wait:900 1 1 8 7 ok wait:900 quick 7 wait:900 expect:shows=RECEIVE_ONLY" },
+	{ "an air band channel is saved as AM", "am menu+ menu+ wait:900 1 1 8 7 ok wait:900 long:ok wait:300 ok wait:300 ok wait:2000 "
+	  "expect:vfo=0 expect:shows=AM_118.700 expect:shows=RECEIVE_ONLY" },
 	{ "DSTAR, without the hyphen", "menu+ wait:600 expect:shows=DSTAR_VFO" },
 	{ "channels and zones", "menu- menu- expect:shows=LOCAL_REPEATERS down ok wait:900 expect:zone=1 "
 	  "down ok wait:900 expect:pos=2 expect:mode=fm expect:vfo=0" },

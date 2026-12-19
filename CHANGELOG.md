@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.4
+
+- The air band (108 to 137 MHz) is shown as what it is: AM in the top line, the side menu, the channel list and dual
+  watch. RECEIVE ONLY stands in place of the TX frequency, and the list has only what counts there: STEP (25 or
+  8.33 kHz) and SQUELCH.
+- A channel saved from the air band is named AM and marked receive only.
+
 ## 0.9.3
 
 - The start screen shows how to begin: SK1 / SK2 go up and down the side menu, holding 5 lists what the held keys do. A

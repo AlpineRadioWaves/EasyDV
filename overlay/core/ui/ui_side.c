@@ -30,6 +30,7 @@
 #include "codeplug/codeplug_modes.h"
 #include "input/keyassign.h"
 #include "radio/radio_bcast.h"
+#include "radio/radio_am.h"
 #include "radio/tones.h"
 
 #define SETTLE_MS	400u	// the side menu rests on a mode this long before the radio goes there
@@ -48,12 +49,12 @@ static const char *const nav_name[SIDE_MODES] = { "DMR", "DSTAR", "FM", "M17", "
 static const char *const menu_name[NAV_COUNT] = { "DMR", "DST", "FM", "M17", "NXDN", "P25", "YSF", "CHAN", "ZONE", "SET" };
 
 typedef enum {
-	F_NONE, F_FREQ, F_SHIFT, F_TS, F_TG, F_CC, F_LISTEN, F_POWER, F_TXTONE, F_RXTONE, F_WIDTH, F_SQUELCH,
+	F_NONE, F_FREQ, F_SHIFT, F_TS, F_TG, F_CC, F_LISTEN, F_POWER, F_TXTONE, F_RXTONE, F_WIDTH, F_STEP, F_SQUELCH,
 	F_CAN, F_DEST, F_RATE, F_RAN, F_NAC, F_TYPE, F_DGID, F_UR, F_RPT1, F_RPT2,
 	F_CALL, F_DMRID, F_NXDNID, F_P25ID, F_KEYS, F_LIGHT, F_MIC, F_HINTS, F_MENU, F_MORE, F_STATION, F_COUNT
 } field_t;
 static const char *const label[F_COUNT] = {
-	"", "", "SHIFT", "TIMESLOT", "TALKGROUP", "COLOR CODE", "LISTEN", "POWER", "TX TONE", "RX TONE", "WIDTH",
+	"", "", "SHIFT", "TIMESLOT", "TALKGROUP", "COLOR CODE", "LISTEN", "POWER", "TX TONE", "RX TONE", "WIDTH", "STEP",
 	"SQUELCH", "CAN", "DEST", "RATE", "RAN", "NAC", "TYPE", "DG-ID", "URCALL", "RPT1", "RPT2",
 	"CALLSIGN", "DMR ID", "NXDN ID", "P25 ID", "KEYS", "LIGHT", "MIC GAIN", "START HINTS", "MAIN MENU", "ALL SETTINGS",
 	"STATION",
@@ -70,6 +71,9 @@ static const uint8_t fields[NAV_COUNT][FIELDS_MAX] = {
 	{ F_NONE }, { F_NONE },
 	{ F_CALL, F_DMRID, F_NXDNID, F_P25ID, F_KEYS, F_LIGHT, F_MIC, F_HINTS, F_MENU, F_MORE },
 };
+
+// FM's while the radio receives AM: no shift, tones or width, and nothing to send
+static const uint8_t am_fields[FIELDS_MAX] = { F_FREQ, F_STEP, F_SQUELCH };
 
 enum { LIST_NONE, LIST_FIELD, LIST_SAVE, LIST_ZONE };
 #define ROW_H		26	// a field, and the channel name
@@ -153,13 +157,32 @@ static uint8_t mode_nav(uint8_t mode)
 	return 2;	// AUTO and the rest: FM's fields
 }
 
+// The name of a channel's mode; AM has no row of its own in the menu, it is FM's
+static const char *mode_name(const channel_t *ch)
+{
+#if CONFIG_AM_RX
+	if (radio_am_channel(ch))
+		return "AM";
+#endif
+#if CONFIG_DUAL_WATCH
+	return nav_name[mode_nav(ui_shown_mode(ch))];
+#else
+	return nav_name[mode_nav(ch->mode)];
+#endif
+}
+
+static const uint8_t *page_fields(const radio_view_t *v)
+{
+	return v->am && sd.nav == mode_nav(RADIO_MODE_FM) ? am_fields : fields[sd.nav];
+}
+
 static field_t field(void)
 {
 	if (sd.nav < SIDE_MODES && ui_view()->bcast)
 		return sd.cur == 0 ? F_FREQ : F_STATION;
 	if (sd.keys || sd.nav == NAV_CHAN || sd.nav == NAV_ZONES || sd.cur >= FIELDS_MAX)
 		return F_NONE;
-	return (field_t)fields[sd.nav][sd.cur];
+	return (field_t)page_fields(ui_view())[sd.cur];
 }
 
 static uint8_t key_rows(void)
@@ -187,7 +210,8 @@ static uint16_t rows(const radio_view_t *v)
 	if (v->bcast && sd.nav < SIDE_MODES)
 		return (uint16_t)(1u + sd.fm[1]);	// the broadcast radio: its frequency and the stations
 	uint8_t n = 0;
-	while (n < FIELDS_MAX && fields[sd.nav][n] != F_NONE)
+	const uint8_t *f = page_fields(v);
+	while (n < FIELDS_MAX && f[n] != F_NONE)
 		n++;
 	return n;
 }
@@ -1038,6 +1062,7 @@ static void field_text(const radio_view_t *v, field_t f, char *out, size_t len)
 		break;
 	}
 	case F_WIDTH: sb_str(&b, v->ch.bw == RADIO_BW_25K ? "25 KHZ" : "12.5 KHZ"); break;
+	case F_STEP: sb_str(&b, ui_svc_setting_get(UI_SET_AIRBAND_STEP) == 833 ? "8.33 KHZ" : "25 KHZ"); break;
 	case F_SQUELCH: sb_u32(&b, v->squelch, 1); break;
 #if CONFIG_M17
 	case F_CAN: sb_u32(&b, v->m17.tx_can, 1); break;
@@ -1303,6 +1328,13 @@ static void set_setting(uint8_t id, int32_t val, int32_t lo, int32_t hi)
 	ui_apply_setting(id, val);
 }
 
+static void am_step(bool wide)	// the air band's channels: 25 or 8.33 kHz apart
+{
+	int32_t val = wide ? 2500 : 833;
+	ui_svc_setting_set(UI_SET_AIRBAND_STEP, val);
+	ui_apply_setting(UI_SET_AIRBAND_STEP, val);
+}
+
 static void step_key_fn(int dir)
 {
 	uint8_t id = (uint8_t)(UI_SET_KEY_FIRST + sd.cur);
@@ -1373,6 +1405,7 @@ static void step(const radio_view_t *v, int dir)
 			       tones_step(f == F_TXTONE ? &v->ch.tx_tone : &v->ch.rx_tone, dir));
 		break;
 	case F_WIDTH: radio_req_bandwidth(v->ch.bw == RADIO_BW_25K ? RADIO_BW_12K5 : RADIO_BW_25K); break;
+	case F_STEP: am_step(ui_svc_setting_get(UI_SET_AIRBAND_STEP) == 833); break;
 	case F_SQUELCH:
 		if ((dir > 0 && v->squelch < 9) || (dir < 0 && v->squelch > 0))
 			radio_req_squelch((int8_t)dir);
@@ -1631,7 +1664,7 @@ static uint16_t list_count(const radio_view_t *v)
 		return (uint16_t)(codeplug_zone_count() + 1u);
 	switch (field()) {
 	case F_SHIFT: return sizeof shifts / sizeof shifts[0];
-	case F_TS: case F_LISTEN: case F_WIDTH: case F_RATE: case F_STATION: return 2;
+	case F_TS: case F_LISTEN: case F_WIDTH: case F_STEP: case F_RATE: case F_STATION: return 2;
 	case F_POWER: return board.power_count;
 	case F_TYPE: return 3;
 	default: return 0;
@@ -1661,6 +1694,7 @@ static void list_text(const radio_view_t *v, uint16_t i, char *out, size_t len)
 	case F_TS: sb_str(&b, i ? "TS 2" : "TS 1"); break;
 	case F_LISTEN: sb_str(&b, i ? "TG ONLY" : "ALL TGS"); break;
 	case F_WIDTH: sb_str(&b, i ? "25 KHZ" : "12.5 KHZ"); break;
+	case F_STEP: sb_str(&b, i ? "25 KHZ" : "8.33 KHZ"); break;
 	case F_RATE: sb_str(&b, i ? "NXDN96" : "NXDN48"); break;
 	case F_TYPE: sb_str(&b, i == 0 ? "DN" : i == 1 ? "VW" : "V/D-1"); break;
 	case F_POWER: sb_str(&b, ui_power_name((uint8_t)i, v->ch.tx_hz)); break;
@@ -1687,10 +1721,12 @@ static void save_now(const radio_view_t *v, uint16_t number, uint16_t zone)
 	static channel_t ch;	// too big for the UI task's stack
 	ch = v->ch;
 	ch.power = v->power;
+	if (v->am)
+		ch.rx_only = true;
 	uint32_t tg = talk_id(v);
 	sbuf_t b;
 	sb_init(&b, ch.name, sizeof ch.name);
-	sb_str(&b, nav_name[mode_nav(v->ch.mode)]);
+	sb_str(&b, v->am ? "AM" : nav_name[mode_nav(v->ch.mode)]);
 	sb_chr(&b, ' ');
 	if (tg != 0) {
 		sb_u32(&b, tg, 1);
@@ -1752,6 +1788,7 @@ static void list_take(const radio_view_t *v)
 	case F_TS: ui_svc_dmr_timeslot((uint8_t)(i + 1u)); break;
 #endif
 	case F_LISTEN: set_listen(v, i == 0); break;
+	case F_STEP: am_step(i != 0); break;
 	case F_WIDTH: radio_req_bandwidth(i ? RADIO_BW_25K : RADIO_BW_12K5); break;
 	case F_POWER:
 		for (int n = i - v->power; n != 0; n += n > 0 ? -1 : 1)
@@ -2150,6 +2187,11 @@ void ui_side_tick(const radio_view_t *v, uint32_t now_ms)
 				changed();
 			}
 		}
+		if (sd.nav < SIDE_MODES && sd.cur >= rows(v)) {	// AM has fewer fields
+			sd.cur = 0;
+			close_all();
+			ui_dirty();
+		}
 		// A mode changed elsewhere (a channel step, quick settings): the menu follows
 		if (sd.nav < SIDE_MODES && sd.nav != at) {
 			sd.nav = at;
@@ -2254,7 +2296,7 @@ void ui_side_strip(const radio_view_t *v, radio_state_t st, const char *mode, in
 	char t[24];
 	sbuf_t b;
 	sb_init(&b, t, sizeof t);
-	sb_str(&b, mode != NULL ? mode : nav_name[mode_nav(v->ch.mode)]);
+	sb_str(&b, mode != NULL ? mode : v->am ? "AM" : nav_name[mode_nav(v->ch.mode)]);
 	if (mode != NULL) {
 		// the hotspot's: no channel of its own
 #if CONFIG_DUAL_WATCH
@@ -2327,7 +2369,7 @@ static void draw_menu(const radio_view_t *v, int y, int h)
 		int ry = y + i * rh + (i >= SIDE_MODES ? 2 : 0);
 		bool sel = i == sd.nav, on = i == at;
 		gfx_fill(0, ry, SIDE_W, rh - 1, sel ? C_OR : on ? C_AM : C_PN);
-		gfx_text(f, 3, mid(ry, rh - 1, f), menu_name[i], sel ? C_BK : on ? C_OR : C_WH);
+		gfx_text(f, 3, mid(ry, rh - 1, f), v->am && i == mode_nav(RADIO_MODE_FM) ? "AM" : menu_name[i], sel ? C_BK : on ? C_OR : C_WH);
 	}
 }
 
@@ -2374,6 +2416,8 @@ static void draw_freq(const radio_view_t *v, int y, int h)
 	sb_init(&b, t, sizeof t);
 	if (v->bcast) {
 		sb_str(&b, v->rds_ps[0] ? v->rds_ps : "RECEIVE ONLY");
+	} else if (v->am) {
+		sb_str(&b, "RECEIVE ONLY");
 	} else {
 		sb_str(&b, tx ? "RX " : "TX ");
 		sb_freq5(&b, tx ? freq_rx(v) : freq_tx(v));
@@ -2569,11 +2613,7 @@ static void draw_channels(const radio_view_t *v, int y, int y1)
 		gfx_text(f, BOX_X + 4, y + 3, o, sel ? C_OR : C_WH);
 		sb_init(&b, t, sizeof t);
 		sb_freq5(&b, ch.rx_hz);
-#if CONFIG_DUAL_WATCH
-		const char *mode = nav_name[mode_nav(ui_shown_mode(&ch))];
-#else
-		const char *mode = nav_name[mode_nav(ch.mode)];
-#endif
+		const char *mode = mode_name(&ch);
 		text_right(s, w - 4, y + 4 + f->h, mode, sel ? C_WH : C_GR);
 		gfx_text_fit(s, t, w - BOX_X - 8, o, sizeof o);
 		gfx_text(s, BOX_X + 4, y + 4 + f->h, o, sel ? C_WH : C_GR);
@@ -2817,7 +2857,7 @@ static void draw_fields(const radio_view_t *v, int y, int y1)
 			draw_row(y, rh, l, key_fn_text((uint8_t)i), sel, key_fixed((uint8_t)i));
 			continue;
 		}
-		field_t f = (field_t)fields[sd.nav][i];
+		field_t f = (field_t)page_fields(v)[i];
 		if (sel && sd.typing) {
 			str_copy(t, sizeof t - 1, sd.text);
 			strcat(t, "_");

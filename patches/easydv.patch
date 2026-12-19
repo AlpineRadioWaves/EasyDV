@@ -461,6 +461,7 @@ index 57e995a..b57a982 100644
  // A copy of the screen kept elsewhere (the web control page, core/net/webctl.c), sent the rows that change: gfx_flush
  // marks the rows it sent the panel
 diff --git a/core/ui/ui.c b/core/ui/ui.c
+index e22b688..f2cd37d 100644
 --- a/core/ui/ui.c
 +++ b/core/ui/ui.c
 @@ -15,6 +15,9 @@
@@ -819,7 +820,7 @@ index da7f0f2..9ed6fb9 100644
  	recent_update(v);
  	// "DMR modem off" only once it's been off a while: a channel or mode change (APRS on FM and back, a retune)
 diff --git a/core/ui/ui_dual.c b/core/ui/ui_dual.c
-index 46c667c..74e1b1b 100644
+index 46c667c..fd494ee 100644
 --- a/core/ui/ui_dual.c
 +++ b/core/ui/ui_dual.c
 @@ -18,6 +18,9 @@
@@ -870,7 +871,20 @@ index 46c667c..74e1b1b 100644
  #if CONFIG_AM_RX
  	p->am = s->am || radio_am_channel(&ch);
  	if (p->am)
-@@ -612,6 +619,38 @@ bool ui_dual_start(const ui_dual_ref_t *b)
+@@ -339,6 +346,12 @@ static void pane_fill(uint8_t i)
+ 		return;
+ 	}
+ #endif
++#if CONFIG_SIDE_MENU && CONFIG_AM_RX
++	if (p->am) {	// no tone, no width, nothing to send
++		sb_str(&b, "Receive only");
++		return;
++	}
++#endif
+ #if CONFIG_UI_KAWAII
+     if ((ui_svc_setting_get(UI_SET_CLASSIC_STYLE) == UI_STYLE_FACTORY ||
+          ui_svc_setting_get(UI_SET_CLASSIC_STYLE) == UI_STYLE_FACTORY_CENTERED) &&
+@@ -612,6 +625,38 @@ bool ui_dual_start(const ui_dual_ref_t *b)
  	return true;
  }
  
@@ -909,7 +923,7 @@ index 46c667c..74e1b1b 100644
  // Off: the radio stays on the selected channel. `asked`: the UI asks the radio to stop; else the radio has stopped
  // already (a stop asked for elsewhere, view.dual_stops): nothing to ask, and no grace before a watch started after it
  // is taken on (adopt_poll), as the next one may come at once (the debug link: a stop, then a start)
-@@ -628,7 +667,10 @@ static void stop(bool asked)
+@@ -628,7 +673,10 @@ static void stop(bool asked)
  	d->back_to = UI_DUAL_NONE;
  	ui_toast(d->sel ? TR(DUAL_TOAST_OFF_ON_B, "Dual watch off: on B") :
  		TR(DUAL_TOAST_OFF_ON_A, "Dual watch off: on A"));
@@ -921,7 +935,7 @@ index 46c667c..74e1b1b 100644
  		// The radio stays on B: the next start has it as A and the old A as B, the same pair
  		ui_dual_ref_t t = ref[0];
  		ref[0] = ref[1];
-@@ -779,6 +821,10 @@ static void step_selected(int dir)
+@@ -779,6 +827,10 @@ static void step_selected(int dir)
  	ui_dual_ref_t next = *r;
  	for (uint16_t n = 0; n < z.count; n++) {
  		next.pos = (uint16_t)((next.pos + z.count + dir) % z.count);
@@ -932,7 +946,7 @@ index 46c667c..74e1b1b 100644
  		if (!ref_same(&next, &ref[!d->sel]))
  			break;
  	}
-@@ -909,6 +955,11 @@ void ui_dual_key(void)
+@@ -909,6 +961,11 @@ void ui_dual_key(void)
  	ui_go_home();
  	if (dual()->on) {
  		ui_dual_stop();
@@ -944,7 +958,7 @@ index 46c667c..74e1b1b 100644
  	} else if (b_last()) {
  		ui_dual_start(&ref[1]);
  	} else {
-@@ -921,6 +972,7 @@ void ui_dual_key(void)
+@@ -921,6 +978,7 @@ void ui_dual_key(void)
  				TEXT_ALT_NEXT "No other channel"
  				    TEXT_ALT_CLOSE));
  	}
@@ -952,7 +966,7 @@ index 46c667c..74e1b1b 100644
  }
  
  // "Joe Smith TG 91", with "Joe Smith" as the shorter alternate (font.h): the caller's name gives way last
-@@ -1174,7 +1226,8 @@ bool ui_dual_vfo_key(bool enter_only)
+@@ -1174,7 +1232,8 @@ bool ui_dual_vfo_key(bool enter_only)
  	if (chan_ok[sel] && !ref_same(&chan[sel], &ref[!sel])) {
  		ui_dual_ref_t r = chan[sel];
  		if (set_pane(sel, &r))
@@ -962,7 +976,7 @@ index 46c667c..74e1b1b 100644
  		return true;
  	}
  	zone_to(ui_view()->zone_index, 1);	// the first channel of the last zone that isn't the other one
-@@ -1566,7 +1619,7 @@ static void pick_item(uint16_t i, ui_item_t *it)
+@@ -1566,7 +1625,7 @@ static void pick_item(uint16_t i, ui_item_t *it)
  	sb_str(&b, TEXT_ALT_OPEN);
  	sb_freq(&b, ch.rx_hz);
  	sb_chr(&b, ' ');
@@ -2256,6 +2270,7 @@ index 12cf241..4e53759 100644
  #endif
  
 diff --git a/tests/host/sim/ui_sim.c b/tests/host/sim/ui_sim.c
+index 3a4a09b..79ffa4e 100644
 --- a/tests/host/sim/ui_sim.c
 +++ b/tests/host/sim/ui_sim.c
 @@ -64,6 +64,8 @@
@@ -2277,7 +2292,15 @@ diff --git a/tests/host/sim/ui_sim.c b/tests/host/sim/ui_sim.c
  // The board is changed at run time here (display, key map): this file defines it writable, the UI sees it const
  #define board board_as_declared
  #include "board.h"
-@@ -366,7 +371,11 @@ static const keymap_entry_t map_m[] = {	// GD-77 (7.3)
+@@ -100,6 +105,7 @@
+ #endif
+ #include "codeplug/codeplug_tag.h"
+ #include "radio/radio_bcast.h"
++#include "radio/radio_am.h"
+ #include "input/keyassign.h"
+ #if CONFIG_P25
+ #include "p25/p25_codeplug.h"
+@@ -366,7 +372,11 @@ static const keymap_entry_t map_m[] = {	// GD-77 (7.3)
  	{ K_0 + 4, ACT_DIGIT_4, ACT_DIGIT_4, false, false, 0 }, { K_0 + 5, ACT_DIGIT_5, ACT_DIGIT_5, false, false, 0 },
  	{ K_0 + 6, ACT_DIGIT_6, ACT_DIGIT_6, false, false, 0 }, { K_0 + 7, ACT_DIGIT_7, ACT_DIGIT_7, false, false, 0 },
  	{ K_0 + 8, ACT_DIGIT_8, ACT_DIGIT_8, false, false, 0 }, { K_0 + 9, ACT_DIGIT_9, ACT_DIGIT_9, false, false, 0 },
@@ -2289,7 +2312,7 @@ diff --git a/tests/host/sim/ui_sim.c b/tests/host/sim/ui_sim.c
  	{ K_SK3, ACT_USER_3, ACT_USER_3, false, false, 0 }, { K_PTT, ACT_PTT, ACT_PTT, true, false, 0 },
  };
  static const keymap_entry_t map_v[] = {	// MD-9600 front panel + hand mic (7.4); the encoder sends ENC_STEP
-@@ -451,7 +460,13 @@ static const band_t extended_bands[] = {
+@@ -451,7 +461,13 @@ static const band_t extended_bands[] = {
  };
  static const band_t rx_only_bands[] = { { 136000000, 174000000, false }, { 400000000, 480000000, false } };
  static bool rx_ext_on;
@@ -2303,7 +2326,7 @@ diff --git a/tests/host/sim/ui_sim.c b/tests/host/sim/ui_sim.c
  
  static bool afsk_tx_start(const uint8_t *t, uint16_t n, uint16_t baud, uint16_t mark, uint16_t space, uint8_t level)
  {
-@@ -484,8 +499,8 @@ static const hal_bcast_t fm_broadcast = { .lo_khz = 65000, .hi_khz = 108000, .gr
+@@ -484,8 +500,8 @@ static const hal_bcast_t fm_broadcast = { .lo_khz = 65000, .hi_khz = 108000, .gr
  
  board_t board = {
  	.name = "Simulator", .bands = bands, .band_count = 3, .rx_ext_on = &rx_ext_on,
@@ -2314,7 +2337,17 @@ diff --git a/tests/host/sim/ui_sim.c b/tests/host/sim/ui_sim.c
  };
  
  #if CONFIG_DMR_CRC_DIAG
-@@ -1735,8 +1750,36 @@ void radio_req_vfo(bool on)
+@@ -1554,6 +1570,9 @@ static uint8_t sim_bcast_step(void)
+ static void changed(void)
+ {
+ 	view.bcast = radio_bcast_band(view.ch.rx_hz);
++#if CONFIG_SIDE_MENU
++	view.am = view.vfo_am || radio_am_channel(&view.ch);
++#endif
+ 	view.vfo_step_hz = sim_step == 833 ? 8333u : sim_step > 0 ? (uint32_t)sim_step * 10u :
+ 			   view.ch.mode == RADIO_MODE_DSTAR ? 6250u :
+ 			   view.ch.bw == RADIO_BW_25K ? 25000u : 12500u;
+@@ -1735,8 +1754,36 @@ void radio_req_vfo(bool on)
  	t3_view();
  #endif
  }
@@ -2351,7 +2384,7 @@ diff --git a/tests/host/sim/ui_sim.c b/tests/host/sim/ui_sim.c
  	view.vfo = on;
  	if (on) {
  		memset(&view.ch, 0, sizeof view.ch);
-@@ -1794,6 +1837,10 @@ void radio_req_vfo_step(int8_t dir)
+@@ -1794,6 +1841,10 @@ void radio_req_vfo_step(int8_t dir)
  void radio_req_vfo_set(uint32_t hz)
  {
  	retune();
@@ -2362,7 +2395,7 @@ diff --git a/tests/host/sim/ui_sim.c b/tests/host/sim/ui_sim.c
  	sim_vfo_rx(hz);
  	if (!view.vfo)
  		sim_vfo(true);
-@@ -1801,17 +1848,10 @@ void radio_req_vfo_set(uint32_t hz)
+@@ -1801,17 +1852,10 @@ void radio_req_vfo_set(uint32_t hz)
  	view.ch.tx_hz = vfo_tx_hz;
  	changed();
  }
@@ -2381,7 +2414,7 @@ diff --git a/tests/host/sim/ui_sim.c b/tests/host/sim/ui_sim.c
  		radio_req_vfo(fm_key_vfo);
  	} else {
  		fm_key_on = true;
-@@ -3158,6 +3198,14 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
+@@ -3158,6 +3202,14 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
  	board.side_keys = maps[map].side;
  	board.side_key_names = maps[map].names;
  	board.side_key_count = maps[map].side_n;
@@ -2396,7 +2429,7 @@ diff --git a/tests/host/sim/ui_sim.c b/tests/host/sim/ui_sim.c
  	board.caps = maps[map].caps;
  	board.bcast = NULL;
  	board.dmr = NULL;
-@@ -3191,6 +3239,9 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
+@@ -3191,6 +3243,9 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
  	view.vfo_step_hz = 12500;
  	view.tot_s = 180;
  	view.rssi_dbm = -95;
@@ -2406,7 +2439,7 @@ diff --git a/tests/host/sim/ui_sim.c b/tests/host/sim/ui_sim.c
  	view.source = CODEPLUG_OPENFW;
  	view.dmr.own_id = 9996543;
  	view.zone_index = 0;
-@@ -3382,6 +3433,9 @@ static const struct { const char *name; uint8_t action; } keys[] = {
+@@ -3382,6 +3437,9 @@ static const struct { const char *name; uint8_t action; } keys[] = {
  	{ "dgid+", ACT_DGID_UP }, { "dgid-", ACT_DGID_DOWN },	// side keys set to DG-ID up / down
  #endif
  	{ "volkey", ACT_VOLUME },
@@ -2416,7 +2449,7 @@ diff --git a/tests/host/sim/ui_sim.c b/tests/host/sim/ui_sim.c
  	{ "0", ACT_DIGIT_0 }, { "1", ACT_DIGIT_1 }, { "2", ACT_DIGIT_2 }, { "3", ACT_DIGIT_3 }, { "4", ACT_DIGIT_4 },
  	{ "5", ACT_DIGIT_5 }, { "6", ACT_DIGIT_6 }, { "7", ACT_DIGIT_7 }, { "8", ACT_DIGIT_8 }, { "9", ACT_DIGIT_9 },
  };
-@@ -3390,7 +3444,8 @@ static bool on_map(uint8_t action, bool lng)
+@@ -3390,7 +3448,8 @@ static bool on_map(uint8_t action, bool lng)
  {
  	if ((action >= ACT_POWER && action <= ACT_VOLUME) || action == ACT_VFO_TOGGLE || action == ACT_DUAL_WATCH ||
  	    action == ACT_AB || action == ACT_TALK_TARGET || action == ACT_TALK_LABEL || action == ACT_DMR_REPLAY ||
@@ -2426,7 +2459,7 @@ diff --git a/tests/host/sim/ui_sim.c b/tests/host/sim/ui_sim.c
  		// any side key can be set to send these; the few-key map has none, but a radio with side keys and no QUICK key
  		// is the case the key lock needs on it
  		return board.side_key_count != 0 || cur_map == SIM_MAP_F;
-@@ -3762,6 +3817,27 @@ static bool run_token(char *t, char *err, size_t len)
+@@ -3762,6 +3821,27 @@ static bool run_token(char *t, char *err, size_t len)
  		advance(100);
  		return true;
  	}
@@ -2454,7 +2487,7 @@ diff --git a/tests/host/sim/ui_sim.c b/tests/host/sim/ui_sim.c
  #endif
  	if (strcmp(t, "long") == 0)
  		return press(arg, true, err, len);
-@@ -4420,6 +4496,18 @@ static bool run_token(char *t, char *err, size_t len)
+@@ -4420,6 +4500,18 @@ static bool run_token(char *t, char *err, size_t len)
  		return true;
  	}
  	if (strcmp(t, "splash") == 0) {		// the boot screen (last in a script: nothing redraws over it)
@@ -2473,7 +2506,7 @@ diff --git a/tests/host/sim/ui_sim.c b/tests/host/sim/ui_sim.c
  		if (arg != NULL && strcmp(arg, "loader") == 0) {	// the stub entry's (stub_entry.c show_banner)
  			ui_draw_builtin_splash(board.name, "a1b2c3d4", tr(STUB_ENTRY_LINE1), tr(STUB_ENTRY_LINE2));
  			return true;
-@@ -4726,3 +4814,98 @@ bool sim_run(const char *script, char *err, size_t err_len)
+@@ -4726,3 +4818,98 @@ bool sim_run(const char *script, char *err, size_t err_len)
  	(void)cur_map;
  	return true;
  }
