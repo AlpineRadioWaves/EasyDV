@@ -60,8 +60,42 @@ static const struct { const char *name, *script; } flows[] = {
 	  "expect:freq=433500000 long:8 wait:900 expect:shows=M17_VFO_B expect:freq=145500000 expect:writes=0" },
 	{ "each VFO keeps every mode's frequency", "menu+ menu+ wait:900 4 3 3 5 ok wait:900 menu+ wait:900 1 4 5 2 ok wait:900 "
 	  "long:8 wait:900 4 3 1 ok wait:900 long:8 wait:900 expect:freq=145200000 menu- wait:900 expect:freq=433500000" },
-	{ "holding 8 on a channel goes to the VFO", "long:8 wait:900 expect:vfo=1 expect:shows=VFO_A" },
-	{ "holding 8 on SETUP", "menu- wait:300 long:8 wait:900 expect:vfo=1 expect:shows=TIMESLOT" },
+	{ "holding 8 on a channel: the other one's VFO, and back to the channel", "wait:900 expect:shows=DMR_CH3_A long:8 "
+	  "wait:900 expect:vfo=1 expect:shows=VFO_B long:8 wait:200 expect:toast=MEMORY_A wait:900 expect:vfo=0 expect:pos=3 "
+	  "expect:shows=DMR_CH3_A expect:writes=0" },
+	{ "A and B each on their own channel", "wait:900 long:8 wait:900 long:back wait:900 expect:vfo=0 expect:shows=_B right "
+	  "wait:900 expect:pos=4 long:8 wait:900 expect:pos=3 expect:shows=CH3_A long:8 wait:900 expect:vfo=0 expect:pos=4 "
+	  "expect:writes=0" },
+	{ "holding 8 on SETUP", "wait:900 menu- wait:300 long:8 wait:900 expect:vfo=1 expect:shows=VFO_B" },
+	{ "holding 8 in the edited copy of a channel", "wait:900 4 3 8 9 5 ok wait:900 long:8 wait:900 expect:shows=VFO_B long:8 "
+	  "wait:900 expect:vfo=1 expect:freq=438950000 long:back wait:900 expect:pos=3 expect:writes=0" },
+	// dual watch takes A and B as they are, and gives them back
+	{ "dual watch: A's channel and B's VFO", "wait:900 quick 7 wait:900 expect:toast=Dual_watch_on expect:shows=DMR_DUAL expect:shows=CH3 "
+	  "expect:shows=VFO_B expect:shows=LAST_HEARD back back wait:900 expect:vfo=0 expect:pos=3 expect:shows=CH3_A" },
+	{ "dual watch: both VFOs with their frequencies, B selected", "menu+ menu+ wait:900 4 3 3 5 ok wait:900 long:8 wait:900 "
+	  "menu+ menu+ wait:900 1 4 5 5 ok wait:900 quick 7 wait:900 expect:shows=433.50000 expect:shows=145.50000 back back "
+	  "wait:900 expect:shows=VFO_B expect:freq=145500000 long:8 wait:900 expect:freq=433500000 expect:shows=VFO_A" },
+	{ "dual watch: holding Back, both ways", "wait:900 quick 7 wait:900 expect:shows=CH3 long:back wait:200 "
+	  "expect:toast=A:_VFO expect:shows=VFO_A wait:900 long:back wait:200 expect:toast=A:_MEMORY expect:shows=CH3 "
+	  "expect:writes=0" },
+	{ "dual watch: holding Back on B, kept afterwards", "wait:900 quick 7 wait:900 long:8 wait:900 long:back wait:900 back back "
+	  "wait:900 expect:vfo=0 expect:shows=_B long:8 wait:900 expect:shows=CH3_A" },
+	{ "dual watch: SK2 is B, SK1 is A", "wait:900 quick 7 wait:900 menu- expect:shows=DMR_DUAL menu+ wait:200 "
+	  "expect:toast=Talking_on_B menu- wait:200 expect:toast=Talking_on_A" },
+	{ "dual watch: holding 7 and 0", "wait:900 quick 7 wait:900 long:7 expect:toast=POWER_M long:0 wait:200 expect:shows=RECENT" },
+	{ "dual watch: QUICK in the same look", "wait:900 quick 7 wait:900 quick down down expect:shows=QUICK expect:shows=TALK_TO" },
+	{ "holding Up: the broadcast radio and back", "bcast wait:900 up long:up wait:200 expect:toast=FM_RADIO_ON wait:900 "
+	  "expect:shows=FM_RADIO expect:shows=RECEIVE_ONLY expect:freq=88100000 up long:up wait:900 expect:vfo=0 expect:pos=3 "
+	  "expect:shows=DMR_CH3 expect:writes=0" },
+	{ "the broadcast radio leaves FM's frequency alone", "bcast menu+ menu+ wait:900 4 3 3 5 ok wait:900 long:up wait:900 right "
+	  "wait:900 long:up wait:900 expect:freq=433500000 expect:mode=fm menu+ wait:900 menu- wait:900 expect:freq=433500000" },
+	{ "holding Back or 8 ends the broadcast radio", "bcast wait:900 long:up wait:900 long:back wait:900 expect:vfo=0 expect:pos=3 "
+	  "long:up wait:900 long:8 wait:900 expect:vfo=0 expect:pos=3" },
+	{ "a mode picked ends the broadcast radio", "bcast wait:900 long:up wait:900 menu+ wait:1500 expect:shows=M17_VFO_A "
+	  "expect:freq=453625000" },
+	{ "holding Up in dual watch, which goes on after", "bcast wait:900 quick 7 wait:900 up long:up wait:900 expect:shows=FM_RADIO "
+	  "up long:up wait:1800 expect:shows=DMR_DUAL expect:shows=CH3 expect:writes=0" },
+	{ "holding Up with no broadcast receiver", "long:up expect:toast=NO_FM_RADIO" },
 	{ "no switch while a value is typed", "4 3 long:8 long:7 wait:200 expect:vfo=0 expect:power=1" },
 	{ "QUICK 1 walks all five powers", "quick expect:power=1 1 expect:power=2 1 expect:power=3 expect:toast=Power_M+ 1 "
 	  "expect:power=4 expect:toast=Power_H 1 expect:power=0 expect:toast=Power_L- 1 expect:power=1 expect:writes=0" },

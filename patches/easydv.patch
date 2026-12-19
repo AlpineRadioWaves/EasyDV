@@ -349,7 +349,7 @@ index f893f7a..a4af038 100644
  bool radio_req_ysf_wx(uint8_t command, uint32_t room, uint32_t rx_hz)
  {
 diff --git a/core/ui/ui_app.c b/core/ui/ui_app.c
-index da7f0f2..aca39ef 100644
+index da7f0f2..9ed6fb9 100644
 --- a/core/ui/ui_app.c
 +++ b/core/ui/ui_app.c
 @@ -20,6 +20,7 @@
@@ -467,18 +467,22 @@ index da7f0f2..aca39ef 100644
  #endif
  	if (enter_only && view->vfo)
  		return;
-@@ -1428,6 +1504,10 @@ static bool talk_step(int dir)
+@@ -1428,6 +1504,14 @@ static bool talk_step(int dir)
  
  bool ui_home_key(const input_event_t *ev)
  {
 +#if CONFIG_SIDE_MENU
 +	if (ui_side_on(view) && ui_side_key(view, ev))
 +		return true;
++#if CONFIG_DUAL_WATCH
++	if (ui_st.dual.on && ui_side_look(view) && ui_side_dual_key(view, ev))
++		return true;
++#endif
 +#endif
  #if CONFIG_DUAL_WATCH
  	if (ui_dual_home_key(ev))
  		return true;
-@@ -1592,6 +1672,12 @@ bool ui_home_key(const input_event_t *ev)
+@@ -1592,6 +1676,12 @@ bool ui_home_key(const input_event_t *ev)
  
  void ui_home_draw(void)
  {
@@ -491,7 +495,7 @@ index da7f0f2..aca39ef 100644
  	ui_draw_home(view, &ui_st);
  }
  
-@@ -2413,6 +2499,9 @@ static void quick_activate(int tile)
+@@ -2413,6 +2503,9 @@ static void quick_activate(int tile)
  		uint8_t mid = board.quick_mid ? board.quick_mid : board.power_default;
  		uint8_t next = view->power < board.quick_low || view->power >= hi ? board.quick_low :
  			       view->power < mid ? mid : hi;
@@ -501,13 +505,13 @@ index da7f0f2..aca39ef 100644
  		for (int n = next - view->power; n != 0; n += n > 0 ? -1 : 1)
  			radio_req_power(n > 0 ? 1 : -1);
  		static char msg[16];
-@@ -2456,6 +2545,21 @@ bool ui_quick_key(const input_event_t *ev)
+@@ -2456,6 +2549,21 @@ bool ui_quick_key(const input_event_t *ev)
  	bool press = ev->gesture == GESTURE_PRESS;
  	int d = digit_of(ev);
  	uint8_t kind = ui_quick_kind(ui_st.quick_focus, view);
 +#if CONFIG_SIDE_MENU
 +	// All four arrows: they walk the tiles as they lie, and in an open value right and up are more
-+	if (ev->action >= ACT_NAV_UP && ev->action <= ACT_NAV_RIGHT && ui_side_on(view) && ui_frame()->arg != 1) {
++	if (ev->action >= ACT_NAV_UP && ev->action <= ACT_NAV_RIGHT && ui_side_look(view) && ui_frame()->arg != 1) {
 +		if (ev->gesture != GESTURE_PRESS && ev->gesture != GESTURE_REPEAT && ev->gesture != GESTURE_LONG)
 +			return true;
 +		int dx = (ev->action == ACT_NAV_RIGHT) - (ev->action == ACT_NAV_LEFT);
@@ -523,18 +527,18 @@ index da7f0f2..aca39ef 100644
  	if (is_nav(ev)) {
  		for (int i = steps(ev); i > 0; i--) {
  			if (ui_st.quick_edit)
-@@ -2598,6 +2702,10 @@ void ui_quick_draw(void)
+@@ -2598,6 +2706,10 @@ void ui_quick_draw(void)
  {
  	if (ui_frame()->arg == 1)
  		ui_draw_quick_list(view, &ui_st, true);
 +#if CONFIG_SIDE_MENU
-+	else if (ui_side_on(view))
++	else if (ui_side_look(view))
 +		ui_side_quick_draw(view);
 +#endif
  	else
  		ui_draw_quick(view, &ui_st);
  }
-@@ -2865,6 +2973,9 @@ static bool roams_known;
+@@ -2865,6 +2977,9 @@ static bool roams_known;
  
  void ui_app_init(void)
  {
@@ -544,7 +548,7 @@ index da7f0f2..aca39ef 100644
  #if CONFIG_UI_KAWAII
  	ui_classic_recent_reset();
  #endif
-@@ -3146,7 +3257,11 @@ void ui_app_key(const input_event_t *ev)
+@@ -3146,7 +3261,11 @@ void ui_app_key(const input_event_t *ev)
  	input_event_t home_ev;
  	if (ev->action >= ACT_HOME_KEY_1 && ev->action <= ACT_HOME_KEY_4) {
  		home_ev = *ev;
@@ -557,19 +561,20 @@ index da7f0f2..aca39ef 100644
  		if (home_ev.action == ACT_NONE)
  			return;
  		ev = &home_ev;
-@@ -3234,12 +3349,23 @@ void ui_app_key(const input_event_t *ev)
+@@ -3234,12 +3353,23 @@ void ui_app_key(const input_event_t *ev)
  #endif
  	// Long BACK opens the configured VFO on Home. Long CONTEXT opens the talk target picker.
  	if (ev->action == ACT_BACK && ev->gesture == GESTURE_LONG) {
 +#if CONFIG_SIDE_MENU
-+		if (sp > 0 && ui_side_on(view)) {
++		if (sp > 0 && ui_side_look(view)) {
 +			ui_go_home();	// out of a menu; on Home it goes between the channel and the VFO
 +			return;
 +		}
 +#endif
  		ui_go_home();
  		if ((CONFIG_VFO_FM || CONFIG_VFO_DMR) && view->state != RS_TX && !ptt_held)
- 			vfo_key(true);
+-			vfo_key(true);
++			vfo_key(!CONFIG_SIDE_MENU);	// the side menu: and back to the channel, in dual watch too
  		return;
  	}
  	if (ev->action == ACT_CONTEXT && ev->gesture == GESTURE_LONG) {
@@ -581,7 +586,7 @@ index da7f0f2..aca39ef 100644
  		if (!CONFIG_DMR || view->ch.mode != RADIO_MODE_DMR)
  			ui_toast(TR(TALK_WHY_DMR_CHANNELS_ONLY, "Talk target: DMR channels only"));
  		else if (stack[sp].scr != SCR_PICKER && stack[sp].scr != SCR_DMR_DIAL)
-@@ -3250,12 +3376,22 @@ void ui_app_key(const input_event_t *ev)
+@@ -3250,12 +3380,26 @@ void ui_app_key(const input_event_t *ev)
  		if (CONFIG_DMR && view->ch.mode == RADIO_MODE_DMR)
  			ui_push(SCR_PICKER, 0);
  		else
@@ -600,12 +605,16 @@ index da7f0f2..aca39ef 100644
 +				ui_go_home();
 +			if (ui_side_on(view))
 +				ui_side_menu_step(ev->action == ACT_MENU_UP ? -1 : 1);
++#if CONFIG_DUAL_WATCH
++			else
++				ui_dual_select(ev->action == ACT_MENU_UP ? 0 : 1);	// A is the upper one
++#endif
 +			return;
 +#endif
  		case ACT_POWER:
  			radio_req_power(1);
  			return;
-@@ -3580,6 +3716,9 @@ bool ui_app_tick(const radio_view_t *v, uint32_t now_ms)
+@@ -3580,6 +3724,9 @@ bool ui_app_tick(const radio_view_t *v, uint32_t now_ms)
  #endif
  	ui_svc_poll();
  	ui_svc_keys_poll();
@@ -615,7 +624,7 @@ index da7f0f2..aca39ef 100644
  #if CONFIG_ZONE_EDIT
  	ui_svc_zone_poll();
  #endif
-@@ -3679,6 +3818,9 @@ bool ui_app_tick(const radio_view_t *v, uint32_t now_ms)
+@@ -3679,6 +3826,9 @@ bool ui_app_tick(const radio_view_t *v, uint32_t now_ms)
  #if CONFIG_P25 || CONFIG_NXDN
  	recent_air_update(v);
  #endif
@@ -625,6 +634,121 @@ index da7f0f2..aca39ef 100644
  #if CONFIG_DMR
  	recent_update(v);
  	// "DMR modem off" only once it's been off a while: a channel or mode change (APRS on FM and back, a retune)
+diff --git a/core/ui/ui_dual.c b/core/ui/ui_dual.c
+index 46c667c..fdff6c9 100644
+--- a/core/ui/ui_dual.c
++++ b/core/ui/ui_dual.c
+@@ -18,6 +18,9 @@
+ #include "radio/radio_am.h"
+ #endif
+ #include "i18n.h"
++#if CONFIG_SIDE_MENU
++#include "ui_side.h"
++#endif
+ #include "codeplug/codeplug.h"
+ #include "codeplug/codeplug_modes.h"
+ #if CONFIG_NXDN
+@@ -156,6 +159,10 @@ static void state_save(void)
+ {
+ 	const ui_dual_t *d = dual();
+ 	uint8_t sel = d->back_to != UI_DUAL_NONE ? d->back_to : d->sel;
++#if CONFIG_SIDE_MENU
++	if (d->on)
++		ui_side_bands_set(ref, d->sel);
++#endif
+ 	if (!d->on)
+ 		ui_svc_setting_set(UI_SET_DUAL_B, b_known ? pane_code(1) : 0);
+ 	else
+@@ -177,7 +184,7 @@ static bool ref_same(const ui_dual_ref_t *a, const ui_dual_ref_t *b)
+ // The VFO for pane i: each channel has its own. The one the radio last used, unless the other pane is on it
+ static ui_dual_ref_t vfo_for(uint8_t i)
+ {
+-	uint16_t u = ui_view()->vfo_index;
++	uint16_t u = CONFIG_SIDE_MENU ? i : ui_view()->vfo_index;	// the side menu: A and B have theirs
+ 	if (ref[!i].vfo && ref[!i].pos == u)
+ 		u = !u;
+ 	return (ui_dual_ref_t){ true, 0, u };
+@@ -612,6 +619,38 @@ bool ui_dual_start(const ui_dual_ref_t *b)
+ 	return true;
+ }
+ 
++#if CONFIG_SIDE_MENU
++// A and B as they are outside the watch, each on its channel or its VFO, and the one in use selected
++static void start_bands(void)
++{
++	ui_dual_t *d = dual();
++	const radio_view_t *v = ui_view();
++	uint8_t sel = ui_side_bands(ref, chan, chan_ok), other = !sel;
++	if (v->vfo || v->zone_size != 0)
++		ref_here(v, &ref[sel]);
++	for (uint8_t i = 0; i < 2; i++) {
++		uint16_t num = chan_ok[i] && codeplug_zone(chan[i].zone, &watch_zone) ? watch_zone.channels[chan[i].pos] : 0;
++#if CONFIG_ZONE_WRITE
++		chan_num[i] = num;
++#endif
++		chan_ok[i] = num != 0 && radio_dual_channel_eligible(num);
++		if (i == other && !ref[i].vfo && !chan_ok[i])
++			ref[i] = (ui_dual_ref_t){ true, 0, i };
++	}
++	if (ref_same(&ref[0], &ref[1]))	// both on one channel: the other one watches its VFO
++		ref[other] = (ui_dual_ref_t){ true, 0, (uint16_t)(ref[sel].vfo ? !ref[sel].pos : other) };
++	if (ui_st.scanning) {
++		ui_svc_scan(false);
++		ui_st.scanning = false;
++	}
++	if (!apply(sel))
++		return;
++	b_known = true;
++	watch_on(d);
++	ui_toast(TR(DUAL_TOAST_ON, "Dual watch on"));
++}
++#endif
++
+ // Off: the radio stays on the selected channel. `asked`: the UI asks the radio to stop; else the radio has stopped
+ // already (a stop asked for elsewhere, view.dual_stops): nothing to ask, and no grace before a watch started after it
+ // is taken on (adopt_poll), as the next one may come at once (the debug link: a stop, then a start)
+@@ -628,7 +667,10 @@ static void stop(bool asked)
+ 	d->back_to = UI_DUAL_NONE;
+ 	ui_toast(d->sel ? TR(DUAL_TOAST_OFF_ON_B, "Dual watch off: on B") :
+ 		TR(DUAL_TOAST_OFF_ON_A, "Dual watch off: on A"));
+-	if (d->sel) {
++#if CONFIG_SIDE_MENU
++	ui_side_bands_set(ref, d->sel);
++#endif
++	if (!CONFIG_SIDE_MENU && d->sel) {
+ 		// The radio stays on B: the next start has it as A and the old A as B, the same pair
+ 		ui_dual_ref_t t = ref[0];
+ 		ref[0] = ref[1];
+@@ -909,6 +951,11 @@ void ui_dual_key(void)
+ 	ui_go_home();
+ 	if (dual()->on) {
+ 		ui_dual_stop();
++#if CONFIG_SIDE_MENU
++	} else {
++		start_bands();
++	}
++#else
+ 	} else if (b_last()) {
+ 		ui_dual_start(&ref[1]);
+ 	} else {
+@@ -921,6 +968,7 @@ void ui_dual_key(void)
+ 				TEXT_ALT_NEXT "No other channel"
+ 				    TEXT_ALT_CLOSE));
+ 	}
++#endif
+ }
+ 
+ // "Joe Smith TG 91", with "Joe Smith" as the shorter alternate (font.h): the caller's name gives way last
+@@ -1174,7 +1222,8 @@ bool ui_dual_vfo_key(bool enter_only)
+ 	if (chan_ok[sel] && !ref_same(&chan[sel], &ref[!sel])) {
+ 		ui_dual_ref_t r = chan[sel];
+ 		if (set_pane(sel, &r))
+-			ui_toast(TR(VFO_TOAST_BACK_TO_CHANNELS, "Back to channels"));
++			ui_toast(CONFIG_SIDE_MENU ? (sel ? "B: MEMORY" : "A: MEMORY") :
++				 TR(VFO_TOAST_BACK_TO_CHANNELS, "Back to channels"));
+ 		return true;
+ 	}
+ 	zone_to(ui_view()->zone_index, 1);	// the first channel of the last zone that isn't the other one
 diff --git a/core/ui/ui_menus.c b/core/ui/ui_menus.c
 index dfa36b8..14f50b8 100644
 --- a/core/ui/ui_menus.c
@@ -1003,7 +1127,7 @@ index ef4b6c0..c212e77 100644
  void ui_recent_target(const ui_recent_t *r, ui_target_t *t);
  // Name of a contact by ID from the codeplug ("" if none); talkgroup = a group contact
 diff --git a/core/ui/ui_screens.c b/core/ui/ui_screens.c
-index f7c1c60..1c78574 100644
+index f7c1c60..7d5d009 100644
 --- a/core/ui/ui_screens.c
 +++ b/core/ui/ui_screens.c
 @@ -7,6 +7,7 @@
@@ -1248,7 +1372,120 @@ index f7c1c60..1c78574 100644
  static const char *deny_action(const radio_view_t *v)
  {
  	switch (v->tx_deny) {
-@@ -5540,6 +5647,7 @@ static int list_top(const radio_view_t *v, const ui_state_t *s, const ui_list_t
+@@ -5399,8 +5506,112 @@ static void factory_dual_pane(const radio_view_t *v, const ui_state_t *s, int i,
+ }
+ #endif
+ 
++#if CONFIG_SIDE_MENU
++// The side menu's look: a card for A and one for B, the selected one's letter on the accent
++static void dual_side_fit(const font_t *f, int x, int y, int x1, const char *text, color_t c)
++{
++	char fit[40];
++	gfx_text_fit(f, text, x1 - x, fit, sizeof fit);
++	ui_side_upper(fit);
++	gfx_text(f, x, y, fit, c);
++}
++
++static void __attribute__((noinline)) dual_side_card(const radio_view_t *v, const ui_state_t *s, int i, int y, int h)
++{
++	const side_colors_t *c = side_colors;
++	const font_t *lf = ui_layout.large, *mf = ui_layout.small, *sf = ui_layout.tiny;
++	const ui_dual_pane_t *p = &s->dual.pane[i];
++	int w = gfx_width(), x = 40, x1 = w - 5;
++	bool sel = s->dual.sel == i, tx = v->state == RS_TX && sel, rx = !tx && p->rx;
++	char t[48];
++	sbuf_t b;
++	gfx_fill(0, y, 34, h, tx ? c->red : rx ? c->green : sel ? c->accent : c->panel);
++	gfx_fill(34, y, w - 34, h, sel ? c->soft : c->panel);
++	color_t on = tx || rx || sel ? c->bg : c->text, text = sel ? c->text : c->gray;
++	const char *letter = i ? "B" : "A", *word = tx ? "TX" : rx ? "RX" : sel ? "PTT" : "";
++	gfx_text(lf, (34 - gfx_text_width(lf, letter)) / 2, y + h / 2 - lf->h + 4, letter, on);
++	gfx_text(sf, (34 - gfx_text_width(sf, word)) / 2, y + h / 2 + 6, word, on);
++
++	// The mode and the channel's number, its name (the VFO: which one), the frequency, and what PTT talks to or who calls
++	int step = (h - 2 * sf->h - mf->h - lf->h) / 5;
++	int ty = y + step;
++	sb_init(&b, t, sizeof t);
++	if (!p->vfo) {
++		sb_str(&b, "CH");
++		sb_u32(&b, p->number, 1);
++	} else {
++		sb_str(&b, "VFO");
++	}
++	int nx = x1 - gfx_text_width(sf, t);
++	gfx_text(sf, nx, ty, t, text);
++	dual_side_fit(sf, x, ty, nx - 6, p->am ? "AM" : p->mode == RADIO_MODE_DSTAR ? "DSTAR" : ui_mode_name(p->mode), text);
++	ty += sf->h + step;
++	dual_side_fit(mf, x, ty, x1, p->vfo ? (i ? "VFO B" : "VFO A") : p->name, c->text);
++	ty += mf->h + step;
++	bool entry = s->entry && sel;
++	if (entry) {
++		home_entry_text(s, t, sizeof t);
++	} else {
++		uint32_t hz = tx ? radio_tx_frequency(v) : p->rx_hz;
++		sb_init(&b, t, sizeof t);
++		sb_u32(&b, hz / 1000000u, 3);
++		sb_chr(&b, '.');
++		sb_u32(&b, hz % 1000000u / 10u, 5);
++	}
++	dual_side_fit(lf, x, ty, x1, t, tx ? c->red : sel ? c->accent : c->text);
++	ty += lf->h + step;
++	if (rx) {
++		dual_side_fit(sf, x, ty, x1, p->rx_privacy_blocked ? "ENCRYPTED" : p->caller[0] ? p->caller : "RECEIVING",
++			      c->green);
++	} else {
++		int dx = x1;
++		if (p->detail[0] && p->target[0] && gfx_text_width(sf, p->detail) < (x1 - x) * 2 / 3) {
++			dx -= gfx_text_width(sf, p->detail);
++			dual_side_fit(sf, dx, ty, x1, p->detail, text);
++			dx -= 6;
++		}
++		dual_side_fit(sf, x, ty, dx, p->busy ? "BUSY" : p->target[0] ? p->target : p->detail,
++			      p->busy ? c->green : text);
++	}
++}
++
++static void dual_side(const radio_view_t *v, const ui_state_t *s)
++{
++	const side_colors_t *c = side_colors;
++	const font_t *sf = ui_layout.tiny;
++	const ui_dual_t *d = &s->dual;
++	int top = ui_layout.strip_h + 4, room = ui_layout.hint_y - top - 2 * sf->h - 14, h = (room - 4) / 2;
++	gfx_clear(c->bg);
++	ui_draw_top(v, s, NULL, NULL);
++	dual_side_card(v, s, 0, top, h);
++	dual_side_card(v, s, 1, top + h + 4, h);
++	int y = top + room + 4;
++	gfx_text(sf, 4, y, "LAST HEARD", c->gray);
++	if (d->calls != 0) {
++		char t[48];
++		sbuf_t b;
++		sb_init(&b, t, sizeof t);
++		sb_age_long(&b, s->now_ms - d->hist[0].ms);
++		ui_side_upper(t);
++		gfx_text(sf, gfx_width() - 4 - gfx_text_width(sf, t), y, t, c->gray);
++		gfx_text(sf, 4, y + sf->h, d->hist[0].pane ? "B" : "A", c->accent);
++		dual_side_fit(sf, 4 + 2 * sf->w, y + sf->h, gfx_width() - 4, d->hist[0].caller, c->text);
++	} else {
++		gfx_text(sf, 4, y + sf->h, "-", c->text);
++	}
++	ui_draw_banner(s);
++	ui_draw_bottom(s, s->entry ? "OK TUNE  BACK DELETE" : "# OPTIONS  BACK STOP");
++}
++#endif
++
+ void ui_draw_home_dual(const radio_view_t *v, const ui_state_t *s)
+ {
++#if CONFIG_SIDE_MENU
++	if (side_look()) {
++		dual_side(v, s);
++		return;
++	}
++#endif
+ #if CONFIG_UI_KAWAII && CONFIG_UI_BUBBLES
+ 	if (custom_ui_enabled() && cu_home_dual(v, s))
+ 		return;
+@@ -5540,6 +5751,7 @@ static int list_top(const radio_view_t *v, const ui_state_t *s, const ui_list_t
  		if (draw) {
  			char fit[48];
  			gfx_text_fit(ui_layout.small, l->header, gfx_width(), fit, sizeof fit);
@@ -1256,7 +1493,7 @@ index f7c1c60..1c78574 100644
  			gfx_text(ui_layout.small, 0, y, fit, ui_col.warn);
  		}
  		y += ui_layout.small->h;
-@@ -5997,6 +6105,24 @@ void ui_draw_list(const radio_view_t *v, const ui_state_t *s, const ui_list_t *l
+@@ -5997,6 +6209,24 @@ void ui_draw_list(const radio_view_t *v, const ui_state_t *s, const ui_list_t *l
  			vfg = fg;
  		}
  		int x = 1, inset = kawaii() ? 8 : 0;
@@ -1281,7 +1518,7 @@ index f7c1c60..1c78574 100644
  #if CONFIG_UI_KAWAII && CONFIG_UI_BUBBLES && !CONFIG_UI_BUBBLE_FONT
  		if (compact) {
  			kawaii_card(2, ry + 1, w - 4, row_h - 2, focus ?
-@@ -6681,7 +6807,7 @@ static void quick_list_item(uint16_t i, ui_item_t *it)
+@@ -6681,7 +6911,7 @@ static void quick_list_item(uint16_t i, ui_item_t *it)
  
  // The hint while the TX freq tile edits: what Up / Down and the digits do, or the TX frequency typed so far, whole
  // (blanks for the digits to come); NULL when that tile isn't editing
@@ -1290,7 +1527,7 @@ index f7c1c60..1c78574 100644
  {
  	if (!s->quick_edit || ui_quick_kind(s->quick_focus, v) != QT_SPLIT)
  		return NULL;
-@@ -6719,7 +6845,7 @@ void __attribute__((noinline)) ui_draw_quick_list(const radio_view_t *v, const u
+@@ -6719,7 +6949,7 @@ void __attribute__((noinline)) ui_draw_quick_list(const radio_view_t *v, const u
  {
  	static uint16_t top;
  	char hint[32];
@@ -1299,7 +1536,7 @@ index f7c1c60..1c78574 100644
  	quick_v = v;
  	quick_s = s;
  	quick_list_focus = s->quick_focus;
-@@ -6740,7 +6866,7 @@ static void __attribute__((noinline)) draw_quick_tiles(const radio_view_t *v, co
+@@ -6740,7 +6970,7 @@ static void __attribute__((noinline)) draw_quick_tiles(const radio_view_t *v, co
  	int w = gfx_width(), h = gfx_height();
  	const char *name = v->vfo ? "VFO" : v->ch.name;
  	char label[24];	// a tile's label, and the hint's text after the tiles (one buffer: the ui task's stack is tight)
@@ -1308,7 +1545,7 @@ index f7c1c60..1c78574 100644
  
  	gfx_clear(ui_col.bg);
  	// Title row keeps the state pill (P2)
-@@ -6810,7 +6936,7 @@ static void __attribute__((noinline)) draw_quick_tiles(const radio_view_t *v, co
+@@ -6810,7 +7040,7 @@ static void __attribute__((noinline)) draw_quick_tiles(const radio_view_t *v, co
  	if (s->toast != NULL)
  		ui_draw_hint(s->toast, true);
  	else if (split_hint != NULL)
@@ -1722,8 +1959,44 @@ index 2b0cb71..f1e424a 100644
  #if CONFIG_CW
  	test_cw_rssi_edges();
  	test_cw_tool();
+diff --git a/tests/host/radioListenBandsTest.c b/tests/host/radioListenBandsTest.c
+index 12cf241..b305c7a 100644
+--- a/tests/host/radioListenBandsTest.c
++++ b/tests/host/radioListenBandsTest.c
+@@ -890,6 +890,31 @@ static void test_bcast_key(void)
+ 	req(RREQ_BCAST_TOGGLE, 0);
+ 	run(50);
+ 	CHECK(!sm.view.vfo && !sm.view.bcast && sm.bcast_key.station == 101100000u);
++#if CONFIG_DUAL_WATCH
++	// The side menu's held Up: dual watch stops, the broadcast radio comes on, and goes back to the selected channel
++	const radio_dual_ref_t a = { false, sm.view.zone_index, sm.view.zone_pos }, b = { true, 0, 1 };
++	before = sm.view.channel_number;
++	radio_req_t r = { RREQ_DUAL, (int32_t)radio_dual_arg(&a, true), radio_dual_arg(&b, false) };
++	radio_sm_request(&sm, &r, now);
++	run(300);
++	CHECK(sm.view.scan == SCAN_DUAL);
++	r = (radio_req_t){ RREQ_DUAL, 0, 0 };
++	radio_sm_request(&sm, &r, now);
++	req(RREQ_BCAST_TOGGLE, 0);
++	run(50);
++	CHECK(sm.view.scan == SCAN_OFF && sm.view.bcast && bc.on);
++	req(RREQ_BCAST_TOGGLE, 0);
++	run(50);
++	CHECK(!sm.view.vfo && !sm.view.bcast && !bc.on && sm.view.channel_number == before);
++#endif
++	// A mode picked meanwhile: the frequency first, then the mode
++	req(RREQ_BCAST_TOGGLE, 0);
++	req(RREQ_VFO_SET, 146520000);
++	req(RREQ_MODE, RADIO_MODE_DMR);
++	req(RREQ_VFO_SET, 146520000);
++	run(50);
++	CHECK(sm.view.vfo && !sm.view.bcast && sm.view.ch.mode == RADIO_MODE_DMR && sm.view.ch.rx_hz == 146520000u);
++	req(RREQ_VFO, 0);
+ }
+ #endif
+ 
 diff --git a/tests/host/sim/ui_sim.c b/tests/host/sim/ui_sim.c
-index 3a4a09b..08832f5 100644
+index 3a4a09b..f4c3b53 100644
 --- a/tests/host/sim/ui_sim.c
 +++ b/tests/host/sim/ui_sim.c
 @@ -366,7 +366,11 @@ static const keymap_entry_t map_m[] = {	// GD-77 (7.3)
@@ -1763,7 +2036,7 @@ index 3a4a09b..08832f5 100644
  };
  
  #if CONFIG_DMR_CRC_DIAG
-@@ -1735,6 +1745,14 @@ void radio_req_vfo(bool on)
+@@ -1735,8 +1745,33 @@ void radio_req_vfo(bool on)
  	t3_view();
  #endif
  }
@@ -1775,10 +2048,59 @@ index 3a4a09b..08832f5 100644
 +	sim_vfo(true);
 +}
 +#endif
++static bool fm_key_on, fm_key_vfo;
++static uint32_t fm_key_rx, fm_key_tx, fm_key_station;
++static uint8_t fm_key_mode;
++// As the radio core (bcast_key_release): the VFO is as it was before the broadcast key
++static void fm_key_release(void)
++{
++	if (!fm_key_on)
++		return;
++	fm_key_on = false;
++	if (radio_bcast_band(vfo_rx_hz))
++		fm_key_station = vfo_rx_hz;
++	vfo_rx_hz = fm_key_rx;
++	vfo_tx_hz = fm_key_tx;
++	vfo_mode = fm_key_mode;
++}
  static void sim_vfo(bool on)
  {
++	if (!on)
++		fm_key_release();
  	view.vfo = on;
-@@ -3382,6 +3400,9 @@ static const struct { const char *name; uint8_t action; } keys[] = {
+ 	if (on) {
+ 		memset(&view.ch, 0, sizeof view.ch);
+@@ -1794,6 +1829,10 @@ void radio_req_vfo_step(int8_t dir)
+ void radio_req_vfo_set(uint32_t hz)
+ {
+ 	retune();
++	if (fm_key_on && !radio_bcast_band(hz)) {
++		fm_key_release();
++		sim_vfo(true);
++	}
+ 	sim_vfo_rx(hz);
+ 	if (!view.vfo)
+ 		sim_vfo(true);
+@@ -1801,17 +1840,10 @@ void radio_req_vfo_set(uint32_t hz)
+ 	view.ch.tx_hz = vfo_tx_hz;
+ 	changed();
+ }
+-static bool fm_key_on, fm_key_vfo;
+-static uint32_t fm_key_rx, fm_key_tx, fm_key_station;
+-static uint8_t fm_key_mode;
+ void radio_req_bcast_toggle(void)
+ {
+ 	if (fm_key_on) {
+-		fm_key_on = false;
+-		fm_key_station = view.ch.rx_hz;
+-		vfo_rx_hz = fm_key_rx;
+-		vfo_tx_hz = fm_key_tx;
+-		vfo_mode = fm_key_mode;
++		fm_key_release();
+ 		radio_req_vfo(fm_key_vfo);
+ 	} else {
+ 		fm_key_on = true;
+@@ -3382,6 +3414,9 @@ static const struct { const char *name; uint8_t action; } keys[] = {
  	{ "dgid+", ACT_DGID_UP }, { "dgid-", ACT_DGID_DOWN },	// side keys set to DG-ID up / down
  #endif
  	{ "volkey", ACT_VOLUME },
@@ -1788,7 +2110,7 @@ index 3a4a09b..08832f5 100644
  	{ "0", ACT_DIGIT_0 }, { "1", ACT_DIGIT_1 }, { "2", ACT_DIGIT_2 }, { "3", ACT_DIGIT_3 }, { "4", ACT_DIGIT_4 },
  	{ "5", ACT_DIGIT_5 }, { "6", ACT_DIGIT_6 }, { "7", ACT_DIGIT_7 }, { "8", ACT_DIGIT_8 }, { "9", ACT_DIGIT_9 },
  };
-@@ -3390,7 +3411,8 @@ static bool on_map(uint8_t action, bool lng)
+@@ -3390,7 +3425,8 @@ static bool on_map(uint8_t action, bool lng)
  {
  	if ((action >= ACT_POWER && action <= ACT_VOLUME) || action == ACT_VFO_TOGGLE || action == ACT_DUAL_WATCH ||
  	    action == ACT_AB || action == ACT_TALK_TARGET || action == ACT_TALK_LABEL || action == ACT_DMR_REPLAY ||
@@ -1798,7 +2120,7 @@ index 3a4a09b..08832f5 100644
  		// any side key can be set to send these; the few-key map has none, but a radio with side keys and no QUICK key
  		// is the case the key lock needs on it
  		return board.side_key_count != 0 || cur_map == SIM_MAP_F;
-@@ -4726,3 +4748,85 @@ bool sim_run(const char *script, char *err, size_t err_len)
+@@ -4726,3 +4762,85 @@ bool sim_run(const char *script, char *err, size_t err_len)
  	(void)cur_map;
  	return true;
  }

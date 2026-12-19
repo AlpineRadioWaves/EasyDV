@@ -10,13 +10,15 @@
 #include <stdint.h>
 #include "hal_input.h"
 #include "radio/radio.h"
+#include "ui/ui_svc.h"
 
 #if CONFIG_SIDE_MENU
 // What the radio forgets when it is switched off, kept in the codeplug's settings area. Little endian, packed by hand
 #define SIDE_MODES	7
 #define SIDE_KV_KEY	0x7E01u		// VFO A; VFO B the next
 #define SIDE_KV_VERSION	1u
-#define SIDE_KV_LEN	(2u + SIDE_MODES * 8u + 12u + 12u + 10u + 24u)
+#define SIDE_KV_OLD	(2u + SIDE_MODES * 8u + 12u + 12u + 10u + 24u)	// up to 0.5: without the channel
+#define SIDE_KV_LEN	(SIDE_KV_OLD + 7u)
 
 // The look's colors (Settings > Display > Theme): bg is also the text on the accent, on the hint row and on the pill
 typedef struct {
@@ -32,6 +34,7 @@ void ui_side_theme(uint8_t theme);	// UI_THEME_DARK orange, UI_THEME_HIGH_CONTRA
 #define SIDE_GRAY	RGB565(0xB0, 0xB0, 0xB0)
 
 void ui_side_init(void);
+bool ui_side_look(const radio_view_t *v);	// this panel has the look (dual watch too)
 bool ui_side_on(const radio_view_t *v);		// false where the classic Home has to show (dual watch, small panels)
 bool ui_side_editing(void);			// P1 / P2 are arrows now, whatever they are set to
 void ui_side_tick(const radio_view_t *v, uint32_t now_ms);
@@ -41,6 +44,12 @@ void ui_side_quick_move(uint8_t *focus, int dx, int dy);	// quick settings: the 
 void ui_side_quick_draw(const radio_view_t *v);
 bool ui_side_talk_page(void);
 void ui_side_vfo_toggle(const radio_view_t *v);
+#if CONFIG_DUAL_WATCH
+// A and B, each on its VFO or on a channel. r: where each one is, ch: the channel it was on last, if ok. The one in use
+uint8_t ui_side_bands(ui_dual_ref_t r[2], ui_dual_ref_t ch[2], bool ok[2]);
+void ui_side_bands_set(const ui_dual_ref_t r[2], uint8_t sel);	// dual watch moved them
+bool ui_side_dual_key(const radio_view_t *v, const input_event_t *ev);
+#endif
 // the look, for the screens ui_screens.c draws: the strip (mode: a word instead of the channel), capitals
 void ui_side_strip(const radio_view_t *v, radio_state_t st, const char *mode, int h);
 void ui_side_upper(char *s);

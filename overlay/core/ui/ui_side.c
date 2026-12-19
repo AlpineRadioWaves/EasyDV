@@ -7,6 +7,9 @@
 //   P1 / P2, knob    step the value
 //   OK / hold OK     open the field's list or take what was typed / save as a channel
 //   Back             delete, cancel, leave
+//   hold 7 / hold 8  the next power / the other one of A and B
+//   hold Back        between the VFO and the channel
+//   hold Up          the broadcast FM radio on and off (in a list: on through it)
 //   #                the shift's sign;  *  A-F in a NAC, else quick settings
 // A channel that is on stays as it is stored: a change lives in the radio (a temporary change, or the channel's copy
 // in the VFO) until it is saved on purpose.
@@ -24,6 +27,7 @@
 #include "codeplug/codeplug_kv.h"
 #include "codeplug/codeplug_modes.h"
 #include "input/keyassign.h"
+#include "radio/radio_bcast.h"
 #include "radio/tones.h"
 
 #define SETTLE_MS	400u	// the side menu rests on a mode this long before the radio goes there
@@ -84,6 +88,14 @@ static struct {
 	uint32_t nav_ms, tap_ms, hold_ms, change_ms;
 	uint32_t now;
 	uint32_t rx[SIDE_MODES], tx[SIDE_MODES];	// each mode's own frequencies
+	struct {		// the channels of A and B
+		bool on;	// it is on the channel, not on its VFO
+		bool known;
+		uint16_t zone, pos, num;
+	} mem[2];
+	bool up_held;		// hold Up did something: its repeats do nothing
+	bool fm_dual, dual_again;	// dual watch ran when the broadcast radio came on; it is to go on now
+	uint32_t fm_rx, fm_tx;	// the frequencies before the broadcast radio
 	uint8_t ab;		// the VFO that rx, tx and the radio's P25, NXDN, M17 and D-STAR values belong to: 0 A, 1 B
 	uint8_t rec[2][SIDE_KV_LEN];	// both VFOs' values as stored; [ab] is as old as the last store
 } sd;
@@ -139,6 +151,8 @@ static uint16_t rows(const radio_view_t *v)
 		return codeplug_zone_count();
 	if (sd.keys)
 		return key_rows();
+	if (v->bcast && sd.nav < SIDE_MODES)
+		return 1;	// the broadcast radio: its frequency, nothing else applies
 	uint8_t n = 0;
 	while (n < FIELDS_MAX && fields[sd.nav][n] != F_NONE)
 		n++;
@@ -271,6 +285,82 @@ static void toast_vfo(uint8_t ab)
 	ui_toast(ab ? "VFO B" : "VFO A");
 }
 
+// The channel of A or B. It is found by its number when the zones have changed since
+static bool mem_find(uint8_t i, ui_dual_ref_t *r)
+{
+	if (!sd.mem[i].known)
+		return false;
+	uint16_t n = codeplug_zone_count();
+	r->vfo = false;
+	for (uint16_t k = 0; k < n; k++) {
+		r->zone = (uint16_t)((sd.mem[i].zone + k) % n);
+		if (!codeplug_zone(r->zone, &zone_work))
+			continue;
+		r->pos = sd.mem[i].pos;
+		if (k == 0 && r->pos < zone_work.count && zone_work.channels[r->pos] == sd.mem[i].num)
+			return true;
+		for (r->pos = 0; r->pos < zone_work.count; r->pos++)
+			if (zone_work.channels[r->pos] == sd.mem[i].num)
+				return true;
+	}
+	return false;
+}
+
+static bool mem_go(uint8_t i)
+{
+	ui_dual_ref_t r;
+	if (!mem_find(i, &r))
+		return false;
+	radio_req_vfo(false);
+	radio_req_zone(r.zone);
+	radio_req_zone_pos(r.pos);
+	sd.hold_ms = sd.now + HOLD_MS;
+	ui_toast(i ? "MEMORY B" : "MEMORY A");
+	return true;
+}
+
+static void mem_note(const radio_view_t *v)
+{
+	if (v->vfo || v->zone_size == 0) {
+		sd.mem[sd.ab].on = false;
+		return;
+	}
+	sd.mem[sd.ab].on = sd.mem[sd.ab].known = true;
+	sd.mem[sd.ab].zone = v->zone_index;
+	sd.mem[sd.ab].pos = v->zone_pos;
+	sd.mem[sd.ab].num = v->channel_number;
+}
+
+// Holding Up: the broadcast radio, and back to where the radio was
+static void fm_key(const radio_view_t *v)
+{
+	if (v->state == RS_TX)
+		return;
+	if (!radio_bcast_capable()) {
+		ui_toast("NO FM RADIO");
+		return;
+	}
+	close_all();
+	sd.keys = sd.pending = false;
+	sd.cur = 0;
+	if (ui_st.scanning) {
+		ui_svc_scan(false);
+		ui_st.scanning = false;
+	}
+	if (v->bcast) {
+		sd.dual_again = sd.fm_dual;
+		sd.fm_dual = false;
+		ui_toast("FM RADIO OFF");
+	} else {
+		sd.fm_rx = v->ch.rx_hz;
+		sd.fm_tx = v->ch.tx_hz != 0 ? v->ch.tx_hz : v->ch.rx_hz;
+		ui_toast("FM RADIO ON");
+	}
+	radio_req_bcast_toggle();
+	sd.hold_ms = sd.now + HOLD_MS;
+	ui_dirty();
+}
+
 // The mode the side menu rests on: its own frequencies come back with it
 static void settle(const radio_view_t *v)
 {
@@ -289,10 +379,17 @@ static void enter_vfo(const radio_view_t *v)
 	if (rx == 0) {
 		rx = v->ch.rx_hz;	// the first time in this mode: where the radio is
 		tx = v->ch.tx_hz != 0 ? v->ch.tx_hz : rx;
+		if (v->bcast && sd.fm_rx != 0) {
+			rx = sd.fm_rx;
+			tx = sd.fm_tx;
+		}
 	}
 	sd.src = 0;
+	sd.fm_dual = false;
 	if (!v->vfo)
 		radio_req_vfo(true);
+	if (v->bcast)
+		radio_req_vfo_set(rx);	// ends the broadcast radio: the VFO's own settings are back before the mode
 	if (!ui_svc_vfo_mode(mode, VFO_VARIANT_DEFAULT)) {
 		ui_toast("MODE NOT AVAILABLE");
 		return;
@@ -310,6 +407,10 @@ void ui_side_vfo_toggle(const radio_view_t *v)
 {
 	if (v->state == RS_TX)
 		return;
+	if (v->bcast) {
+		fm_key(v);
+		return;
+	}
 	close_all();
 	sd.keys = false;
 	sd.cur = 0;
@@ -331,24 +432,29 @@ void ui_side_vfo_toggle(const radio_view_t *v)
 		sd.src = 0;
 		changed();
 		toast_vfo(sd.ab);
+	} else if (mem_go(sd.ab)) {
+		// the one it was on
 	} else if (v->zone_size == 0) {
 		ui_toast("NO CHANNELS");
 	} else {
 		radio_req_vfo(false);
-		ui_toast("MEMORY");
+		ui_toast(sd.ab ? "MEMORY B" : "MEMORY A");
 	}
 	ui_dirty();
 }
 
-// Holding 8: from VFO A to B and back, each with its own mode, frequencies and values. On a channel: into the VFO used
-// last
+// Holding 8: from A to B and back. Each one is on its channel or on its VFO, with its own mode, frequencies and values
 static void ab_key(const radio_view_t *v)
 {
 	if (v->state == RS_TX)
 		return;
-	if (!v->vfo) {
-		ui_side_vfo_toggle(v);
+	if (v->bcast) {
+		fm_key(v);
 		return;
+	}
+	if (ui_st.scanning) {
+		ui_svc_scan(false);
+		ui_st.scanning = false;
 	}
 	close_all();
 	sd.keys = sd.pending = false;
@@ -361,8 +467,46 @@ static void ab_key(const radio_view_t *v)
 	sd.hold_ms = sd.now + HOLD_MS;	// then the menu follows to its mode (tick)
 	sd.nav = mode_nav(v->ch.mode);
 	changed();
-	toast_vfo(sd.ab);
+	if (!sd.mem[sd.ab].on || !mem_go(sd.ab))
+		toast_vfo(sd.ab);
 }
+
+#if CONFIG_DUAL_WATCH
+uint8_t ui_side_bands(ui_dual_ref_t r[2], ui_dual_ref_t ch[2], bool ok[2])
+{
+	for (uint8_t i = 0; i < 2; i++) {
+		ok[i] = mem_find(i, &ch[i]);
+		r[i] = sd.mem[i].on && ok[i] ? ch[i] : (ui_dual_ref_t){ true, 0, i };
+	}
+	return sd.ab;
+}
+
+void ui_side_bands_set(const ui_dual_ref_t r[2], uint8_t sel)
+{
+	if (!sd.loaded)
+		return;
+	for (uint8_t i = 0; i < 2; i++) {
+		bool was = sd.mem[i].on;
+		uint16_t num = sd.mem[i].num;
+		sd.mem[i].on = !r[i].vfo;
+		if (!r[i].vfo && codeplug_zone(r[i].zone, &zone_work) && r[i].pos < zone_work.count) {
+			sd.mem[i].known = true;
+			sd.mem[i].zone = r[i].zone;
+			sd.mem[i].pos = r[i].pos;
+			sd.mem[i].num = zone_work.channels[r[i].pos];
+		}
+		if (i != sel && (was != sd.mem[i].on || num != sd.mem[i].num))
+			changed();	// the radio itself keeps where the one in use is
+	}
+	sd.hold_ms = sd.now + HOLD_MS;
+	if (sel != sd.ab) {
+		pack();
+		sd.ab = sel;
+		unpack();
+		changed();
+	}
+}
+#endif
 
 // Holding 7: the next power level, from the highest back to the lowest
 static void power_key(const radio_view_t *v)
@@ -438,6 +582,13 @@ static void pack(void)
 	for (int i = 0; i < DSTAR_ROUTE_FIELDS; i++)
 		memcpy(p + 8 * i, r.call[i], strlen(r.call[i]));
 #endif
+	p += 24;
+	*p++ = (uint8_t)((sd.mem[sd.ab].on ? 1u : 0) | (sd.mem[sd.ab].known ? 2u : 0));
+	const uint16_t at[3] = { sd.mem[sd.ab].zone, sd.mem[sd.ab].pos, sd.mem[sd.ab].num };
+	for (int i = 0; i < 3; i++) {
+		*p++ = (uint8_t)at[i];
+		*p++ = (uint8_t)(at[i] >> 8);
+	}
 	(void)m;
 }
 
@@ -454,10 +605,21 @@ static void load(const radio_view_t *v)
 {
 	sd.loaded = true;
 	sd.ab = v->vfo_index & 1u;
-	for (uint16_t i = 0; i < 2; i++)
-		if (codeplug_kv_get((uint16_t)(SIDE_KV_KEY + i), sd.rec[i], SIDE_KV_LEN) != (int)SIDE_KV_LEN ||
-		    sd.rec[i][0] != SIDE_KV_VERSION)
+	for (uint16_t i = 0; i < 2; i++) {
+		int n = codeplug_kv_get((uint16_t)(SIDE_KV_KEY + i), sd.rec[i], SIDE_KV_LEN);
+		if ((n != (int)SIDE_KV_LEN && n != (int)SIDE_KV_OLD) || sd.rec[i][0] != SIDE_KV_VERSION) {
 			sd.rec[i][0] = 0;	// none
+			continue;
+		}
+		if (n == (int)SIDE_KV_OLD)
+			memset(sd.rec[i] + SIDE_KV_OLD, 0, SIDE_KV_LEN - SIDE_KV_OLD);
+		const uint8_t *p = sd.rec[i] + SIDE_KV_OLD;
+		sd.mem[i].on = (p[0] & 1u) != 0;
+		sd.mem[i].known = (p[0] & 2u) != 0;
+		sd.mem[i].zone = (uint16_t)(p[1] | p[2] << 8);
+		sd.mem[i].pos = (uint16_t)(p[3] | p[4] << 8);
+		sd.mem[i].num = (uint16_t)(p[5] | p[6] << 8);
+	}
 	if (sd.rec[0][0] == 0 && sd.rec[1][0] == 0) {
 		// The first start: hear every talkgroup, as nothing is programmed that could pick them
 #if CONFIG_DMR
@@ -1473,6 +1635,58 @@ bool ui_side_editing(void)
 	return sd.typing || sd.list != LIST_NONE || sd.nav >= SIDE_MODES;
 }
 
+#if CONFIG_DUAL_WATCH
+// The held keys mean the same while dual watch runs
+bool ui_side_dual_key(const radio_view_t *v, const input_event_t *ev)
+{
+	if (ui_st.entry)
+		return false;
+	if (ev->action == ACT_NAV_UP) {
+		if (ev->gesture != GESTURE_LONG) {
+			bool held = sd.up_held && ev->gesture == GESTURE_REPEAT;
+			sd.up_held = held;
+			return held;
+		}
+		if (v->state == RS_TX)
+			return true;
+		sd.up_held = true;
+		const input_event_t back = { ACT_NAV_DOWN, GESTURE_PRESS, 0, false };
+		(void)ui_dual_home_key(&back);	// the press before it has already moved on
+		if (radio_bcast_capable()) {
+			ui_dual_stop();
+			sd.fm_dual = true;
+		}
+		fm_key(v);
+		return true;
+	}
+	if (ev->action == ACT_BACK && ev->gesture == GESTURE_PRESS && ui_st.banner.kind == UI_BANNER_NONE) {
+#if CONFIG_DMR
+		if (v->ch.mode == RADIO_MODE_DMR && v->dmr.reply_active) {
+			radio_req_reply_cancel();
+			return true;
+		}
+#endif
+		ui_dual_back();
+		return true;
+	}
+	if (ev->gesture != GESTURE_LONG)
+		return false;
+	switch (ev->action) {
+	case ACT_DIGIT_0:
+		ui_push(SCR_RECENT, 0);
+		return true;
+	case ACT_DIGIT_7:
+		power_key(v);
+		return true;
+	case ACT_DIGIT_8:
+		ui_dual_select(!ui_st.dual.sel);
+		return true;
+	default:
+		return false;
+	}
+}
+#endif
+
 bool ui_side_key(const radio_view_t *v, const input_event_t *ev)
 {
 	bool press = ev->gesture == GESTURE_PRESS || ev->gesture == GESTURE_REPEAT;
@@ -1507,6 +1721,15 @@ bool ui_side_key(const radio_view_t *v, const input_event_t *ev)
 	switch (ev->action) {
 	case ACT_NAV_UP:
 	case ACT_NAV_DOWN:
+		if (ev->gesture == GESTURE_PRESS)
+			sd.up_held = false;
+		else if (sd.up_held && ev->gesture == GESTURE_REPEAT)
+			return true;
+		if (ev->gesture == GESTURE_LONG && ev->action == ACT_NAV_UP && sd.list == LIST_NONE && sd.nav < SIDE_MODES) {
+			sd.up_held = true;
+			fm_key(v);
+			return true;
+		}
 		if (press || ev->gesture == GESTURE_LONG)
 			move(v, ev->action == ACT_NAV_UP ? -1 : 1);
 		return true;
@@ -1607,20 +1830,38 @@ void ui_side_tick(const radio_view_t *v, uint32_t now_ms)
 		ui_dirty();
 	}
 	uint8_t at = mode_nav(v->ch.mode);
+	bool dual = false;
+#if CONFIG_DUAL_WATCH
+	dual = ui_st.dual.on;
+	if (dual) {
+		sd.pending = false;
+		close_all();
+		sd.keys = false;
+		sd.src = 0;
+		sd.cur = 0;
+		sd.nav = at;
+	} else if (sd.dual_again && !v->bcast && (int32_t)(now_ms - sd.hold_ms) >= 0) {
+		sd.dual_again = false;
+		ui_dual_key();
+		return;
+	}
+#endif
 	if (sd.pending) {
 		if (now_ms - sd.nav_ms >= SETTLE_MS) {
 			settle(v);
 			ui_dirty();
 		}
 	} else if ((int32_t)(now_ms - sd.hold_ms) >= 0) {
-		if (v->vfo && (v->vfo_index & 1u) != sd.ab) {	// dual watch left the other one in use
+		if (!dual && v->vfo && (v->vfo_index & 1u) != sd.ab) {	// dual watch left the other one in use
 			pack();
 			sd.ab = v->vfo_index & 1u;
 			unpack();
 			sd.hold_ms = now_ms + HOLD_MS;
 			return;
 		}
-		if (v->vfo) {
+		if (!dual && !v->bcast)
+			mem_note(v);
+		if (v->vfo && !v->bcast) {
 			if (sd.rx[at] != v->ch.rx_hz || sd.tx[at] != v->ch.tx_hz) {
 				sd.rx[at] = v->ch.rx_hz;
 				sd.tx[at] = v->ch.tx_hz;
@@ -1675,6 +1916,11 @@ bool ui_side_on(const radio_view_t *v)
 	if (ui_st.dual.on)
 		return false;
 #endif
+	return ui_side_look(v);
+}
+
+bool ui_side_look(const radio_view_t *v)
+{
 	return !v->hotspot && gfx_bpp() != 1 && gfx_width() >= 220 && gfx_height() >= 300;
 }
 
@@ -1733,6 +1979,8 @@ void ui_side_strip(const radio_view_t *v, radio_state_t st, const char *mode, in
 	} else if (ui_st.dual.on) {
 		sb_str(&b, " DUAL");
 #endif
+	} else if (v->bcast) {
+		sb_str(&b, " RADIO");
 	} else if (ui_st.scanning) {
 		sb_str(&b, " SCAN");
 	} else if (v->vfo && sd.src == 0) {
@@ -1742,6 +1990,7 @@ void ui_side_strip(const radio_view_t *v, radio_state_t st, const char *mode, in
 		sb_u32(&b, v->vfo ? sd.src : v->channel_number, 1);
 		if (v->vfo || v->temporary)
 			sb_chr(&b, '*');
+		sb_str(&b, sd.ab ? " B" : " A");
 	}
 	int x = w - 2;
 	if (!ui_st.no_battery) {
@@ -1841,8 +2090,12 @@ static void draw_freq(const radio_view_t *v, int y, int h)
 	}
 	gfx_text(f, BOX_X + 5, y + 3, t, tx ? C_RED : sel ? C_OR : C_WH);
 	sb_init(&b, t, sizeof t);
-	sb_str(&b, tx ? "RX " : "TX ");
-	sb_freq5(&b, tx ? freq_rx(v) : freq_tx(v));
+	if (v->bcast) {
+		sb_str(&b, "RECEIVE ONLY");
+	} else {
+		sb_str(&b, tx ? "RX " : "TX ");
+		sb_freq5(&b, tx ? freq_rx(v) : freq_tx(v));
+	}
 	gfx_text(s, BOX_X + 5, y + h - s->h - 1, t, sel ? C_WH : C_GR);
 }
 

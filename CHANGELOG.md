@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.6.0
+
+- Dual watch (QUICK > 7) has the look and the theme of the other pages, and so has QUICK while it runs. Before, the
+  white and black look of the base firmware came back.
+- A and B each remember whether they are on the VFO or on a stored channel, and which one. Dual watch takes both over
+  as they are, with the one in use selected, and gives them back when it ends.
+- Holding 8 now switches between A and B with their stored channels too. Before, it left a stored channel for the VFO.
+  The top line shows A or B behind the channel.
+- Dual watch: holding Back switches the selected one between VFO and MEMORY, both ways. SK1 selects A, SK2 selects B,
+  and holding 7, 8 and 0 works as without it.
+- Holding Up on a mode's page turns the broadcast FM radio on (87.5 to 108 MHz), and off again, back to where the radio
+  was. Dual watch goes on afterwards. In lists, holding Up still scrolls.
+
 ## 0.5.0
 
 - Holding 8 switches between VFO A and VFO B. Each has its own mode, frequency per mode, talkgroup, tones, power and

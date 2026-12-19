@@ -35,14 +35,18 @@ screen. The radio part, the modems and all the other menus are theirs.
 | Menu | open a list, confirm |
 | Menu held | save |
 | 7 held | next power level: L-, L, M, M+, H |
-| 8 held | VFO A / VFO B, each with its own mode, frequencies and values; on a stored channel: to the VFO |
+| 8 held | A / B. Each is on its VFO or on a stored channel, with its own mode, frequencies and values |
+| Up held | broadcast FM radio on / off (on a mode's page) |
 | 0 held | RECENT: the stations heard last, 50 in all. Menu adds or changes a call sign, or deletes entries |
 | Back | delete a digit, go back |
 | Back held | switch between VFO and the stored channel (MEMORY); in a menu: back to Home |
 | # | change the sign of the shift |
 | * | QUICK settings: the four arrows walk the tiles, Menu changes one; on the P25 NAC: A to F |
 
-![Start screen and QUICK](docs/quick.png)
+![Start screen, QUICK, dual watch and the broadcast radio](docs/quick.png)
+
+`* 7` starts dual watch with A and B as they are. SK1 selects A, SK2 selects B, Back held switches the selected one
+between VFO and MEMORY, and Back twice ends it.
 
 The shift is set for you on the usual repeater outputs in Austria and Germany: 145.575 to 145.79375 MHz gets
 -600 kHz, 438.650 to 439.425 MHz gets -7.6 MHz. Change it under SHIFT if your repeater differs.

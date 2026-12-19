@@ -25,6 +25,8 @@ SHOTS = {
     "zones": "menu- menu- wait:900",
     "setup": "menu- wait:900",
     "quick": "quick right wait:100",
+    "dual": "menu+ menu+ wait:900 4 3 8 9 5 ok wait:900 long:back wait:900 quick 7 wait:4000",
+    "radio": "bcast long:up wait:900 right wait:4000",
     "settings": "quick 0 wait:300",
     "talk-to": "long:ctx wait:300",
     "recent": "call:2320001,232,g call:9991234,91,g call:9995678,3100,g long:0 wait:200",
@@ -43,7 +45,7 @@ SHOTS = {
 SHEETS = {
     "modes": ["dmr", "dstar", "fm", "m17", "nxdn", "p25", "ysf", "chan", "zones", "setup"],
     "save": ["typing", "save", "save-zone", "_saved", "_keys"],
-    "quick": ["start", "quick"],
+    "quick": ["start", "quick", "dual", "radio"],
 }
 
 
