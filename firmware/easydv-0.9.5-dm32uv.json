@@ -2,18 +2,18 @@
   "format": "rfoundry-release/1",
   "board": "dm32",
   "board_name": "Baofeng DM-32UV",
-  "version": "0.9.4",
-  "git": "easydv-0.9.4",
-  "git_full": "easydv-0.9.4",
+  "version": "0.9.5",
+  "git": "easydv-0.9.5",
+  "git_full": "easydv-0.9.5",
   "image": {
-    "file": "easydv-0.9.4-dm32uv.bin",
-    "size": 790972,
-    "sha256": "c233c83d88bad8cadeb637477d8e9873bb1778a070e8ea7d955f8b4d046afa4d"
+    "file": "easydv-0.9.5-dm32uv.bin",
+    "size": 792972,
+    "sha256": "c3d72e94e8f36abf59990a872e1a9a09b6a6dde092192d23b0d98798e8ed2b1e"
   },
   "ranges": [
     {
       "addr": "0x0300C000",
-      "size": 790972
+      "size": 792972
     }
   ],
   "sectors": [
@@ -37,5 +37,5 @@
   "toolchain": "csky-elf-gcc (GCC) 14.2.0",
   "variant": "full",
   "off": "USB_SERIAL_REQUEST,VOICE_CAPTURE,ZONE_SHARE,NET_HTTP,NET_HTTP_GZIP,NET_WEBCTL,NET_RIGCTL,NET_APRSIS,NET_USRP,SNMP,SFR,SFR_DUALPATH_RX,SFR_CWID,USB,USB_NETWORK,HOTSPOT_SPLIT,DIAG,BACKLIGHT_TEST,LANG_ES,LANG_IT,LANG_FR,LANG_ZH,LANG_DEFAULT_ES,LANG_DEFAULT_IT,LANG_DEFAULT_FR,LANG_DEFAULT_ZH,VIBRATE,AUDIO_PROBE,NAND_STORAGE,AIR_RAW,UI_KAWAII,UI_BUBBLES,SATELLITE_TLE",
-  "git_time": 1797702221
+  "git_time": 1797702861
 }
