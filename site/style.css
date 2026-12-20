@@ -64,7 +64,7 @@ figcaption { color: var(--mut); font-size: 14px; margin-top: 5px; }
 .credits dt:first-child { margin-top: 0; }
 .credits dd { margin: 2px 0 0; }
 a:focus-visible, button:focus-visible { outline: 2px solid var(--or2); outline-offset: 2px; }
-#fl-codec { margin-top: 16px; }
+#fl-codec, #fl-channels { margin-top: 16px; }
 @media (max-width: 700px) { .tabs { gap: 0 20px; } .steps3 { gap: 10px; } .keys td:first-child { white-space: normal; } header { position: static; } html { scroll-padding-top: 0; } }
 
 /* the flasher (flasher/css/flasher.css, kept to .fl): its colors are this site's */
@@ -80,7 +80,7 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--or2); outline-o
   --grad-signal: linear-gradient(var(--accent), var(--accent)); --glow: none; --shadow: none; --screen-scale: 2; }
 .fl .c7-map { --link: #59b0ff; }
 /* a step: its number and name in a row, the heading, then the content on the page itself */
-#t-flasher:has(.stepper) .fl-before, #t-flasher:has(.stepper) #fl-codec { display: none; }
+#t-flasher:has(.stepper) .fl-before, #t-flasher:has(.stepper) #fl-codec, #t-flasher:has(.stepper) #fl-channels { display: none; }
 .fl .stepper { padding: 0; background: none; border: 0; gap: 6px 26px; margin-bottom: 22px; }
 .fl .stepper li { flex: 0 0 auto; font-family: inherit; font-size: 15px; font-weight: 500; padding: 0; background: none; border: 0; color: var(--mut); }
 .fl .stepper li::before { content: ""; width: 11px; height: 11px; background: none; border: 2px solid #6f8d98; }

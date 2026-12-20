@@ -131,6 +131,11 @@ code). A call sign you add in RECENT is saved as a contact, of which the radio h
 4. The flasher takes the AMBE codec from your own radio, or from the original Baofeng firmware file you give it.
 5. Under SET, enter your call sign and DMR ID before you transmit in a digital mode.
 
+**Your channels stay.** Coming from the original firmware, the flasher converts channels, zones, contacts, RX group
+lists, DMR ID and boot text for EasyDV; the original codeplug stays in the radio's memory. Scan lists, menu and key
+settings, squelch, TX timeout, roaming, GPS and APRS settings, encryption keys and the DMR ID database are not carried
+over.
+
 To go back, restore the backup or flash the original Baofeng firmware.
 
 **About the codec.** DMR and NXDN voice need the AMBE codec. It belongs to DVSI and Baofeng, so it is not in this
