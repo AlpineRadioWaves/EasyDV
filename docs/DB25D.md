@@ -16,8 +16,9 @@ Test version, **not yet run on a radio**. The same source tree as the DM-32UV's,
 
 ## Not there yet
 
-Broadcast FM, satellites, the audio waterfall, APRS and MDC-1200 tones on FM, the hand mic's speaker. Transmit in P25, NXDN,
-M17 and D-STAR is not measured on this radio. The older batches with an FD6818 (D64, D66, D6T) are not supported.
+Broadcast FM, satellites, the audio waterfall, APRS and MDC-1200 tones on FM, the hand mic's speaker. M17 and D-STAR are built in,
+but nobody has received or transmitted them on this radio; D-STAR's transmitted shape is only close to GMSK. Transmit in P25 and
+NXDN is not measured on it either. The older batches with an FD6818 (D64, D66, D6T) are not supported.
 
 ## Build and test
 
