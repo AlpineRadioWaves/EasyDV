@@ -16,7 +16,7 @@
 #define AUDIO_FALL_COLS		85u	// each 46.875 Hz wide, from 0
 #define AUDIO_FALL_ROWS		60u
 #define AUDIO_FALL_RATE		8000u
-#define AUDIO_FALL_LEVELS	8u	// 0 nothing .. 7 the strongest, 4 dB apart
+#define AUDIO_FALL_LEVELS	10u	// 0 nothing .. 9 the strongest, 3.5 dB apart
 
 // The UI's
 void audio_fall_want(bool on);		// it is shown: the radio core gets the audio

@@ -33,6 +33,10 @@ SHOTS = {
     "fall": "menu+ menu+ wait:900 4 3 8 9 5 ok wait:100 long:6 long:6 level:-70 wait:6000",
     "meter": "wait:900 long:6 level:-96 wait:4000",
     "radio-meter": "bcast wait:900 long:2 wait:900 8 8 6 ok rds:KRONEHIT long:ok 9 9 9 ok rds:OE3 long:ok 1 0 3 8 ok rds:FM4 long:ok 9 2 0 ok rds:OE1 long:ok level:-60 long:6 wait:4000",
+    "sat-passes": "sats:8 satgps wait:900 long:9 wait:1000",
+    "sat-track": "sats:8 satgps satpass wait:900 long:9 wait:1000 ok wait:500",
+    "sat-position": "sats:8 wait:900 long:9 ok 5 6 6 wait:1200 6 7 7 7 7 7 wait:1200 2 2 2 ok down down down down down 5 6 0 ok wait:100",
+    "sat-utc": "sats:8 wait:900 long:9 down ok 2 0 1 2 2 6 ok 0 9 3 0",
     "hold-keys": "wait:900 long:5 wait:100",
     "settings": "quick 0 wait:300",
     "talk-to": "long:ctx wait:300",
@@ -56,6 +60,7 @@ SHEETS = {
     "radio": ["radio", "radio-meter", "meter"],
     "air": ["air", "air-meter"],
     "fall": ["meter", "fall"],
+    "sat": ["sat-passes", "sat-track", "sat-position", "sat-utc"],
 }
 
 

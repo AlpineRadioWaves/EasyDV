@@ -12,6 +12,7 @@
 //   hold 6           the needle meter, the audio waterfall (FM), off
 //   hold 5           the list of what the held keys do
 //   hold 2           the broadcast FM radio on and off
+//   hold 9           the next passes of the FM satellites (ui_side_sat.c)
 //   #                the shift's sign;  *  A-F in a NAC, else quick settings
 // A channel that is on stays as it is stored: a change lives in the radio (a temporary change, or the channel's copy
 // in the VFO) until it is saved on purpose.
@@ -117,6 +118,9 @@ static struct {
 	bool fm_changed;
 	uint8_t am[SIDE_AIR_LEN];	// the air band's stations
 	bool am_changed;
+#if CONFIG_SATELLITE_TLE
+	bool sat;		// a satellite is tracked: its frequencies are not the mode's
+#endif
 	bool air;		// holding 2 twice: the air band, with its stations
 	uint16_t air_ch;	// the channel there, in 5 kHz as it is called; kept for the next time
 	int16_t needle;		// where the meter's needle is, 1/8 dBm
@@ -783,6 +787,24 @@ static void fm_key(const radio_view_t *v)
 		fm_off(v);
 	}
 }
+
+#if CONFIG_SATELLITE_TLE
+// Holding 9: the satellites
+static void sat_key(const radio_view_t *v)
+{
+	if (v->state == RS_TX)
+		return;
+	if (ui_st.scanning) {
+		ui_svc_scan(false);
+		ui_st.scanning = false;
+	}
+	if (radio_page(v))
+		fm_off(v);
+	close_all();
+	sd.keys = false;
+	ui_push(SCR_SATELLITE_PASSES, 0);
+}
+#endif
 
 // The mode the side menu rests on: its own frequencies come back with it
 static void settle(const radio_view_t *v)
@@ -2201,6 +2223,9 @@ bool ui_side_dual_key(const radio_view_t *v, const input_event_t *ev)
 	case ACT_DIGIT_5:
 		ui_push(SCR_HELD_KEYS, 0);
 		return true;
+#if CONFIG_SATELLITE_TLE
+	case ACT_DIGIT_9:
+#endif
 	case ACT_DIGIT_6:
 		ui_toast("NOT IN DUAL WATCH");
 		return true;
@@ -2236,6 +2261,10 @@ bool ui_side_key(const radio_view_t *v, const input_event_t *ev)
 			power_key(v);
 		if (ev->gesture == GESTURE_LONG && d == 8 && !sd.typing)
 			ab_key(v);
+#if CONFIG_SATELLITE_TLE
+		if (ev->gesture == GESTURE_LONG && d == 9 && !sd.typing)
+			sat_key(v);
+#endif
 		if (ev->gesture == GESTURE_LONG && d == 0 && !sd.typing) {
 			close_all();
 			ui_push(SCR_RECENT, 0);		// the stations heard
@@ -2379,6 +2408,15 @@ void ui_side_tick(const radio_view_t *v, uint32_t now_ms)
 		ui_dirty();
 	}
 	meter_tick(v, now_ms);
+#if CONFIG_SATELLITE_TLE
+	if (ui_frame()->scr == SCR_SATELLITE || (sd.sat && v->state == RS_TX)) {
+		sd.sat = true;
+		sd.pending = false;
+		sd.hold_ms = now_ms + 2u * HOLD_MS;	// until the radio is back on its own
+	} else {
+		sd.sat = false;
+	}
+#endif
 	uint8_t at = mode_nav(v->ch.mode);
 	bool dual = false;
 #if CONFIG_DUAL_WATCH
@@ -2904,6 +2942,9 @@ static const char *key_fn_text(uint8_t row)
 
 static const struct { const char *key, *what; } held[] = {
 	{ "0", "RECENT CALLS" }, { "2", "FM RADIO / AIR BAND" }, { "5", "THIS LIST" }, { "6", AUDIO_FALL ? "S METER / WATERFALL" : "S METER" }, { "7", "NEXT POWER" }, { "8", "A / B" },
+#if CONFIG_SATELLITE_TLE
+	{ "9", "SATELLITES" },
+#endif
 	{ "*", "LOCK KEYS" }, { "#", "DMR TG / FM REVERSE" }, { "MENU", "SAVE CHANNEL" }, { "BACK", "VFO / MEMORY" },
 };
 #define HELD_ROWS	(sizeof held / sizeof held[0])
@@ -3069,11 +3110,6 @@ static void __attribute__((noinline)) draw_meter(const radio_view_t *v, int y, i
 }
 
 #if AUDIO_FALL
-static color_t half(color_t a, color_t b)
-{
-	return (color_t)(((a >> 11) + (b >> 11)) / 2 << 11 | (((a >> 5) & 63) + ((b >> 5) & 63)) / 2 << 5 | ((a & 31) + (b & 31)) / 2);
-}
-
 static void sb_khz(sbuf_t *b, uint32_t hz)
 {
 	sb_u32(b, (hz + 50u) / 1000u, 1);
@@ -3086,19 +3122,22 @@ static void __attribute__((noinline)) draw_fall(int y, int h)
 {
 	const font_t *f = ui_layout.tiny;
 	const int cw = 2, x0 = BOX_X + 4, fy = y + f->h + 1, ay = fy + (int)AUDIO_FALL_ROWS, cols = (int)AUDIO_FALL_COLS;
-	const color_t m = half(C_AM, C_OR);
-	const color_t pal[AUDIO_FALL_LEVELS] = { C_BK, C_AM, C_AM, m, m, C_OR, C_OR, C_WH };
+	// The colors every waterfall has, weak to strong: the same in every theme, on black
+	const color_t pal[AUDIO_FALL_LEVELS] = {
+		RGB565(0, 0, 0), RGB565(0, 0, 0x70), RGB565(0x10, 0x30, 0xD0), RGB565(0, 0x90, 0xFF), RGB565(0, 0xE0, 0xD0), C_GRN,
+		RGB565(0xC8, 0xF0, 0), RGB565(0xFF, 0xD0, 0), RGB565(0xFF, 0x70, 0), C_RED
+	};
 	uint16_t lo, hi;
 	char t[24];
 	sbuf_t b;
 	gfx_fill(BOX_X, y, gfx_width() - BOX_X, h, C_PN);
-	gfx_fill(x0, fy, cols * cw, (int)AUDIO_FALL_ROWS, C_BK);
+	gfx_fill(x0, fy, cols * cw, (int)AUDIO_FALL_ROWS, pal[0]);
 	for (int r = 0; r < (int)AUDIO_FALL_ROWS; r++) {
 		for (int c = 0, from; c < cols;) {
 			color_t p = pal[audio_fall_at((uint8_t)r, (uint8_t)c)];
 			for (from = c++; c < cols && pal[audio_fall_at((uint8_t)r, (uint8_t)c)] == p; c++)
 				;
-			if (p != C_BK)
+			if (p != pal[0])
 				gfx_fill(x0 + from * cw, fy + r, (c - from) * cw, 1, p);
 		}
 	}
@@ -3244,9 +3283,15 @@ void __attribute__((noinline)) ui_side_draw(const radio_view_t *v)
 	gfx_clear(C_BK);
 	if (sd.nav == NONE)
 		sd.nav = mode_nav(v->ch.mode);
+	int heard = y1 - 2 * ui_layout.tiny->h - 3;
+#if AUDIO_FALL
+	// First: the screen has 16 colors, and the waterfall needs its own
+	bool fall = sd.nav < SIDE_MODES && sd.list == LIST_NONE && ui_side_meter() && fall_shown(v);
+	if (fall)
+		draw_fall(heard - METER_H, METER_H - 3);
+#endif
 	ui_side_strip(v, v->state, NULL, top - 2);
 	draw_menu(v, top, y1 - top);
-	int heard = y1 - 2 * ui_layout.tiny->h - 3;
 	if (sd.nav < SIDE_MODES) {
 		int fh = ui_layout.large->h + ui_layout.tiny->h + 6;
 		draw_freq(v, top, fh);
@@ -3267,9 +3312,7 @@ void __attribute__((noinline)) ui_side_draw(const radio_view_t *v)
 			}
 			if (end != heard) {
 #if AUDIO_FALL
-				if (fall_shown(v))
-					draw_fall(end, METER_H - 3);
-				else
+				if (!fall)
 #endif
 					draw_meter(v, end, METER_H - 3);
 			}

@@ -6,8 +6,9 @@
 #include "mbe/mbe_dsp.h"
 
 #define SAMPLES		(2u * MBE_FFT_N)	// 512: 64 ms, a line every 15.625 Hz, three of them to a column
-#define STEP_Q11	2721			// 4 dB, in log2 of the power, Q11
-#define TOP_MIN		(33 * 2048)		// the strongest part of a quiet signal isn't shown brighter than this
+#define STEP_Q11	2381			// 3.5 dB, in log2 of the power, Q11
+#define GAIN		4763			// 7 dB: what is this far below the strongest is as bright as that
+#define TOP_MIN		(31 * 2048)		// the strongest part of a quiet signal isn't shown brighter than this
 #define TOP_FALL	70			// 0.1 dB a row: the picture gets brighter slowly, darker at once
 #define BAND_SHIFT	5			// the average over 32 rows
 
@@ -68,7 +69,10 @@ static void row_out(void)
 	uint8_t *r = rows[serial % AUDIO_FALL_ROWS];
 	memset(r, 0, sizeof rows[0]);
 	for (unsigned c = 0; c < AUDIO_FALL_COLS; c++) {
-		int32_t down = (top - lg[c]) / STEP_Q11;
+		// FM sends the treble weaker, and speech has less of it: 3 dB more each octave above 600 Hz
+		int32_t up = c > 12u ? mbe_log2_q11_64((uint64_t)(c + 1u)) - mbe_log2_q11_64(13u) : 0;
+		int32_t down = top - lg[c] - up - GAIN;
+		down = down > 0 ? down / STEP_Q11 : 0;
 		uint8_t l = down >= (int32_t)AUDIO_FALL_LEVELS - 1 ? 0 : (uint8_t)(AUDIO_FALL_LEVELS - 1u - (uint32_t)down);
 		r[c / 2u] |= (uint8_t)((c & 1u) ? l : l << 4);
 	}

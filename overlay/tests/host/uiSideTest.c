@@ -95,6 +95,31 @@ static const struct { const char *name, *script; } flows[] = {
 	  "expect:toast=Talking_on_B menu- wait:200 expect:toast=Talking_on_A" },
 	{ "dual watch: holding 7 and 0", "wait:900 quick 7 wait:900 long:7 expect:toast=POWER_M long:0 wait:200 expect:shows=RECENT" },
 	{ "dual watch: QUICK in the same look", "wait:900 quick 7 wait:900 quick down down expect:shows=QUICK expect:shows=TALK_TO" },
+	{ "holding 9: nothing is there yet", "wait:900 long:9 wait:200 expect:screen=satellite-passes expect:shows=NO_ORBITS_STORED back "
+	  "expect:screen=home expect:mode=dmr expect:writes=0" },
+	{ "satellites: the place and the time are asked for", "sats:3 wait:900 long:9 wait:200 expect:shows=NO_GPS,_NO_POSITION ok "
+	  "expect:screen=satellite-position 5 6 6 wait:1200 6 7 2 wait:1100 2 2 2 back 2 2 ok expect:shows=JN67AB back wait:100 expect:shows=NO_GPS,_NO_TIME "
+	  "down ok expect:screen=satellite-utc down 1 2 0 0 ok expect:toast=THE_DATE_FIRST up 2 0 1 2 2 6 ok expect:shows=20.12.2026 "
+	  "expect:shows=HH:MM:SS 0 9 3 0 1 5 ok expect:shows=09:30:15 right expect:shows=09:30:16 back wait:1000 wait:1000 wait:1000 "
+	  "expect:shows=ISS_(ZARYA) expect:shows=NOW expect:shows=0:47" },
+	{ "a place in decimal degrees, and its other forms", "wait:900 long:9 ok down 4 7 1 2 3 4 ok expect:shows=47.1234_N down "
+	  "0 1 3 5 6 7 8 ok expect:shows=13.5678_E expect:shows=47_07_24_N expect:shows=13_34_04_E expect:shows=JN67SC ctx "
+	  "expect:shows=13.5678_W expect:shows=IN37FC down down down 5 6 0 ok expect:shows=560_M" },
+	{ "a place in degrees, minutes and seconds", "wait:900 long:9 ok down down down 3 3 5 2 1 0 ctx ok expect:shows=33_52_10_S "
+	  "expect:shows=33.8694_S down 1 5 1 1 2 3 0 ok expect:shows=151.2083_E expect:shows=QF56OD" },
+	{ "a place that isn't one", "wait:900 long:9 ok 9 9 6 7 ok expect:toast=LOCATOR_LIKE_JN67_OR_JN67AB down 9 1 ok "
+	  "expect:toast=NOT_A_VALID_VALUE down down 4 7 6 1 ok expect:toast=NOT_A_VALID_VALUE expect:shows=--" },
+	{ "a time that isn't one", "wait:900 long:9 down ok 3 0 0 2 2 6 ok expect:toast=NO_SUCH_DATE down 2 5 0 0 ok expect:toast=NO_SUCH_TIME" },
+	{ "a satellite is FM whatever the mode, and all comes back", "sats:3 satgps satpass wait:900 long:9 wait:1000 expect:shows=GPS_JN67SC ok "
+	  "expect:screen=satellite expect:mode=fm expect:shows=437.80723 expect:shows=TX_145.98759 expect:shows=67.0 expect:shows=SETS_5:47 "
+	  "expect:shows=AZ_326_EL_41 back expect:screen=satellite-passes expect:mode=dmr back wait:3000 expect:pos=3 expect:shows=DMR_CH3_A expect:writes=0" },
+	{ "a satellite leaves FM's own frequency alone", "sats:3 satgps menu+ menu+ wait:900 4 3 3 5 ok wait:900 long:9 wait:1000 down ok wait:3000 "
+	  "expect:freq=436802230 expect:shows=RISES_1:23:45 long:ok expect:toast=SENDING_THE_74.4_TONE back back wait:3000 expect:freq=433500000 "
+	  "menu+ wait:1500 menu- wait:1500 expect:freq=433500000" },
+	{ "a satellite leaves M17 alone, by holding Back too", "sats:3 satgps menu+ menu+ menu+ wait:900 4 3 3 4 7 5 ok wait:900 long:9 wait:1000 ok "
+	  "expect:mode=fm wait:200 long:back wait:3000 expect:screen=home expect:shows=M17_VFO_A expect:freq=433475000" },
+	{ "satellites from the broadcast radio and in dual watch", "bcast sats:3 satgps wait:900 long:2 wait:900 long:9 wait:1000 "
+	  "expect:screen=satellite-passes back wait:1500 expect:shows=DMR_CH3 quick 7 wait:900 long:9 expect:toast=NOT_IN_DUAL_WATCH" },
 	{ "holding 2: the broadcast radio and back", "bcast wait:900 long:2 wait:200 expect:toast=FM_RADIO_ON wait:900 "
 	  "expect:shows=FM_RADIO expect:shows=RECEIVE_ONLY expect:freq=88100000 long:2 wait:900 expect:vfo=0 expect:pos=3 "
 	  "expect:shows=DMR_CH3 expect:writes=0" },

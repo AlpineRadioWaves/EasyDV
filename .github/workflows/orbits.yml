@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Once a day: the orbits of the amateur satellites from AMSAT, for the site's Satellites tab. They go to the branch
+# "orbits", always as its only commit, so that main's history stays clean.
+name: orbits
+on:
+  schedule:
+    - cron: "23 4 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  fetch:
+    if: github.repository == 'AlpineRadioWaves/EasyDV'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Fetch and store
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          mkdir out && cd out
+          curl -fsSL --retry 3 https://www.amsat.org/tle/daily-bulletin.txt -o all.txt ||
+            curl -fsSL --retry 3 'https://celestrak.org/NORAD/elements/gp.php?GROUP=amateur&FORMAT=tle' -o all.txt
+          tr -d '\r' < all.txt | grep -E '^[12] [ 0-9]{5}' > fm.txt
+          rm all.txt
+          test "$(wc -l < fm.txt)" -ge 20
+          git init -q -b orbits
+          git add fm.txt
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -q -m "Orbits of $(date -u +%F)"
+          git push -q --force "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY" orbits
