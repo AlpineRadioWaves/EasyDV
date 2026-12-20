@@ -7,6 +7,7 @@
 - MY POSITION takes a locator, decimal degrees or degrees, minutes and seconds, for places where the GPS hears nothing.
   DATE AND TIME sets UTC by hand, and the radio's clock is to keep it while the radio is off.
 - The site's Satellites tab loads the orbits of up to 10 satellites into the radio, and sets its clock and position.
+- The web flasher has a card of its own for firmware from a file: an older EasyDV, the original firmware or a backup.
 - The audio waterfall is stronger: ten colors from black over blue, green and yellow to red, more gain, and more of the
   treble.
 

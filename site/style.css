@@ -127,3 +127,6 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--or2); outline-o
 @media (max-width: 480px) { #sa-list label { grid-template-columns: 20px 1fr auto; } #sa-list label span:nth-of-type(2) { grid-column: 2 / -1; grid-row: 2; } }
 .sa-where { display: flex; flex-wrap: wrap; gap: 16px; } .sa-where label { display: grid; gap: 6px; flex: 1 1 240px; }
 .sa-where input { font: 16px var(--sans); padding: 9px 12px; background: transparent; color: inherit; border: 1px solid var(--line); border-radius: 8px; width: 100%; box-sizing: border-box; }
+.fl .own-file { border: 1px solid var(--line2); border-radius: 10px; padding: 12px 16px; margin: 14px 0; } .fl .own-file .file-pick { margin: 6px 0; }
+.fl .file-pick input::file-selector-button { font: 600 15px var(--sans); color: #111; background: var(--or); border: 0; border-radius: 7px; padding: 9px 18px; margin-right: 12px; cursor: pointer; }
+@media (min-width: 760px) { .fl .choice-grid > :last-child:nth-child(3n+1):not(:first-child) { grid-column: 1 / -1; } }

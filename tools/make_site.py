@@ -58,6 +58,90 @@ DOM = [
     ('			track.className = "progress active";\n', ''),
 ]
 
+# A firmware file of the user's own (an older EasyDV, the original firmware, a backup) has a card on the start page and
+# stands open on the pages that choose the firmware, not in a fold
+OWN_FILE = [
+    ('choice("update", "⟳"), choice("install", "⤓"), choice("backup", "⎘")',
+     'choice("update", "⟳"), choice("install", "⤓"), choice("file", "▤"), choice("backup", "⎘")'),
+    ('STEPS.update = ["update", "write", "done"];\n',
+     'STEPS.update = ["update", "write", "done"];\nSTEPS.file = ["file"];	// EasyDV: what the file is says which task it goes on to\n'),
+    ('|| { update: updateView, radio: radioView,', '|| { file: fileView, update: updateView, radio: radioView,'),
+    ('const NO_TRANSFER = new Set(["radio",', 'const NO_TRANSFER = new Set(["file", "radio",'),
+    # the file stays chosen when the radio answers
+    ('	S.firmware = null;\n	S.buildOptions = { ...r.flash.fixed_options };\n', '	S.firmware = ownFile();\n	S.buildOptions = { ...r.flash.fixed_options };\n'),
+    ('		? "p25-phase2" : S.current.preset || p.version?.preset;\n	S.firmware = null;\n',
+     '		? "p25-phase2" : S.current.preset || p.version?.preset;\n	S.firmware = ownFile();\n'),
+    ('					h("li", {}, t("flash.update.step_choose"))),\n',
+     '					h("li", {}, t("flash.update.step_choose"))), ownFile() ? ownFileLine(draw) : null,\n'),
+    ('custom ? customFirmwareOptions(draw) : null, backup, backupPanel, image, status));',
+     'custom ? customFirmwareOptions(draw) : null, ownFileLine(draw), backup, backupPanel, ownFile() ? null : image, status));'),
+    ('		const rel = selectedFirmwareRelease();\n		const busy = !!S.build && !S.build.error;\n		S.forward(',
+     '		const rel = ownFile() ? { version: ownFile().manifest.version, size: ownFile().image.length, sha256: ownFile().manifest.image.sha256 } : selectedFirmwareRelease();\n'
+     '		const busy = !!S.build && !S.build.error;\n		S.forward('),
+    ('			h("p", { class: "small muted" }, t("flash.fw.codec")),\n			image,\n',
+     '			ownFileLine(draw),\n			h("p", { class: "small muted" }, t("flash.fw.codec")),\n			ownFile() ? null : image,\n'),
+    ('	const status = h("div");\n	const vendor = S.radio && backend().vendorRestore;\n',
+     '	const status = h("div");\n	if (!S.radio) selectRadio(S.data.radios[0]);	// EasyDV: there is one\n	const vendor = S.radio && backend().vendorRestore;\n'),
+    ('		const m = manifest || await forDevBuild(S.board, f.data);\n',
+     '		const m = manifest || await forDevBuild(S.board, f.data);\n'
+     '		if (!manifest) m.version = /easydv-(\\d+\\.\\d+\\.\\d+)/.exec(latin(f.data))?.[1] || m.version;\n'),
+    ('function customFirmwareOptions(redraw) {\n', '''// EasyDV: the firmware from a file of the user's own
+const latin = (data) => new TextDecoder("latin1").decode(data);
+const ownFile = () => (S.firmware?.origin === "own" ? S.firmware : null);
+const ownFileName = () => (/^\\d/.test(ownFile().manifest.version) ? `EasyDV ${ownFile().manifest.version}` : t("flash.file.other")) + ` (${ownFile().source})`;
+
+// The file chosen and the way back to this site's image, or the picker for one
+function ownFileLine(redraw) {
+	const status = h("div");
+	if (!ownFile()) return h("div", { class: "own-file" }, h("b", {}, t("flash.file.another")),
+		filePicker(t("flash.build.own_image"), S.task === "update" ? ".bin,.zip" : ".bin", (f) => (S.task === "update" ? takeFile(f, status, redraw) : loadOwnImage(f, redraw))), status);
+	return h("div", { class: "notice ok own-file" }, h("p", {}, t("flash.file.chosen", { what: ownFileName() })),
+		button(t("flash.file.drop", { version: selectedFirmwareRelease()?.version || "" }), () => { S.firmware = null; S.c7want = null; redraw(); }, { quiet: true }));
+}
+
+function fileView() {
+	const status = h("div");
+	const go = (task, step) => () => { S.task = task; S.step = step; render(); };
+	if (ownFile()) {
+		const choice = (key, onclick) => h("button", { class: "choice", type: "button", onclick }, h("strong", {}, t(`flash.file.${key}`)), h("span", { class: "small muted" }, t(`flash.file.${key}_text`)));
+		return panel(t("flash.task.file"), notice(t("flash.file.chosen", { what: ownFileName() }), "ok"), h("p", {}, h("b", {}, t("flash.file.runs"))),
+			h("div", { class: "choice-grid" }, choice("on_easydv", go("update", 0)), choice("on_stock", go("install", 2))),
+			h("p", { class: "small muted" }, h("a", { href: "#", onclick: (e) => { e.preventDefault(); S.firmware = null; render(); } }, t("flash.file.again"))));
+	}
+	return panel(t("flash.task.file"), h("p", {}, t("flash.file.lead")),
+		h("ul", {}, ["easydv", "stock", "backup"].map((k) => h("li", {}, h("b", {}, t(`flash.file.is_${k}`)), " ", t(`flash.file.is_${k}_text`)))),
+		h("div", { class: "own-file" }, filePicker(t("flash.file.pick"), ".bin,.zip", (f) => takeFile(f, status, render))), status);
+}
+
+// EasyDV and its kin are installed, the original firmware and a backup go to the restore
+async function takeFile(f, status, redraw) {
+	status.replaceChildren(h("p", { class: "muted" }, spinner(), f.name));
+	const restore = () => { S.task = "restore"; S.step = 0; };
+	try {
+		if (!S.radio) selectRadio(S.data.radios[0]);	// EasyDV: there is one
+		const files = await unzip(f.data).catch(() => null);
+		if (files && bundleFolder(files) !== null) {
+			S.bundle = await openBundle(f.data);
+			await dropSerial();
+			restore();
+			return next();
+		}
+		if (!files && /easydv-\\d|RadioFoundry/.test(latin(f.data))) {
+			await loadOwnImage(f, redraw);
+			return status.replaceChildren();
+		}
+		await vendorRestoreFile(f, status, restore);
+	} catch (e) {
+		status.replaceChildren(failureNotice(e, f));
+	}
+}
+
+function customFirmwareOptions(redraw) {
+'''),
+    ('async function vendorRestoreFile(f, status) {\n', 'async function vendorRestoreFile(f, status, taken = null) {\n'),
+    ('	S.bundle = backend().vendorRestore(S.radio, opened.best, fb());\n', '	S.bundle = backend().vendorRestore(S.radio, opened.best, fb());\n	taken?.();\n'),
+]
+
 EDITS = {
     "js/flasher/dom.js": DOM,
     # the dial over the whole width, the sectors folded away
@@ -112,6 +196,7 @@ EDITS = {
         ('	if (support.length) support.push(notice(t("flash.kit.start"), "info"));\n', ''),
         ('	if (S.sim || !S.radio) return null;\n	if (S.radio.id === "dm36")', '	if (S.radio?.id !== "dm36" || S.sim) return null;\n	if (S.radio.id === "dm36")'),
         ('location.hash = ""; location.reload();', 'location.hash = "flasher"; location.reload();'),
+        *OWN_FILE,
     ],
 }
 # what is different here (flasher/i18n/de.json is EasyDV's own)
@@ -255,6 +340,7 @@ def flasher(src):
             if k not in text:
                 sys.exit(f"{code}: no text {k}")
         text.update(TEXTS[code])
+        text.update(json.loads((ROOT / "tools/flasher_texts.json").read_text())[code])  # the card "Firmware from a file"
         text["flash.progress.label"] = PROGRESS[code]
         (OUT / "i18n" / f"{code}.json").write_text(json.dumps(
             {k: v for k, v in text.items() if not k.startswith(DROP)}, ensure_ascii=False, indent=0) + "\n")

@@ -382,6 +382,7 @@ const STEPS = {
 };
 // An update before the radio is known; its backend then says how it is reached (backends.js)
 STEPS.update = ["update", "write", "done"];
+STEPS.file = ["file"];	// EasyDV: what the file is says which task it goes on to
 // A radio running RadioFoundry that updates over the cable has no codec decision to make: the step goes
 const STUB_INSTALL = ["radio", "build", "now", "write", "done"];
 // Installing again from the help task: what runs on the radio is known to be broken, so that question goes
@@ -800,7 +801,7 @@ async function getKey(board) {
 // layout
 
 // The steps that never talk to the radio: everything else may have a transfer running
-const NO_TRANSFER = new Set(["radio", "build", "bundle", "symptom", "recover", "done"]);
+const NO_TRANSFER = new Set(["file", "radio", "build", "bundle", "symptom", "recover", "done"]);
 const transferStep = () => !!S.task && !NO_TRANSFER.has(stepsFor()[S.step]);
 const trail = stepHistory(window, {
 	busy: () => barsRunning() && transferStep(),
@@ -852,7 +853,7 @@ function render() {
 	const view = (missing && (() => S.radio.id === "dm36" ? panel(t("flash.prerelease.title"),
 		notice(t("flash.dm36.serial"), "info"), h("a", { href: ROOT + "firmware/dm36/source/dm36.md" }, t("flash.dm36.guide")))
 		: panel(t("flash.support.none")))) || (step === "restore" && bundleBackend(S.bundle)?.views.restore) || (S.radio && backend().views[step])
-		|| { update: updateView, radio: radioView, build: buildView, bundle: bundleView, symptom: symptomView, recover: recoverView, restart: restartView }[step];
+		|| { file: fileView, update: updateView, radio: radioView, build: buildView, bundle: bundleView, symptom: symptomView, recover: recoverView, restart: restartView }[step];
 	app.append(view());
 	app.append(h("div", { class: "nav-bar" },
 		h("div", { class: "nav-back" },
@@ -918,7 +919,7 @@ function startView() {
 	return h("div", { class: "flasher" },
 		...support,
 		panel(t("flash.start.title"),
-			h("div", { class: "choice-grid" }, choice("update", "⟳"), choice("install", "⤓"), choice("backup", "⎘"), choice("restore", "↺"), choice("restart", "⏻"),
+			h("div", { class: "choice-grid" }, choice("update", "⟳"), choice("install", "⤓"), choice("file", "▤"), choice("backup", "⎘"), choice("restore", "↺"), choice("restart", "⏻"),
 				choice("help", "?"))),
 		h("details", { class: "small" }, h("summary", {}, t("flash.start.privacy_title")), h("p", {}, t("flash.start.privacy"))),
 		h("p", { class: "small muted" }, S.sim ? h("a", { href: "#", onclick: (e) => { e.preventDefault(); location.hash = "flasher"; location.reload(); } }, t("flash.sim.leave"))
@@ -996,7 +997,7 @@ async function connectForUpdate(status) {
 	// mistake an older -p25p2 build for another preset after the catalog changes.
 	const installedPreset = [p.version?.release, p.git].some((v) => /-p25p2$/.test(v)) && firmwareReleases().some(isPhase2Release)
 		? "p25-phase2" : S.current.preset || p.version?.preset;
-	S.firmware = null;
+	S.firmware = ownFile();
 	S.build = null;
 	const preferred = preferredFirmwarePreset(firmwareReleases(), r.id, installedPreset, p.features, p.version?.release);
 	if (preferred === "custom" && !S.radio.flash.experimental) {
@@ -1050,7 +1051,7 @@ function updateView() {
 			}, { primary: true }));
 			out.replaceChildren(panel(t("flash.update.title"), h("p", {}, t("flash.update.lead")),
 				h("ol", { class: "steps" }, h("li", {}, t("flash.update.step_on")), h("li", {}, t("flash.update.step_cable")),
-					h("li", {}, t("flash.update.step_choose"))),
+					h("li", {}, t("flash.update.step_choose"))), ownFile() ? ownFileLine(draw) : null,
 				h("p", { class: "small muted" }, t("flash.update.first_install"), " ",
 					h("a", { href: "#", onclick: (e) => { e.preventDefault(); S.task = "install"; S.step = 0; render(); } }, t("flash.update.to_install"))),
 				status));
@@ -1130,7 +1131,7 @@ function updateView() {
 			h("dl", { class: "kv-list" },
 				h("dt", {}, t("flash.update.radio")), h("dd", {}, S.radio.name),
 				h("dt", {}, t("flash.update.version")), h("dd", {}, t("flash.update.from_to", { from: firmwareName(p.version), to: updateVersion() }))),
-			h("div", { class: "firmware-choices" }, firmwarePresetPicker(draw), radioLanguagePicker(draw)), firmwarePresetNotice(), custom ? customFirmwareOptions(draw) : null, backup, backupPanel, image, status));
+			h("div", { class: "firmware-choices" }, firmwarePresetPicker(draw), radioLanguagePicker(draw)), firmwarePresetNotice(), custom ? customFirmwareOptions(draw) : null, ownFileLine(draw), backup, backupPanel, ownFile() ? null : image, status));
 		const busy = building && !S.build.error;
 		const go = async () => {
 			if (!S.firmware && !S.sim && !selectedFirmwareRelease()) return;
@@ -1207,7 +1208,7 @@ function selectRadio(r) {
 	S.selection = new Selection(r, S.data.features, S.data.variants);
 	S.selection.useVariant("full");
 	S.langAdded = null;
-	S.firmware = null;
+	S.firmware = ownFile();
 	S.buildOptions = { ...r.flash.fixed_options };
 	S.firmwarePreset = preferredFirmwarePreset(S.data.releases, r.id);
 	S.firmwareLanguage = noScreen() ? null : initialLanguage(LANG);
@@ -1325,6 +1326,57 @@ function ownFirmwareFields(redraw) {
 	];
 }
 
+// EasyDV: the firmware from a file of the user's own
+const latin = (data) => new TextDecoder("latin1").decode(data);
+const ownFile = () => (S.firmware?.origin === "own" ? S.firmware : null);
+const ownFileName = () => (/^\d/.test(ownFile().manifest.version) ? `EasyDV ${ownFile().manifest.version}` : t("flash.file.other")) + ` (${ownFile().source})`;
+
+// The file chosen and the way back to this site's image, or the picker for one
+function ownFileLine(redraw) {
+	const status = h("div");
+	if (!ownFile()) return h("div", { class: "own-file" }, h("b", {}, t("flash.file.another")),
+		filePicker(t("flash.build.own_image"), S.task === "update" ? ".bin,.zip" : ".bin", (f) => (S.task === "update" ? takeFile(f, status, redraw) : loadOwnImage(f, redraw))), status);
+	return h("div", { class: "notice ok own-file" }, h("p", {}, t("flash.file.chosen", { what: ownFileName() })),
+		button(t("flash.file.drop", { version: selectedFirmwareRelease()?.version || "" }), () => { S.firmware = null; S.c7want = null; redraw(); }, { quiet: true }));
+}
+
+function fileView() {
+	const status = h("div");
+	const go = (task, step) => () => { S.task = task; S.step = step; render(); };
+	if (ownFile()) {
+		const choice = (key, onclick) => h("button", { class: "choice", type: "button", onclick }, h("strong", {}, t(`flash.file.${key}`)), h("span", { class: "small muted" }, t(`flash.file.${key}_text`)));
+		return panel(t("flash.task.file"), notice(t("flash.file.chosen", { what: ownFileName() }), "ok"), h("p", {}, h("b", {}, t("flash.file.runs"))),
+			h("div", { class: "choice-grid" }, choice("on_easydv", go("update", 0)), choice("on_stock", go("install", 2))),
+			h("p", { class: "small muted" }, h("a", { href: "#", onclick: (e) => { e.preventDefault(); S.firmware = null; render(); } }, t("flash.file.again"))));
+	}
+	return panel(t("flash.task.file"), h("p", {}, t("flash.file.lead")),
+		h("ul", {}, ["easydv", "stock", "backup"].map((k) => h("li", {}, h("b", {}, t(`flash.file.is_${k}`)), " ", t(`flash.file.is_${k}_text`)))),
+		h("div", { class: "own-file" }, filePicker(t("flash.file.pick"), ".bin,.zip", (f) => takeFile(f, status, render))), status);
+}
+
+// EasyDV and its kin are installed, the original firmware and a backup go to the restore
+async function takeFile(f, status, redraw) {
+	status.replaceChildren(h("p", { class: "muted" }, spinner(), f.name));
+	const restore = () => { S.task = "restore"; S.step = 0; };
+	try {
+		if (!S.radio) selectRadio(S.data.radios[0]);	// EasyDV: there is one
+		const files = await unzip(f.data).catch(() => null);
+		if (files && bundleFolder(files) !== null) {
+			S.bundle = await openBundle(f.data);
+			await dropSerial();
+			restore();
+			return next();
+		}
+		if (!files && /easydv-\d|RadioFoundry/.test(latin(f.data))) {
+			await loadOwnImage(f, redraw);
+			return status.replaceChildren();
+		}
+		await vendorRestoreFile(f, status, restore);
+	} catch (e) {
+		status.replaceChildren(failureNotice(e, f));
+	}
+}
+
 function customFirmwareOptions(redraw) {
 	const precompiled = selectedFirmwareRelease();
 	const busy = !!S.build && !S.build.error;
@@ -1368,7 +1420,7 @@ function buildView() {
 	};
 	const draw = () => {
 		const custom = S.firmwarePreset === "custom";
-		const rel = selectedFirmwareRelease();
+		const rel = ownFile() ? { version: ownFile().manifest.version, size: ownFile().image.length, sha256: ownFile().manifest.image.sha256 } : selectedFirmwareRelease();
 		const busy = !!S.build && !S.build.error;
 		S.forward(button(busy ? [spinner(), t("flash.fw.loading")] : t(`flash.nav.to_${stepsFor()[S.step + 1]}`), go,
 			{ primary: true, disabled: busy || (!S.firmware && !rel && (custom || !S.sim)) }));
@@ -1385,8 +1437,9 @@ function buildView() {
 				h("dt", {}, "SHA-256"), h("dd", {}, h("code", { class: "small" }, rel.sha256)))
 				: notice(t("flash.build.no_image"), "bad"),
 			custom ? null : h("p", {}, t("flash.fw.lead")),
+			ownFileLine(draw),
 			h("p", { class: "small muted" }, t("flash.fw.codec")),
-			image,
+			ownFile() ? null : image,
 			custom ? null : h("details", { class: "small" }, h("summary", {}, t("flash.build.self_title")),
 				h("p", {}, S.radio.flash.experimental ? experimentalText(S.radio, "own_image") : t("flash.fw.self_text")), ownFirmwareFields(draw))));
 	};
@@ -1524,6 +1577,7 @@ async function loadOwnImage(f, redraw) {
 		if (backend().ownImage) f = { ...f, data: await backend().ownImage(fb(), S.radio.flash.board, f.data) };
 		if (request !== S.ownImageRequest) return;
 		const m = manifest || await forDevBuild(S.board, f.data);
+		if (!manifest) m.version = /easydv-(\d+\.\d+\.\d+)/.exec(latin(f.data))?.[1] || m.version;
 		if (m.language && m.language !== S.firmwareLanguage) throw new Error(t("flash.language.mismatch"));
 		const board = await verify(m, f.data, fb(), S.board.id, S.radio.flash?.fixed_options);
 		if (request !== S.ownImageRequest) return;
@@ -2837,6 +2891,7 @@ function restartView() {
 // or a zip without the backup's backup.json (bundleFolder)
 function bundleView() {
 	const status = h("div");
+	if (!S.radio) selectRadio(S.data.radios[0]);	// EasyDV: there is one
 	const vendor = S.radio && backend().vendorRestore;
 	return panel(t("flash.restore.title"), h("p", {}, t(vendor ? "flash.restore.lead_or_file" : "flash.restore.lead", { radio: S.radio?.name })),
 		filePicker(t(vendor ? "flash.restore.pick_or_file" : "flash.restore.pick"), vendor ? ".zip,.bin" : ".zip", async (f) => {
@@ -2885,7 +2940,7 @@ async function notABackup(f, files, status) {
 
 // The original firmware file for the restore: any build for this radio does (no codec is taken from it). Anything
 // else is explained as on the install's codec step, with the same offer to send the file
-async function vendorRestoreFile(f, status) {
+async function vendorRestoreFile(f, status, taken = null) {
 	const boardId = S.radio.flash.board;
 	const opened = await openVendorFile(f.name, f.data, fb(), boardId);
 	S.vendorPick = { picked: { name: f.name, size: f.data.length, sha256: await sha256(f.data) }, opened, decision: "restore" };
@@ -2894,6 +2949,7 @@ async function vendorRestoreFile(f, status) {
 	diag.note(...crumbs.filePicked(S.vendorPick.picked, opened.best || { problem, why: whyNot(opened) }));
 	if (problem) return status.replaceChildren(problemNotice(problem, { offer: analysisCandidate(opened, fb(), boardId), boardId }));
 	S.bundle = backend().vendorRestore(S.radio, opened.best, fb());
+	taken?.();
 	next();
 }
 
