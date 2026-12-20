@@ -104,6 +104,9 @@ static struct {
 	bool dmr_rx;		// a DMR call is heard; what it came with, on which frequency, 0 not received
 	uint8_t dmr_cc, dmr_ts;
 	uint32_t dmr_hz;
+	bool ysf_rx;		// a YSF call is heard; its data type + 1, on which frequency, 0 not received
+	uint8_t ysf_dt;
+	uint32_t ysf_hz;
 	bool test;		// the microphone test runs
 	int16_t test_level;	// its last reading, hal_radio_t.mic_test's
 	uint32_t test_ms, test_at, loud_ms;	// when it began, was read, was too loud
@@ -2584,9 +2587,47 @@ static void dmr_note(const radio_view_t *v)
 	sd.dmr_ts = ts;
 }
 
-// "CC 3 TS 2"; false: not listening to all, or nothing received here
+#if CONFIG_YSF
+static const char *ysf_dt_name(uint8_t dt)
+{
+	return dt == YSF_DT_VD_MODE1 ? "V/D-1" : dt == YSF_DT_VOICE_FR ? "VW" : dt == YSF_DT_DATA_FR ? "DATA" : "DN";
+}
+
+// The data type of the call heard: the radio receives every one, whatever it sends. Another one than it sends is said
+// once a call
+static void ysf_note(const radio_view_t *v)
+{
+	bool rx = v->ch.mode == RADIO_MODE_YSF && v->state == RS_RX && (v->ysf.flags & RADIO_YSF_RX) != 0;
+	uint8_t dt = (uint8_t)(v->ysf.dt + 1u);
+	if (rx && (!sd.ysf_rx || sd.ysf_dt != dt) && v->ysf.dt != v->ysf.tx_dt && v->ysf.dt != YSF_DT_DATA_FR) {
+		sbuf_t b;
+		sb_init(&b, msg, sizeof msg);
+		sb_str(&b, ysf_dt_name(v->ysf.dt));
+		sb_str(&b, " HEARD, YOU SEND ");
+		sb_str(&b, ysf_dt_name(v->ysf.tx_dt));
+		ui_toast(msg);
+	}
+	if (rx && (dt != sd.ysf_dt || sd.ysf_hz != v->ch.rx_hz || !sd.ysf_rx))
+		ui_dirty();
+	if (rx) {
+		sd.ysf_dt = dt;
+		sd.ysf_hz = v->ch.rx_hz;
+	}
+	sd.ysf_rx = rx;
+}
+#endif
+
+// "CC 3 TS 2", or YSF's "VW"; false: not listening to all, or nothing received here
 static bool sb_dmr_note(sbuf_t *b, const radio_view_t *v)
 {
+#if CONFIG_YSF
+	if (v->ch.mode == RADIO_MODE_YSF) {
+		if (sd.ysf_dt == 0 || sd.ysf_hz != v->ch.rx_hz)
+			return false;
+		sb_str(b, ysf_dt_name((uint8_t)(sd.ysf_dt - 1u)));
+		return true;
+	}
+#endif
 	if (v->ch.mode != RADIO_MODE_DMR || !listen_all(v) || sd.dmr_hz != v->ch.rx_hz || (sd.dmr_cc == 0 && sd.dmr_ts == 0))
 		return false;
 	if (sd.dmr_cc != 0) {
@@ -2652,6 +2693,9 @@ void ui_side_tick(const radio_view_t *v, uint32_t now_ms)
 #endif
 #if CONFIG_DMR
 	dmr_note(v);
+#endif
+#if CONFIG_YSF
+	ysf_note(v);
 #endif
 	uint8_t at = mode_nav(v->ch.mode);
 	bool dual = false;

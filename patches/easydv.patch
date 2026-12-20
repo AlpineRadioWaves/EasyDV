@@ -4067,7 +4067,7 @@ index 12cf241..5d4d914 100644
  #endif
  
 diff --git a/tests/host/sim/ui_sim.c b/tests/host/sim/ui_sim.c
-index 3a4a09b..a8c5379 100644
+index 3a4a09b..981fe52 100644
 --- a/tests/host/sim/ui_sim.c
 +++ b/tests/host/sim/ui_sim.c
 @@ -64,6 +64,8 @@
@@ -4149,7 +4149,15 @@ index 3a4a09b..a8c5379 100644
  };
  
  #if CONFIG_DMR_CRC_DIAG
-@@ -1551,9 +1575,19 @@ static uint8_t sim_bcast_step(void)
+@@ -1143,6 +1167,7 @@ bool nxdn_conv_load(uint16_t number, const channel_t *ch, nxdn_conv_cfg_t *out)
+ #define SIM_ZONES	6
+ static zone_t sim_z[SIM_ZONES];
+ static uint16_t sim_zn;
++static uint8_t sim_ysf_rx_dt = 0xFF;	// ysfrxdt
+ static bool sim_zones_edited;
+ static uint16_t sim_zone_written;
+ static bool sim_zone_builtin(uint16_t index, zone_t *out);
+@@ -1551,9 +1576,19 @@ static uint8_t sim_bcast_step(void)
  {
  	return ui_svc_setting_get(UI_SET_BCAST_STEP) == 100 ? RADIO_BCAST_STEP_100 : RADIO_BCAST_STEP_200_ODD;
  }
@@ -4169,7 +4177,7 @@ index 3a4a09b..a8c5379 100644
  	view.vfo_step_hz = sim_step == 833 ? 8333u : sim_step > 0 ? (uint32_t)sim_step * 10u :
  			   view.ch.mode == RADIO_MODE_DSTAR ? 6250u :
  			   view.ch.bw == RADIO_BW_25K ? 25000u : 12500u;
-@@ -1735,8 +1769,37 @@ void radio_req_vfo(bool on)
+@@ -1735,8 +1770,37 @@ void radio_req_vfo(bool on)
  	t3_view();
  #endif
  }
@@ -4207,7 +4215,7 @@ index 3a4a09b..a8c5379 100644
  	view.vfo = on;
  	if (on) {
  		memset(&view.ch, 0, sizeof view.ch);
-@@ -1794,6 +1857,10 @@ void radio_req_vfo_step(int8_t dir)
+@@ -1794,6 +1858,10 @@ void radio_req_vfo_step(int8_t dir)
  void radio_req_vfo_set(uint32_t hz)
  {
  	retune();
@@ -4218,7 +4226,7 @@ index 3a4a09b..a8c5379 100644
  	sim_vfo_rx(hz);
  	if (!view.vfo)
  		sim_vfo(true);
-@@ -1801,17 +1868,29 @@ void radio_req_vfo_set(uint32_t hz)
+@@ -1801,17 +1869,29 @@ void radio_req_vfo_set(uint32_t hz)
  	view.ch.tx_hz = vfo_tx_hz;
  	changed();
  }
@@ -4256,7 +4264,7 @@ index 3a4a09b..a8c5379 100644
  		radio_req_vfo(fm_key_vfo);
  	} else {
  		fm_key_on = true;
-@@ -2005,6 +2084,15 @@ void radio_req_squelch(int8_t dir)
+@@ -2005,6 +2085,15 @@ void radio_req_squelch(int8_t dir)
  		set_temp(RADIO_TEMP_SQUELCH);
  	changed();
  }
@@ -4272,7 +4280,7 @@ index 3a4a09b..a8c5379 100644
  void radio_req_talkaround(bool on)
  {
  	view.talkaround = on;
-@@ -2997,6 +3085,118 @@ bool ui_svc_emergency(bool on) { emergency_on = on; return true; }
+@@ -2997,6 +3086,118 @@ bool ui_svc_emergency(bool on) { emergency_on = on; return true; }
  bool ui_svc_emergency_active(void) { return emergency_on; }
  bool ui_svc_factory_reset(void) { return true; }
  
@@ -4391,7 +4399,7 @@ index 3a4a09b..a8c5379 100644
  // The crash log (ui_svc.h): "crash:on" a record from before this start nobody has seen, "crash:ask" / "crash:auto"
  // the same with the report's mode and the first contact (USA, TG 3100) as its target. A report goes at once;
  // "crashtx:refuse" makes the next sends fail to start (one still going), "crashtx:fail" makes them end failed
-@@ -3132,10 +3332,41 @@ static void step(void)
+@@ -3132,16 +3333,48 @@ static void step(void)
  		tick_hook(now_ms);
  }
  
@@ -4434,7 +4442,14 @@ index 3a4a09b..a8c5379 100644
  }
  
  void sim_reset(const sim_geom_t *g, sim_map_t map)
-@@ -3158,6 +3389,14 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
+ {
+ 	emergency_on = false;
+ 	sim_foreign = sim_held = false;
++	sim_ysf_rx_dt = 0xFF;
+ 	disp.width = g->w;
+ 	disp.height = g->h;
+ 	disp.bpp = g->bpp;
+@@ -3158,6 +3391,14 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
  	board.side_keys = maps[map].side;
  	board.side_key_names = maps[map].names;
  	board.side_key_count = maps[map].side_n;
@@ -4449,7 +4464,7 @@ index 3a4a09b..a8c5379 100644
  	board.caps = maps[map].caps;
  	board.bcast = NULL;
  	board.dmr = NULL;
-@@ -3178,7 +3417,7 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
+@@ -3178,7 +3419,7 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
  	vfo_mode = RADIO_MODE_FM;	// a fresh VFO
  	vfo_cc = vfo_ts = 1;
  	vfo_bw = RADIO_BW_25K;
@@ -4458,7 +4473,7 @@ index 3a4a09b..a8c5379 100644
  	fm_key_station = 0;
  	vfo_rx_hz = vfo_tx_hz = 146520000;
  	sim_receivers = 1;
-@@ -3191,6 +3430,9 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
+@@ -3191,6 +3432,9 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
  	view.vfo_step_hz = 12500;
  	view.tot_s = 180;
  	view.rssi_dbm = -95;
@@ -4468,7 +4483,7 @@ index 3a4a09b..a8c5379 100644
  	view.source = CODEPLUG_OPENFW;
  	view.dmr.own_id = 9996543;
  	view.zone_index = 0;
-@@ -3354,6 +3596,10 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
+@@ -3354,6 +3598,10 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
  #endif
  	sim_am_mask = 0;
  	memset(&crash_sim, 0, sizeof crash_sim);
@@ -4479,7 +4494,7 @@ index 3a4a09b..a8c5379 100644
  	memset(&zs_sim, 0, sizeof zs_sim);
  	ptt_blocked = false;
  	ui_app_init();
-@@ -3382,6 +3628,9 @@ static const struct { const char *name; uint8_t action; } keys[] = {
+@@ -3382,6 +3630,9 @@ static const struct { const char *name; uint8_t action; } keys[] = {
  	{ "dgid+", ACT_DGID_UP }, { "dgid-", ACT_DGID_DOWN },	// side keys set to DG-ID up / down
  #endif
  	{ "volkey", ACT_VOLUME },
@@ -4489,7 +4504,7 @@ index 3a4a09b..a8c5379 100644
  	{ "0", ACT_DIGIT_0 }, { "1", ACT_DIGIT_1 }, { "2", ACT_DIGIT_2 }, { "3", ACT_DIGIT_3 }, { "4", ACT_DIGIT_4 },
  	{ "5", ACT_DIGIT_5 }, { "6", ACT_DIGIT_6 }, { "7", ACT_DIGIT_7 }, { "8", ACT_DIGIT_8 }, { "9", ACT_DIGIT_9 },
  };
-@@ -3390,7 +3639,8 @@ static bool on_map(uint8_t action, bool lng)
+@@ -3390,7 +3641,8 @@ static bool on_map(uint8_t action, bool lng)
  {
  	if ((action >= ACT_POWER && action <= ACT_VOLUME) || action == ACT_VFO_TOGGLE || action == ACT_DUAL_WATCH ||
  	    action == ACT_AB || action == ACT_TALK_TARGET || action == ACT_TALK_LABEL || action == ACT_DMR_REPLAY ||
@@ -4499,7 +4514,7 @@ index 3a4a09b..a8c5379 100644
  		// any side key can be set to send these; the few-key map has none, but a radio with side keys and no QUICK key
  		// is the case the key lock needs on it
  		return board.side_key_count != 0 || cur_map == SIM_MAP_F;
-@@ -3762,6 +4012,27 @@ static bool run_token(char *t, char *err, size_t len)
+@@ -3762,6 +4014,27 @@ static bool run_token(char *t, char *err, size_t len)
  		advance(100);
  		return true;
  	}
@@ -4527,7 +4542,27 @@ index 3a4a09b..a8c5379 100644
  #endif
  	if (strcmp(t, "long") == 0)
  		return press(arg, true, err, len);
-@@ -4284,6 +4555,7 @@ static bool run_token(char *t, char *err, size_t len)
+@@ -4140,6 +4413,8 @@ static bool run_token(char *t, char *err, size_t len)
+ 	if ((strcmp(t, "ysfrx") == 0 && arg != NULL) || strcmp(t, "ysfrxend") == 0) {
+ 		if (arg != NULL) {
+ 			view.state = RS_RX;
++			if (!(view.ysf.flags & RADIO_YSF_RX))
++				view.ysf.dt = sim_ysf_rx_dt < 4 ? sim_ysf_rx_dt : view.ysf.tx_dt;	// as sent, unless ysfrxdt said
+ 			view.ysf.flags |= RADIO_YSF_RX;
+ 			snprintf(view.ysf.src, sizeof view.ysf.src, "%s", arg);
+ 		} else {
+@@ -4150,6 +4425,10 @@ static bool run_token(char *t, char *err, size_t len)
+ 		advance(100);
+ 		return true;
+ 	}
++	if (strcmp(t, "ysfrxdt") == 0 && arg != NULL) {	// the data type of the next YSF call received
++		sim_ysf_rx_dt = (uint8_t)strtoul(arg, NULL, 10);
++		return true;
++	}
+ 	if (strcmp(t, "ysfdt") == 0 && arg != NULL) {
+ 		view.ysf.tx_dt = (uint8_t)strtoul(arg, NULL, 10);
+ 		changed();
+@@ -4284,6 +4563,7 @@ static bool run_token(char *t, char *err, size_t len)
  			return false;
  		view.dmr.rx_ts = (uint8_t)ts;
  		view.dmr.rx_cc = (uint8_t)cc;
@@ -4535,7 +4570,7 @@ index 3a4a09b..a8c5379 100644
  		changed();
  		advance(100);
  		return true;
-@@ -4420,6 +4692,18 @@ static bool run_token(char *t, char *err, size_t len)
+@@ -4420,6 +4700,18 @@ static bool run_token(char *t, char *err, size_t len)
  		return true;
  	}
  	if (strcmp(t, "splash") == 0) {		// the boot screen (last in a script: nothing redraws over it)
@@ -4554,7 +4589,7 @@ index 3a4a09b..a8c5379 100644
  		if (arg != NULL && strcmp(arg, "loader") == 0) {	// the stub entry's (stub_entry.c show_banner)
  			ui_draw_builtin_splash(board.name, "a1b2c3d4", tr(STUB_ENTRY_LINE1), tr(STUB_ENTRY_LINE2));
  			return true;
-@@ -4543,6 +4827,9 @@ static bool run_token(char *t, char *err, size_t len)
+@@ -4543,6 +4835,9 @@ static bool run_token(char *t, char *err, size_t len)
  		advance(200);
  		return true;
  	}
@@ -4564,7 +4599,7 @@ index 3a4a09b..a8c5379 100644
  	if (strcmp(t, "am") == 0) {		// this radio receives air band AM (CAP_AM_RX), until the next reset
  		board.caps |= CAP_AM_RX;
  		board.radio = &am_radio;
-@@ -4553,6 +4840,11 @@ static bool run_token(char *t, char *err, size_t len)
+@@ -4553,6 +4848,11 @@ static bool run_token(char *t, char *err, size_t len)
  		board.radio = &manual_am_radio;
  		return true;
  	}
@@ -4576,7 +4611,7 @@ index 3a4a09b..a8c5379 100644
  	if (strcmp(t, "bcast") == 0) {		// this radio has a broadcast FM receiver
  		board.caps |= CAP_BCAST_FM;
  		board.bcast = &fm_broadcast;
-@@ -4726,3 +5018,138 @@ bool sim_run(const char *script, char *err, size_t err_len)
+@@ -4726,3 +5026,138 @@ bool sim_run(const char *script, char *err, size_t err_len)
  	(void)cur_map;
  	return true;
  }

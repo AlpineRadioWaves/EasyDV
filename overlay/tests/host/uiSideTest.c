@@ -30,6 +30,11 @@ static const struct { const char *name, *script; } flows[] = {
 	  "rxmeta:2,3 wait:200 expect:hides=CC_3_TS_2 expect:shows=HEARING" },
 	{ "another frequency: not shown", "wait:900 rx:2320001,91,g,Q0AAA_Joe rxmeta:2,3 wait:200 rxend wait:3000 4 3 8 9 5 ok "
 	  "wait:300 expect:hides=CC_3_TS_2" },
+	{ "YSF: the data type heard, and said when it isn't the one sent", "menu- menu- menu- menu- wait:1500 ysfrxdt:3 "
+	  "ysfrx:Q0AAA wait:100 expect:shows=HEARING_VW expect:toast=VW_HEARD,_YOU_SEND_DN ysfrxend wait:3000 "
+	  "expect:shows=HEARD_VW" },
+	{ "YSF: the one sent is heard without a word", "menu- menu- menu- menu- wait:1500 ysfrx:Q0AAA wait:100 "
+	  "expect:shows=HEARING_DN expect:hides=YOU_SEND" },
 	{ "holding 3: the frequency scan", "wait:900 long:3 wait:200 expect:screen=monitor-scan expect:shows=START_SWEEP" },
 	{ "holding 3 in the held keys", "wait:900 long:5 wait:200 expect:shows=FREQUENCY_SCAN long:3 wait:200 "
 	  "expect:screen=monitor-scan" },
@@ -473,6 +478,8 @@ int main(void)
 		layout("STATION VOL", s);
 		sprintf(s, "%srx:9999999,91,g,WW9WWW_Joe rxmeta:2,15 left left left left", worst ? "worst " : "");
 		layout("HEARING CC", s);
+		sprintf(s, "%smenu- menu- menu- menu- wait:1500 ysfdt:0 ysfrxdt:3 ysfrx:WW9WWWWWWW wait:4000", worst ? "worst " : "");
+		layout("YSF HEARD", s);
 		sprintf(s, "%srx:9999999,91,g,WW9WWWWWWW rxmeta:2,15 rxend wait:3000", worst ? "worst " : "");
 		layout("HEARD CC", s);
 		sprintf(s, "%srx:9999999,91,g,WW9WWW_Joe left left left left", worst ? "worst " : "");

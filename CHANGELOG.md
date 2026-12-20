@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.1
+
+- YSF: the line under the values says which data type the call heard came with, HEARING VW and after it HEARD VW. The
+  radio receives DN, VW and V/D-1 whatever it is set to send; when a call comes in another one, a message says so once:
+  VW HEARD, YOU SEND DN.
+
 ## 0.12.0
 
 - With LISTEN on ALL TGS, the DMR page shows the color code and timeslot of the call heard: HEARING CC 3 TS 2, and
