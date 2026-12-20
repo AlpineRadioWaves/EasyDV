@@ -22,6 +22,22 @@ static void fail(const char *name, const char *why)
 }
 
 static const struct { const char *name, *script; } flows[] = {
+	{ "with ALL TGS: the color code and slot heard", "wait:900 rx:2320001,91,g,Q0AAA_Joe rxmeta:2,3 wait:200 "
+	  "expect:shows=HEARING_CC_3_TS_2 rxend wait:3000 expect:shows=HEARD_CC_3_TS_2" },
+	{ "beside a station's volume: the numbers alone", "wait:900 rx:2320001,91,g,Q0AAA_Joe rxmeta:2,3 left left wait:200 "
+	  "expect:shows=CC_3_TS_2 expect:shows=-6_dB" },
+	{ "with TG ONLY: not shown", "wait:900 down down down down down ok wait:100 down ok wait:100 rx:2320001,91,g,Q0AAA_Joe "
+	  "rxmeta:2,3 wait:200 expect:hides=CC_3_TS_2 expect:shows=HEARING" },
+	{ "another frequency: not shown", "wait:900 rx:2320001,91,g,Q0AAA_Joe rxmeta:2,3 wait:200 rxend wait:3000 4 3 8 9 5 ok "
+	  "wait:300 expect:hides=CC_3_TS_2" },
+	{ "holding 3: the frequency scan", "wait:900 long:3 wait:200 expect:screen=monitor-scan expect:shows=START_SWEEP" },
+	{ "holding 3 in the held keys", "wait:900 long:5 wait:200 expect:shows=FREQUENCY_SCAN long:3 wait:200 "
+	  "expect:screen=monitor-scan" },
+	{ "holding 3 in dual watch", "wait:900 quick 7 wait:900 long:3 expect:toast=NOT_IN_DUAL_WATCH" },
+	{ "a sweep leaves the VFO's frequency alone", "4 3 8 9 5 ok wait:900 long:3 wait:200 ok wait:300 monhit:108000000 "
+	  "wait:2000 back wait:900 menu+ menu+ wait:1500 menu- menu- wait:1500 expect:mode=dmr expect:freq=438950000" },
+	{ "found: back from the zones", "wait:900 long:3 wait:200 ok wait:300 monhit:108000000 wait:200 down down ok wait:200 "
+	  "expect:shows=Save_in_zone back wait:200 expect:shows=SAVE_RX_ONLY expect:writes=0" },
 	{ "SK2 goes down, SK1 up, both ends meet", "menu- expect:shows=SET_1/11 menu+ wait:600 expect:mode=dmr" },
 	{ "no retune while the menu moves on", "menu+ wait:100 menu+ wait:100 expect:mode=dmr expect:vfo=0 wait:600 "
 	  "expect:mode=fm expect:vfo=1" },
@@ -402,6 +418,14 @@ int main(void)
 	if (start("the list", JOE "right " GAP ANN "left " GAP SET_VOL "expect:shows=OE1BBB expect:shows=OE1AAA right down ok wait:100") &&
 	    (station_count() != 1 || station_at(0)->id != 2320002 || station_at(0)->db != 3))
 		fail("the list", "changed or deleted another one");
+	if (start("found: saved in the zone asked for", "wait:900 long:3 wait:200 ok wait:300 monhit:108000000 wait:200 "
+		  "down down ok wait:200 down ok wait:3000")) {
+		static zone_t z;
+		static channel_t ch;
+		if (!codeplug_zone(1, &z) || z.count == 0 || !codeplug_channel(z.channels[z.count - 1u], &ch) ||
+		    ch.rx_hz != 108000000u || ch.mode != RADIO_MODE_DMR || !ch.rx_only || ch.color_code != 0 || ch.timeslot != 2)
+			fail("found: saved in the zone asked for", "not in SIMPLEX, or not as found");
+	}
 	(void)start("the empty list", SET_VOL "ok left right 5 wait:100 expect:shows=NO_STATION_YET.");
 
 	// A key assignment from a codeplug or the CPS can't take the menu's keys
@@ -447,6 +471,10 @@ int main(void)
 		layout("KEYS", s);
 		sprintf(s, "%s" SET_VOL, worst ? "worst " : "");
 		layout("STATION VOL", s);
+		sprintf(s, "%srx:9999999,91,g,WW9WWW_Joe rxmeta:2,15 left left left left", worst ? "worst " : "");
+		layout("HEARING CC", s);
+		sprintf(s, "%srx:9999999,91,g,WW9WWWWWWW rxmeta:2,15 rxend wait:3000", worst ? "worst " : "");
+		layout("HEARD CC", s);
 		sprintf(s, "%srx:9999999,91,g,WW9WWW_Joe left left left left", worst ? "worst " : "");
 		layout("HEARING", s);
 		sprintf(s, "%srx:9999999,91,g,WW9WWWWWWW left left left left rxend wait:2500 rx:9999998,91,g left " GAP SET_VOL, worst ? "worst " : "");

@@ -101,6 +101,9 @@ static struct {
 	bool level_changed;
 	uint32_t level_ms;
 	uint32_t vol_ms;	// when a station's volume was set
+	bool dmr_rx;		// a DMR call is heard; what it came with, on which frequency, 0 not received
+	uint8_t dmr_cc, dmr_ts;
+	uint32_t dmr_hz;
 	bool test;		// the microphone test runs
 	int16_t test_level;	// its last reading, hal_radio_t.mic_test's
 	uint32_t test_ms, test_at, loud_ms;	// when it began, was read, was too loud
@@ -915,6 +918,25 @@ static void sat_key(const radio_view_t *v)
 	sd.keys = false;
 	sd.page = 0;
 	ui_push(SCR_SATELLITE_PASSES, 0);
+}
+#endif
+
+#if CONFIG_MONITOR_SCAN
+// Holding 3: the frequency scan, which says what it finds
+static void sweep_key(const radio_view_t *v)
+{
+	if (v->state == RS_TX)
+		return;
+	if (ui_st.scanning) {
+		ui_svc_scan(false);
+		ui_st.scanning = false;
+	}
+	if (radio_page(v))
+		fm_off(v);
+	close_all();
+	sd.keys = false;
+	sd.page = 0;
+	ui_push(SCR_MONITOR_SCAN, 0);
 }
 #endif
 
@@ -2379,6 +2401,9 @@ bool ui_side_dual_key(const radio_view_t *v, const input_event_t *ev)
 #if CONFIG_SATELLITE_TLE
 	case ACT_DIGIT_9:
 #endif
+#if CONFIG_MONITOR_SCAN
+	case ACT_DIGIT_3:
+#endif
 	case ACT_DIGIT_6:
 		ui_toast("NOT IN DUAL WATCH");
 		return true;
@@ -2404,6 +2429,10 @@ bool ui_side_key(const radio_view_t *v, const input_event_t *ev)
 		int d = ev->action - ACT_DIGIT_0;
 		if (ev->gesture == GESTURE_LONG && d == 2 && !sd.typing)
 			fm_key(v);
+#if CONFIG_MONITOR_SCAN
+		if (ev->gesture == GESTURE_LONG && d == 3 && !sd.typing)
+			sweep_key(v);
+#endif
 		if (ev->gesture == GESTURE_LONG && d == 5 && !sd.typing) {
 			close_all();
 			ui_push(SCR_HELD_KEYS, 0);
@@ -2534,6 +2563,44 @@ static void goto_saved(void)
 	}
 }
 
+#if CONFIG_DMR
+// The color code and timeslot of the call heard, kept after it: with ALL TGS they can be others than the channel's
+static void dmr_note(const radio_view_t *v)
+{
+	bool rx = v->ch.mode == RADIO_MODE_DMR && v->state == RS_RX && v->dmr.state == RDMR_RX;
+	uint8_t cc = sd.dmr_cc, ts = sd.dmr_ts;
+	if (rx && (!sd.dmr_rx || sd.dmr_hz != v->ch.rx_hz))
+		cc = ts = 0;
+	if (rx && v->dmr.rx_cc_known)
+		cc = (uint8_t)(v->dmr.rx_cc + 1u);
+	if (rx && v->dmr.rx_ts != 0)
+		ts = v->dmr.rx_ts;
+	if (rx)
+		sd.dmr_hz = v->ch.rx_hz;
+	if (cc != sd.dmr_cc || ts != sd.dmr_ts || rx != sd.dmr_rx)
+		ui_dirty();
+	sd.dmr_rx = rx;
+	sd.dmr_cc = cc;
+	sd.dmr_ts = ts;
+}
+
+// "CC 3 TS 2"; false: not listening to all, or nothing received here
+static bool sb_dmr_note(sbuf_t *b, const radio_view_t *v)
+{
+	if (v->ch.mode != RADIO_MODE_DMR || !listen_all(v) || sd.dmr_hz != v->ch.rx_hz || (sd.dmr_cc == 0 && sd.dmr_ts == 0))
+		return false;
+	if (sd.dmr_cc != 0) {
+		sb_str(b, "CC ");
+		sb_u32(b, sd.dmr_cc - 1u, 1);
+	}
+	if (sd.dmr_ts != 0) {
+		sb_str(b, sd.dmr_cc != 0 ? " TS " : "TS ");
+		sb_u32(b, sd.dmr_ts, 1);
+	}
+	return true;
+}
+#endif
+
 void ui_side_tick(const radio_view_t *v, uint32_t now_ms)
 {
 	sd.now = now_ms;
@@ -2576,6 +2643,15 @@ void ui_side_tick(const radio_view_t *v, uint32_t now_ms)
 	} else {
 		sd.sat = false;
 	}
+#endif
+#if CONFIG_MONITOR_SCAN
+	if (v->monitor_scan.state != MC_OFF) {	// the view is on what it listens to, not on the mode's own frequency
+		sd.pending = false;
+		sd.hold_ms = now_ms + 2u * HOLD_MS;
+	}
+#endif
+#if CONFIG_DMR
+	dmr_note(v);
 #endif
 	uint8_t at = mode_nav(v->ch.mode);
 	bool dual = false;
@@ -2987,13 +3063,27 @@ static void draw_heard(const radio_view_t *v, int y)
 		gfx_text(f, BOX_X + 4, y + f->h, t, rx ? C_GRN : C_WH);
 		return;
 	}
-	gfx_text(f, BOX_X + 4, y, rx ? "HEARING" : "LAST HEARD", C_GR);
+	int vol = 0;
 	if (station_heard_db() != 0 || (sd.vol_ms != 0 && station_heard() && (int32_t)(sd.now - sd.vol_ms) < 1500)) {		// its own volume
 		sbuf_t b;
 		sb_init(&b, t, sizeof t);
 		sb_db(&b, station_heard_db());
+		vol = gfx_text_width(f, t) + 6;
 		text_right(f, gfx_width() - 4, y, t, C_OR);
 	}
+	const char *head = rx ? "HEARING" : "LAST HEARD";
+#if CONFIG_DMR
+	char cc[16], both[28];
+	sbuf_t h;
+	sb_init(&h, cc, sizeof cc);
+	if (sb_dmr_note(&h, v)) {
+		sb_init(&h, both, sizeof both);
+		sb_str(&h, rx ? "HEARING " : "HEARD ");
+		sb_str(&h, cc);
+		head = gfx_text_width(f, both) <= w - vol ? both : cc;	// beside its volume there is room for the numbers only
+	}
+#endif
+	gfx_text(f, BOX_X + 4, y, head, C_GR);
 	if (!caller(v, t, sizeof t))
 		strcpy(t, "-");
 	gfx_text_fit(f, t, w, fit, sizeof fit);
@@ -3108,7 +3198,11 @@ static const char *key_fn_text(uint8_t row)
 // --- holding 5: what every key does when it is held ---
 
 static const struct { const char *key, *what; } held[] = {
-	{ "0", "RECENT CALLS" }, { "2", "FM RADIO / AIR BAND" }, { "5", "THIS LIST" }, { "6", AUDIO_FALL ? "S METER / WATERFALL" : "S METER" }, { "7", "NEXT POWER" }, { "8", "A / B" },
+	{ "0", "RECENT CALLS" }, { "2", "FM RADIO / AIR BAND" },
+#if CONFIG_MONITOR_SCAN
+	{ "3", "FREQUENCY SCAN" },
+#endif
+	{ "6", AUDIO_FALL ? "S METER / WATERFALL" : "S METER" }, { "7", "NEXT POWER" }, { "8", "A / B" },
 #if CONFIG_SATELLITE_TLE
 	{ "9", "SATELLITES" },
 #endif

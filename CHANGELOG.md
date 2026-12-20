@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.12.0
+
+- With LISTEN on ALL TGS, the DMR page shows the color code and timeslot of the call heard: HEARING CC 3 TS 2, and
+  after the call HEARD CC 3 TS 2, as long as the radio stays on that frequency.
+- Hold 3 for FREQUENCY SCAN: it sweeps a band and stops on a signal, with its mode and, in DMR, its color code, timeslot,
+  talkgroup and ID. SAVE RX ONLY asks for the zone the new channel goes into.
+- A sweep no longer leaves the frequency it was on as a mode's own VFO frequency.
+- The list of held keys (hold 5) no longer has a row for itself.
+
 ## 0.11.1
 
 - The radio remembers the volume of 10 stations. P1 and P2 while one is heard make it quieter or louder, in 3 dB steps up
