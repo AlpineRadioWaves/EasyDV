@@ -205,10 +205,10 @@ index ffda45f0c..6c58c9129 100644
 +	return radio_sql_rssi_levels(open_dbm);
 +}
 diff --git a/boards/db25d/config.mk b/boards/db25d/config.mk
-index 6001425a3..2b30575ba 100644
+index 6001425a3..c5c045de9 100644
 --- a/boards/db25d/config.mk
 +++ b/boards/db25d/config.mk
-@@ -6,6 +6,38 @@
+@@ -6,6 +6,40 @@
  # stored codeplug (hardware-db25d.md 6.6, 9). RAM is the limit, as on the other HR_C7000 boards: RadioFoundry has 216,576 B below the codec
  # window (memory.ld). The switches that are off are listed below; USB, PPP and TCP_CONNS follow the platform
  # (platform/hrc7000/config.mk)
@@ -228,7 +228,9 @@ index 6001425a3..2b30575ba 100644
 +CONFIG_SCREEN_MIRROR ?= y
 +CONFIG_DMR_REPLAY ?= $(CONFIG_DMR)
 +CONFIG_FONT_AA ?= y
-+CONFIG_FONT_BIG ?= n
++# The side menu on this panel (ui_side_small.inc) draws its values in the two larger fonts
++CONFIG_FONT_BIG ?= y
++CONFIG_FONT_XL ?= y
 +CONFIG_STARTUP_PIN ?= y
 +CONFIG_MONITOR_SCAN ?= n
 +CONFIG_CW ?= n
@@ -247,7 +249,7 @@ index 6001425a3..2b30575ba 100644
  # The core's storage over RadioFoundry's NAND block range (hardware-db25d.md 6.6)
  CONFIG_NAND_STORAGE ?= y
  # DMR (hardware-db25d.md 4.5, 9): receive and transmit checked on the SDR bench. Voice needs the codec merged (8). With
-@@ -33,7 +65,7 @@ ifneq ($(DB25D_DMR_RF_MODE),)
+@@ -33,7 +67,7 @@ ifneq ($(DB25D_DMR_RF_MODE),)
  MCU_DEFS += -DDB25D_DMR_RF_MODE=$(DB25D_DMR_RF_MODE)
  endif
  ifneq ($(DB25D_DMR_AF_GAIN),)
@@ -256,6 +258,19 @@ index 6001425a3..2b30575ba 100644
  endif
  DB25D_DMR_SPK_SWITCH ?= 0
  MCU_DEFS += -DDB25D_DMR_SPK_SWITCH=$(DB25D_DMR_SPK_SWITCH)
+@@ -67,12 +101,9 @@ CONFIG_AM_RX ?= n
+ # VOX reads the microphone level through hal_power_t.mic_level, which this board doesn't have yet
+ CONFIG_VOX ?= n
+ # 160x128 like the other 160x128 radios, which build without the large font
+-CONFIG_FONT_XL ?= n
+ # What the radio's hardware can't do, one switch per line with the reason (tools/boards.py checks there is one;
+ # docs/build-config.md, "Unsupported, not written, unconfirmed"): ci's maximal configuration leaves these off. USB
+ # and USB_NETWORK are in the platform's list.
+-BOARD_UNSUPPORTED += FONT_XL	# the 160x128 panel is too small for the large font (it is for 240 px and wider)
+-BOARD_UNSUPPORTED += FONT_BIG	# the 9x18 font is drawn only on panels 220 px and wider; this one is 160x128
+ BOARD_UNSUPPORTED += VIBRATE	# no vibration motor (owner, 2026-10-22)
+ BOARD_UNSUPPORTED += AM_RX	# no air band receive (owner, 2026-10-22)
+ # What the hardware can do but this radio's driver or glue doesn't yet, the same way: off by default, and off in ci's
 diff --git a/boards/db25d/db25d.h b/boards/db25d/db25d.h
 index fd64387ab..ce616883f 100644
 --- a/boards/db25d/db25d.h
@@ -1636,7 +1651,7 @@ index fc0441cf9..8c1227c84 100644
  #endif
  	const ui_filter_def_t *filter;			// SF_FILTER: the rows before filtering (NULL: not a filtered list)
 diff --git a/core/ui/ui_screens.c b/core/ui/ui_screens.c
-index 7d5d0095d..35127955f 100644
+index 7d5d0095d..e0fe3288b 100644
 --- a/core/ui/ui_screens.c
 +++ b/core/ui/ui_screens.c
 @@ -256,7 +256,7 @@ static void kawaii_boot(const char *board_name, const char *version, const char
@@ -1648,7 +1663,58 @@ index 7d5d0095d..35127955f 100644
  }
  static color_t side_soft(void) { return side_colors->soft; }
  #else
-@@ -1620,7 +1620,7 @@ void ui_draw_splash(const char *board_name, const char *version, const char *lin
+@@ -496,6 +496,11 @@ void ui_layout_init(void)
+ #endif
+ 	} else if (w >= 150) {
+ 		L->tiny = &font_5x8; L->small = f6; L->medium = f8; L->large = f12;
++#if CONFIG_SIDE_MENU && CONFIG_FONT_BIG
++		if (ui_side_panel()) {	// the small panel is read from a driver's seat: fewer rows, larger letters
++			L->tiny = f6; L->small = f8; L->medium = &font_aa_9x18;
++		}
++#endif
+ 	} else if (h >= 150) {
+ 		L->tiny = &font_5x8; L->small = &font_5x8; L->medium = f8; L->large = f12;
+ 	} else {
+@@ -518,6 +523,12 @@ void ui_layout_init(void)
+ 	bool tall = h >= UI_TALL_PX;
+ 	L->strip_h = L->small->h + (CONFIG_SIDE_MENU && gfx_bpp() != 1 && w >= 220 && h >= 300 ? 2 : 1);
+ 	L->hint_y = h - L->small->h;
++#if CONFIG_SIDE_MENU
++	if (ui_side_panel() && ui_side_small()) {
++		L->strip_h = 18;
++		L->hint_y = h - L->tiny->h - 1;
++	}
++#endif
+ 	int y = L->strip_h;
+ 	// Rows that are dropped when the display is short: the zone line, then the separator
+ 	int need = L->small->h + L->large->h + L->medium->h + L->small->h + 2 + L->small->h;
+@@ -827,6 +838,16 @@ static void __attribute__((noinline)) side_title(const radio_view_t *v, radio_st
+ 	const font_t *f = ui_layout.tiny;
+ 	int w = gfx_width(), y = ui_layout.strip_h, x = 4;
+ 	char t[32];
++	if (ui_side_small() && (prefix != NULL || name != NULL)) {	// one bar: the title in the strip's place
++		f = ui_layout.small;
++		gfx_fill(0, 0, w, y, side_colors->panel);
++		if (prefix == NULL)
++			prefix = name;
++		gfx_text_fit(f, prefix, w - 8, t, sizeof t);
++		ui_side_upper(t);
++		gfx_text(f, x, (y - f->h) / 2, t, side_colors->accent);
++		return;
++	}
+ 	gfx_fill(0, 0, w, y + ui_layout.small->h + 2, ui_col.bg);
+ 	ui_side_strip(v, st, mode, y);
+ 	if (prefix == NULL) {
+@@ -865,7 +886,7 @@ static int draw_top_as(const radio_view_t *v, radio_state_t st, const ui_state_t
+ #if CONFIG_SIDE_MENU
+ 	if (side_look()) {
+ 		side_title(v, st, prefix, name, mode);
+-		return titled ? L->strip_h + f->h + 2 : L->strip_h;
++		return titled && !ui_side_small() ? L->strip_h + f->h + 2 : L->strip_h;
+ 	}
+ #endif
+ 	bool centered = centered_home() && !factory_centered() && !titled;
+@@ -1620,7 +1641,7 @@ void ui_draw_splash(const char *board_name, const char *version, const char *lin
  {
  	int w = gfx_width(), h = gfx_height();
  #if CONFIG_SIDE_MENU
@@ -1657,7 +1723,7 @@ index 7d5d0095d..35127955f 100644
  		ui_side_splash(board_name, version, line1, line2);
  		return;
  	}
-@@ -5607,7 +5607,7 @@ static void dual_side(const radio_view_t *v, const ui_state_t *s)
+@@ -5607,7 +5628,7 @@ static void dual_side(const radio_view_t *v, const ui_state_t *s)
  void ui_draw_home_dual(const radio_view_t *v, const ui_state_t *s)
  {
  #if CONFIG_SIDE_MENU
@@ -1667,10 +1733,10 @@ index 7d5d0095d..35127955f 100644
  		return;
  	}
 diff --git a/core/ui/ui_side.c b/core/ui/ui_side.c
-index 10e9bf6e3..870156e06 100644
+index 10e9bf6e3..7dd3215c9 100644
 --- a/core/ui/ui_side.c
 +++ b/core/ui/ui_side.c
-@@ -35,6 +35,20 @@
+@@ -35,7 +35,16 @@
  #include "radio/audio_fall.h"
  #include "radio/tones.h"
  
@@ -1682,30 +1748,29 @@ index 10e9bf6e3..870156e06 100644
 +#define radio_req_bcast_toggle()	((void)0)
 +#endif
 +
-+// The value keys as the hints name them
-+#if RFOUNDRY_NO_KEY_LOCK
-+#define K_STEP	"KNOB"
-+#else
-+#define K_STEP	"P1/P2"
-+#endif
  #define SETTLE_MS	400u	// the side menu rests on a mode this long before the radio goes there
++#define WHEEL_MS	900u
  #define HOLD_MS		700u	// after a mode change: the view may still show the old frequency
  #define TAP_MS		1000u	// the same key again within this time types its next letter
-@@ -78,8 +92,11 @@ static const uint8_t fields[NAV_COUNT][FIELDS_MAX] = {
- static const uint8_t am_fields[FIELDS_MAX] = { F_FREQ, F_STEP, F_SQUELCH };
+ #define STORE_MS	5000u	// quiet this long before the modes' values are written
+@@ -94,6 +103,8 @@ static struct {
+ 	uint8_t pick;		// its row
+ 	bool keys;		// Setup > Keys
+ 	bool pending;		// the radio is not on nav's mode yet
++	bool wheel;		// the small panel: the menu is over the page, WHEEL_MS after its last step
++	bool edit;		// the small panel, Setup: the knob changes the row's value
+ 	bool typing;
+ 	bool loaded, changed;
+ 	uint8_t len;
+@@ -238,6 +249,7 @@ static void close_all(void)
+ 	sd.text[0] = 0;
+ 	sd.tap = 0;
+ 	sd.list = LIST_NONE;
++	sd.edit = false;
+ }
  
- enum { LIST_NONE, LIST_FIELD, LIST_SAVE, LIST_ZONE };
--#define ROW_H		26	// a field, and the channel name
--#define METER_H		92	// the needle meter
-+// The sizes: on the 240x320 panel, on the small one
-+#define SMALL(big, small)	(ui_side_small() ? (small) : (big))
-+#define ROW_H		SMALL(26, 12)	// a field, and the channel name
-+#define METER_H		SMALL(92, 49)	// the needle meter
-+#define TOP_H		SMALL(ui_layout.small->h + 4, ui_layout.small->h + 2)	// the strip and the gap under it
- #define FLOOR_START	(-115)	// the noise before it has been measured
- #define FLOOR_NEW	(-85)	// dBm: the most noise there can be on a frequency just tuned to
- #define FLOOR_MAX	(-95)	// and the most that it rises to later: a strong signal stays one
-@@ -556,7 +573,7 @@ static void fm_save(const radio_view_t *v)
+ static void changed(void)
+@@ -556,7 +568,7 @@ static void fm_save(const radio_view_t *v)
  		memmove(fm_row((uint8_t)(i + 1u)), fm_row(i), (size_t)(n - i) * fm_row_len());
  		fm_row(i)[0] = (uint8_t)f;
  		fm_row(i)[1] = (uint8_t)(f >> 8);
@@ -1714,7 +1779,60 @@ index 10e9bf6e3..870156e06 100644
  		fm_table()[1]++;
  		stations_store();
  		if (sd.air) {
-@@ -2152,6 +2169,9 @@ static void move(const radio_view_t *v, int dir)
+@@ -980,6 +992,7 @@ void ui_side_menu_step(int dir)
+ 	}
+ 	sd.pending = sd.nav < SIDE_MODES;
+ 	sd.nav_ms = sd.now;
++	sd.wheel = ui_side_small();
+ 	ui_dirty();
+ }
+ 
+@@ -2028,6 +2041,11 @@ static void list_take(const radio_view_t *v)
+ 
+ // --- keys ---
+ 
++static void move(const radio_view_t *v, int dir);
++
++// Setup on the small panel: the knob walks the rows, OK opens a row and the knob changes it
++static bool small_setup(void) { return ui_side_small() && sd.nav == NAV_SETUP; }
++
+ static void select_key(const radio_view_t *v)
+ {
+ 	if (sd.typing) {
+@@ -2038,6 +2056,17 @@ static void select_key(const radio_view_t *v)
+ 		list_take(v);
+ 		return;
+ 	}
++	if (ui_side_small() && sd.nav < SIDE_MODES && !radio_page(v)) {	// Home, then each value on a page of its own
++		move(v, 1);
++		return;
++	}
++	if (small_setup() && (sd.edit || sd.keys || (field() != F_KEYS && field() != F_MENU && field() != F_MORE))) {
++		if (sd.keys && key_fixed(sd.cur))
++			ui_toast("FIXED: SIDE MENU");
++		else
++			sd.edit = !sd.edit;
++		return;
++	}
+ 	if (sd.nav == NAV_ZONES) {
+ 		if (v->vfo)
+ 			radio_req_vfo(false);
+@@ -2113,6 +2142,8 @@ static void back_key(const radio_view_t *v)
+ 			sd.text[--sd.len] = 0;
+ 		if (sd.len == 0 || (field() == F_SHIFT && sd.len == 1))
+ 			close_all();
++	} else if (sd.edit) {
++		sd.edit = false;
+ 	} else if (sd.list != LIST_NONE) {
+ 		sd.list = LIST_NONE;
+ 	} else if (ui_st.banner.kind != UI_BANNER_NONE) {
+@@ -2147,11 +2178,15 @@ static void move(const radio_view_t *v, int dir)
+ 	}
+ 	if (sd.typing)
+ 		commit(v);
++	sd.edit = false;
+ 	uint16_t n = rows(v);
+ 	if (n != 0)
  		sd.cur = (uint16_t)((sd.cur + n + dir) % n);
  }
  
@@ -1724,7 +1842,36 @@ index 10e9bf6e3..870156e06 100644
  // Holding #: the talk target is the DMR page's
  bool ui_side_talk_page(void)
  {
-@@ -2514,7 +2534,7 @@ bool ui_side_on(const radio_view_t *v)
+@@ -2245,6 +2280,8 @@ bool ui_side_key(const radio_view_t *v, const input_event_t *ev)
+ {
+ 	bool press = ev->gesture == GESTURE_PRESS || ev->gesture == GESTURE_REPEAT;
+ 	ui_dirty();
++	if (ev->action != ACT_MENU_UP && ev->action != ACT_MENU_DOWN)
++		sd.wheel = false;
+ 	if (sd.pending && ev->action != ACT_MENU_UP && ev->action != ACT_MENU_DOWN)
+ 		settle(v);
+ 	if (ev->action >= ACT_DIGIT_0 && ev->action <= ACT_DIGIT_9) {
+@@ -2298,7 +2335,7 @@ bool ui_side_key(const radio_view_t *v, const input_event_t *ev)
+ 			ui_svc_scan_next();
+ 			return true;
+ 		}
+-		if (sd.list != LIST_NONE || sd.nav == NAV_CHAN || sd.nav == NAV_ZONES) {
++		if (sd.list != LIST_NONE || sd.nav == NAV_CHAN || sd.nav == NAV_ZONES || (small_setup() && !sd.edit && !sd.typing)) {
+ 			move(v, dir);
+ 			return true;
+ 		}
+@@ -2407,6 +2444,10 @@ void ui_side_tick(const radio_view_t *v, uint32_t now_ms)
+ 		close_all();
+ 		ui_dirty();
+ 	}
++	if (sd.wheel && now_ms - sd.nav_ms >= WHEEL_MS) {
++		sd.wheel = false;
++		ui_dirty();
++	}
+ 	meter_tick(v, now_ms);
+ #if CONFIG_SATELLITE_TLE
+ 	if (ui_frame()->scr == SCR_SATELLITE || (sd.sat && v->state == RS_TX)) {
+@@ -2514,7 +2555,7 @@ bool ui_side_on(const radio_view_t *v)
  
  bool ui_side_look(const radio_view_t *v)
  {
@@ -1733,95 +1880,22 @@ index 10e9bf6e3..870156e06 100644
  }
  
  // --- drawing ---
-@@ -2542,10 +2562,16 @@ void ui_side_theme(uint8_t theme)
- #define C_BK	(side_colors->bg)
- #define C_RED	(side_colors->red)
- #define C_GRN	(side_colors->green)
--#define SIDE_W	40
--#define BOX_X	43
-+#define SIDE_W	SMALL(40, 28)
-+#define BOX_X	SMALL(43, 30)
+@@ -2552,8 +2593,14 @@ static void text_right(const font_t *f, int x1, int y, const char *s, color_t c)
+ 	gfx_text(f, x1 - gfx_text_width(f, s), y, s, c);
+ }
  
--static int mid(int y, int h, const font_t *f) { return y + (h - f->h) / 2; }
-+// On the small panel by the capitals: they fill the top 9 rows of the 12 (6x12), and a row is hardly higher than that
-+static int mid(int y, int h, const font_t *f)
-+{
-+	if (ui_side_small() && f == ui_layout.small)
-+		return y + (h - 9) / 2;
-+	return y + (h - f->h) / 2;
-+}
- 
- static void text_right(const font_t *f, int x1, int y, const char *s, color_t c)
++static void small_strip(const radio_view_t *v, radio_state_t st, const char *mode, int h);
++
+ void ui_side_strip(const radio_view_t *v, radio_state_t st, const char *mode, int h)
  {
-@@ -2560,8 +2586,9 @@ void ui_side_strip(const radio_view_t *v, radio_state_t st, const char *mode, in
- 	const char *pill = st == RS_TX ? "TX" : st == RS_TX_DENIED ? "NO" : wait ? ".." : "RX";
- 	color_t pc = st == RS_TX || st == RS_TX_DENIED ? C_RED : st == RS_RX ? C_GRN : C_WH;
- 	gfx_fill(0, 0, w, h, C_PN);
--	gfx_fill(0, 0, 26, h, pc);
--	gfx_text(f, (26 - gfx_text_width(f, pill)) / 2, mid(0, h, f), pill, C_BK);
-+	int pw = SMALL(26, 18);
-+	gfx_fill(0, 0, pw, h, pc);
-+	gfx_text(f, (pw - gfx_text_width(f, pill)) / 2, mid(0, h, f), pill, C_BK);
- 	char t[24];
- 	sbuf_t b;
- 	sb_init(&b, t, sizeof t);
-@@ -2625,11 +2652,11 @@ void ui_side_strip(const radio_view_t *v, radio_state_t st, const char *mode, in
- 	}
- 	// The mode and the channel take what is left, in the smaller font when the icons need the room
- 	char fit[24];
--	int room = x - 4 - 31;
-+	int room = x - 4 - (pw + 5);
- 	if (gfx_text_width(f, t) > room)
- 		f = ui_layout.tiny;
- 	gfx_text_fit(f, t, room, fit, sizeof fit);
--	gfx_text(f, 31, mid(0, h, f), fit, C_WH);
-+	gfx_text(f, pw + 5, mid(0, h, f), fit, C_WH);
- 	ui_strip_draws++;
- }
- 
-@@ -2641,8 +2668,12 @@ static void draw_menu(const radio_view_t *v, int y, int h)
- 	for (int i = 0; i < n; i++) {
- 		int ry = y + i * rh + (i >= SIDE_MODES ? 2 : 0);
- 		bool sel = i == sd.nav, on = i == at;
--		gfx_fill(0, ry, SIDE_W, rh - 1, sel ? C_OR : on ? C_AM : C_PN);
--		gfx_text(f, 3, mid(ry, rh - 1, f), v->am && i == mode_nav(RADIO_MODE_FM) ? "AM" : menu_name[i], sel ? C_BK : on ? C_OR : C_WH);
-+		gfx_fill(0, ry, SIDE_W, rh - SMALL(1, 0), sel ? C_OR : on ? C_AM : C_PN);
++	if (ui_side_small()) {
++		small_strip(v, st, mode, h);
++		return;
 +	}
-+	for (int i = 0; i < n; i++) {		// after the rows: on the small panel the letters reach the next one
-+		int ry = y + i * rh + (i >= SIDE_MODES ? 2 : 0);
-+		bool sel = i == sd.nav, on = i == at;
-+		gfx_text(f, SMALL(3, 2), mid(ry, rh - 1, f), v->am && i == mode_nav(RADIO_MODE_FM) ? "AM" : menu_name[i], sel ? C_BK : on ? C_OR : C_WH);
- 	}
- }
- 
-@@ -2652,15 +2683,16 @@ static void draw_row(int y, int h, const char *l, const char *val, bool sel, boo
+ 	const font_t *f = ui_layout.small;
  	int w = gfx_width();
- 	if (sel)
- 		gfx_fill(BOX_X, y, w - BOX_X, h, C_AM);
--	gfx_text(lf, BOX_X + 4, mid(y, h, lf), l, sel ? C_WH : C_GR);
--	int x1 = w - 4;
-+	int m = SMALL(4, 2);
-+	gfx_text(lf, BOX_X + m, mid(y, h, lf), l, sel ? C_WH : C_GR);
-+	int x1 = w - m;
- 	if (lock) {
- 		x1 -= 9;
- 		gfx_fill(x1, y + h / 2 - 1, 9, 7, C_GR);
- 		gfx_rect(x1 + 2, y + h / 2 - 6, 5, 6, C_GR);
- 		x1 -= 4;
- 	}
--	int room = x1 - (BOX_X + 4 + gfx_text_width(lf, l) + 6);
-+	int room = x1 - (BOX_X + m + gfx_text_width(lf, l) + SMALL(6, 4));
- 	const font_t *f = gfx_text_width(vf, val) <= room ? vf : lf;
- 	char out[24];
- 	gfx_text_fit(f, val, room, out, sizeof out);
-@@ -2687,19 +2719,20 @@ static void draw_freq(const radio_view_t *v, int y, int h)
- 	} else {
- 		sb_freq5(&b, tx ? freq_tx(v) : freq_rx(v));
- 	}
--	gfx_text(f, BOX_X + 5, y + 3, t, tx ? C_RED : sel ? C_OR : C_WH);
-+	int m = SMALL(5, 2);
-+	gfx_text(f, BOX_X + m, y + SMALL(3, 0), t, tx ? C_RED : sel ? C_OR : C_WH);
- 	sb_init(&b, t, sizeof t);
+ 	bool wait = sd.pending && v->ch.mode != nav_mode[sd.nav < SIDE_MODES ? sd.nav : 0];
+@@ -2692,7 +2739,7 @@ static void draw_freq(const radio_view_t *v, int y, int h)
  	if (sd.air) {
  		sb_str(&b, air_wide() ? "# STEP 25 KHZ" : "# STEP 8.33 KHZ");
  	} else if (v->bcast) {
@@ -1830,141 +1904,7 @@ index 10e9bf6e3..870156e06 100644
  	} else if (v->am) {
  		sb_str(&b, "RECEIVE ONLY");
  	} else {
- 		sb_str(&b, tx ? "RX " : "TX ");
- 		sb_freq5(&b, tx ? freq_rx(v) : freq_tx(v));
- 	}
--	gfx_text(s, BOX_X + 5, y + h - s->h - 1, t, sel ? C_WH : C_GR);
-+	gfx_text(s, BOX_X + m, y + h - s->h - SMALL(1, 0), t, sel ? C_WH : C_GR);
- }
- 
- // A name on a bar beside the menu: the channel's under the frequency, its zone's beside ZONE
-@@ -2709,8 +2742,9 @@ static void draw_name(int y, int h, const char *name, color_t c)
- 	gfx_fill(BOX_X, y, gfx_width() - BOX_X, h, C_PN);
- 	str_copy(t, sizeof t, name);
- 	ui_side_upper(t);
--	gfx_text_fit(ui_layout.small, t, gfx_width() - BOX_X - 9, o, sizeof o);
--	gfx_text(ui_layout.small, BOX_X + 5, mid(y, h, ui_layout.small), o, c);
-+	int m = SMALL(5, 2);
-+	gfx_text_fit(ui_layout.small, t, gfx_width() - BOX_X - 2 * m, o, sizeof o);
-+	gfx_text(ui_layout.small, BOX_X + m, mid(y, h, ui_layout.small), o, c);
- }
- 
- static void draw_channel_name(const radio_view_t *v, int y, int h)
-@@ -2799,8 +2833,43 @@ static bool caller(const radio_view_t *v, char *out, size_t len)
- 	return true;
- }
- 
-+// The same in one line: the word, then who or how strong
-+static void draw_heard_small(const radio_view_t *v, int y)
-+{
-+	const font_t *f = ui_layout.tiny;
-+	char t[48], fit[28];
-+	bool rx = v->state == RS_RX;
-+	const char *word = rx ? "RX " : "LAST ";
-+	color_t c = rx ? C_GRN : C_WH, wc = C_GR;
-+	sbuf_t b;
-+	if (v->state == RS_TX_DENIED) {
-+		word = "NO TX ";
-+		wc = C_RED;
-+		ui_deny_text(v, t, sizeof t);
-+		ui_side_upper(t);
-+	} else if (v->ch.mode == RADIO_MODE_FM) {
-+		word = v->monitor ? "SQL OPEN " : "SIGNAL ";
-+		sb_init(&b, t, sizeof t);
-+		if (rx || v->monitor) {
-+			sb_i32(&b, v->rssi_dbm);
-+			sb_str(&b, " dBm");
-+		} else {
-+			sb_str(&b, "-");
-+		}
-+	} else if (!caller(v, t, sizeof t)) {
-+		strcpy(t, "-");
-+	}
-+	int x = gfx_text(f, BOX_X + 2, y, word, wc);
-+	gfx_text_fit(f, t, gfx_width() - 2 - x, fit, sizeof fit);
-+	gfx_text(f, x, y, fit, c);
-+}
-+
- static void draw_heard(const radio_view_t *v, int y)
- {
-+	if (ui_side_small()) {
-+		draw_heard_small(v, y);
-+		return;
-+	}
- 	const font_t *f = ui_layout.tiny;
- 	char t[48], fit[24];
- 	int w = gfx_width() - BOX_X - 8;
-@@ -2836,12 +2905,12 @@ static void draw_heard(const radio_view_t *v, int y)
- static void draw_list(const radio_view_t *v, const char *title, int y, int y1)
- {
- 	const font_t *f = ui_layout.small, *s = ui_layout.tiny;
--	int w = gfx_width(), rh = f->h + 10;
--	gfx_text(s, BOX_X + 4, y + 4, title, C_GR);
--	y += s->h + 8;
--	int n = list_count(v), fit = (y1 - y) / (rh + 2);
-+	int w = gfx_width(), rh = f->h + SMALL(10, 1);
-+	gfx_text(s, BOX_X + 4, y + SMALL(4, 1), title, C_GR);
-+	y += s->h + SMALL(8, 2);
-+	int gap = SMALL(2, 1), n = list_count(v), fit = (y1 - y) / (rh + gap);
- 	int top = n <= fit || sd.pick < fit / 2 ? 0 : sd.pick - fit / 2 > n - fit ? n - fit : sd.pick - fit / 2;
--	for (int i = top; i < n && i < top + fit; i++, y += rh + 2) {
-+	for (int i = top; i < n && i < top + fit; i++, y += rh + gap) {
- 		char t[20], o[20];
- 		list_text(v, (uint16_t)i, t, sizeof t);
- 		gfx_text_fit(f, t, w - BOX_X - 20, o, sizeof o);
-@@ -2854,18 +2923,18 @@ static void draw_channels(const radio_view_t *v, int y, int y1)
- {
- 	static channel_t ch;	// too big for the stack
- 	const font_t *f = ui_layout.small, *s = ui_layout.tiny;
--	int w = gfx_width(), rh = f->h + s->h + 8;
-+	int w = gfx_width(), rh = f->h + s->h + SMALL(8, 2), m = SMALL(3, 0), head = SMALL(4, 1);
- 	char t[28], o[20];
- 	int n = rows(v);	// the zone's, of every mode
- 	sbuf_t b;
- 	str_copy(t, sizeof t, zone_work.name);
- 	ui_side_upper(t);
- 	gfx_text_fit(s, t, w - BOX_X - 30, o, sizeof o);
--	gfx_text(s, BOX_X + 4, y + 4, o, C_GR);
-+	gfx_text(s, BOX_X + 4, y + head, o, C_GR);
- 	sb_init(&b, t, sizeof t);
- 	sb_u32(&b, (uint32_t)n, 1);
--	text_right(s, w - 4, y + 4, t, C_GR);
--	y += s->h + 8;
-+	text_right(s, w - 4, y + head, t, C_GR);
-+	y += s->h + 2 * head;
- 	if (n == 0) {
- 		gfx_text(s, BOX_X + 4, y + 4, "NONE STORED", C_WH);
- 		return;
-@@ -2887,22 +2956,22 @@ static void draw_channels(const radio_view_t *v, int y, int y1)
- 		sb_str(&b, ch.name);
- 		ui_side_upper(t);
- 		gfx_text_fit(f, t, w - BOX_X - 8, o, sizeof o);
--		gfx_text(f, BOX_X + 4, y + 3, o, sel ? C_OR : C_WH);
-+		gfx_text(f, BOX_X + 4, y + m, o, sel ? C_OR : C_WH);
- 		sb_init(&b, t, sizeof t);
- 		sb_freq5(&b, ch.rx_hz);
- 		const char *mode = mode_name(&ch);
--		text_right(s, w - 4, y + 4 + f->h, mode, sel ? C_WH : C_GR);
-+		text_right(s, w - 4, y + m + 1 + f->h, mode, sel ? C_WH : C_GR);
- 		gfx_text_fit(s, t, w - BOX_X - 8, o, sizeof o);
--		gfx_text(s, BOX_X + 4, y + 4 + f->h, o, sel ? C_WH : C_GR);
-+		gfx_text(s, BOX_X + 4, y + m + 1 + f->h, o, sel ? C_WH : C_GR);
- 	}
- }
- 
- static void draw_zones(const radio_view_t *v, int y, int y1)
- {
- 	const font_t *f = ui_layout.small, *s = ui_layout.tiny;
--	int w = gfx_width(), rh = f->h + 10, n = codeplug_zone_count();
--	gfx_text(s, BOX_X + 4, y + 4, "SELECT ZONE", C_GR);
--	y += s->h + 8;
-+	int w = gfx_width(), rh = f->h + SMALL(10, 2), n = codeplug_zone_count();
-+	gfx_text(s, BOX_X + 4, y + SMALL(4, 1), "SELECT ZONE", C_GR);
-+	y += s->h + SMALL(8, 2);
- 	int fit = (y1 - y) / rh, top = sd.cur < fit ? 0 : sd.cur - fit + 1;
- 	for (int i = top; i < n && i < top + fit; i++, y += rh) {
- 		char t[CODEPLUG_NAME_LEN + 1] = "", o[20];
-@@ -2930,8 +2999,12 @@ static const char *key_fn_text(uint8_t row)
+@@ -2930,8 +2977,12 @@ static const char *key_fn_text(uint8_t row)
  		[KEYFN_SCAN_SKIP] = "SCAN SKIP", [KEYFN_MONITOR_TOGGLE] = "MONITOR", [KEYFN_DGID_UP] = "DG-ID +",
  		[KEYFN_DGID_DOWN] = "DG-ID -", [KEYFN_TALKAROUND] = "TALKAROUND", [KEYFN_BCAST_FM] = "FM RADIO",
  	};
@@ -1977,7 +1917,7 @@ index 10e9bf6e3..870156e06 100644
  	int32_t fn = ui_svc_setting_get((uint8_t)(UI_SET_KEY_FIRST + row));
  	if (key_fixed(row) || fn == KEYFN_DEFAULT)
  		return row < sizeof def / sizeof def[0] ? def[row] : "DEFAULT";
-@@ -2941,14 +3014,25 @@ static const char *key_fn_text(uint8_t row)
+@@ -2941,16 +2992,33 @@ static const char *key_fn_text(uint8_t row)
  // --- holding 5: what every key does when it is held ---
  
  static const struct { const char *key, *what; } held[] = {
@@ -2002,40 +1942,18 @@ index 10e9bf6e3..870156e06 100644
  
 +static uint8_t held_top;	// the small panel: the first row shown
 +
++#include "ui_side_small.inc"
++
  static void held_draw(void)
  {
++	if (ui_side_small()) {
++		small_held();
++		return;
++	}
  	const font_t *f = ui_layout.tiny;
-@@ -2956,11 +3040,13 @@ static void held_draw(void)
+ 	const radio_view_t *v = ui_view();
  	int w = gfx_width(), n = (int)HELD_ROWS + key_rows() / 2;
- 	gfx_clear(C_BK);
- 	ui_side_strip(v, v->state, NULL, ui_layout.strip_h);
--	int y = ui_layout.strip_h + 3;
-+	int y = ui_layout.strip_h + SMALL(3, 1);
- 	gfx_text(f, 4, y, "HOLD KEY", C_OR);
--	y += f->h + 2;
--	int rh = (ui_layout.hint_y - y) / n;
--	for (int i = 0; i < n; i++, y += rh) {
-+	y += f->h + SMALL(2, 1);
-+	int rh = SMALL((ui_layout.hint_y - y) / n, f->h + 2), fit = (ui_layout.hint_y - y) / rh;
-+	if (held_top > n - fit)
-+		held_top = n > fit ? (uint8_t)(n - fit) : 0;
-+	for (int i = held_top; i < n && i < held_top + fit; i++, y += rh) {
- 		const char *key, *what;
- 		if (i < (int)HELD_ROWS) {
- 			key = held[i].key;
-@@ -2973,9 +3059,9 @@ static void held_draw(void)
- 		}
- 		gfx_fill(0, y, w, rh - 1, C_PN);
- 		gfx_text(f, 6, mid(y, rh - 1, f), key, C_OR);
--		gfx_text(f, 56, mid(y, rh - 1, f), what, C_WH);
-+		gfx_text(f, SMALL(56, 34), mid(y, rh - 1, f), what, C_WH);
- 	}
--	ui_draw_bottom(&ui_st, "BACK");
-+	ui_draw_bottom(&ui_st, ui_side_small() ? "KNOB: MORE  BACK" : "BACK");
- }
- 
- // A digit held here does what the list says; any other key closes the list
-@@ -2983,6 +3069,14 @@ static bool held_key(const input_event_t *ev)
+@@ -2983,6 +3051,14 @@ static bool held_key(const input_event_t *ev)
  {
  	if (ev->gesture == GESTURE_REPEAT)
  		return true;
@@ -2050,177 +1968,39 @@ index 10e9bf6e3..870156e06 100644
  	if (ev->action >= ACT_DIGIT_0 && ev->action <= ACT_DIGIT_9) {
  		ui_go_home();
  		if (ev->gesture == GESTURE_LONG && ev->action != ACT_DIGIT_5)
-@@ -3001,7 +3095,7 @@ const ui_scr_def_t ui_side_held_screen = {
- static void draw_stations(const radio_view_t *v, int y, int y1)
- {
- 	const font_t *s = ui_layout.tiny, *f = ui_layout.small;
--	int n = fm_table()[1], w = gfx_width(), rh = 26, fit = (y1 - y) / rh;
-+	int n = fm_table()[1], w = gfx_width(), rh = SMALL(26, 13), fit = (y1 - y) / rh;
- 	if (n == 0) {
- 		gfx_text(s, BOX_X + 4, y + 8, "HOLD MENU SAVES", C_GR);
- 		gfx_text(s, BOX_X + 4, y + 8 + s->h, "THE STATION", C_GR);
-@@ -3061,20 +3155,22 @@ static void __attribute__((noinline)) draw_meter(const radio_view_t *v, int y, i
- 		{ "1", -141 }, { "3", -129 }, { "5", -117 }, { "7", -105 }, { "9", -93 }, { "20", -73 }, { "40", -53 }, { "60", -33 },
- 	};
- 	const font_t *f = ui_layout.tiny;
--	int w = gfx_width() - BOX_X, cx = BOX_X + w / 2, cy = y + 120, x0, y0, x1, y1;
-+	// r: the arc's radius; the pivot lies below the panel
-+	const int r0 = SMALL(90, 80), up = SMALL(120, 95);
-+	int w = gfx_width() - BOX_X, cx = BOX_X + w / 2, cy = y + up, x0, y0, x1, y1;
- 	gfx_fill(BOX_X, y, w, h, C_PN);
- 	for (int p = 0; p <= 1000; p += 3) {
--		meter_at(cx, cy, 90, p, &x0, &y0);
-+		meter_at(cx, cy, r0, p, &x0, &y0);
- 		gfx_fill(x0, y0, 2, 2, p > 580 ? C_RED : C_WH);
- 	}
- 	for (int i = 0; i < 8; i++) {
- 		int p = meter_pos(marks[i].dbm * 8);
- 		color_t c = i > 4 ? C_RED : C_WH;
--		for (int r = 84; r < 94; r++) {
-+		for (int r = r0 - SMALL(6, 4); r < r0 + SMALL(4, 3); r++) {
- 			meter_at(cx, cy, r, p, &x0, &y0);
- 			gfx_fill(x0, y0, 2, 2, c);
- 		}
--		meter_at(cx, cy, 104, p, &x0, &y0);
-+		meter_at(cx, cy, r0 + SMALL(14, 10), p, &x0, &y0);
- 		gfx_text(f, x0 - gfx_text_width(f, marks[i].t) / 2, y0 - f->h / 2, marks[i].t, c);
- 	}
- 	// What it shows, in figures
-@@ -3101,8 +3197,8 @@ static void __attribute__((noinline)) draw_meter(const radio_view_t *v, int y, i
- 	}
- 	// The needle, from the pivot below the panel
- 	int p = meter_pos(sd.needle);
--	meter_at(cx, cy, 30, p, &x0, &y0);
--	meter_at(cx, cy, 88, p, &x1, &y1);
-+	meter_at(cx, cy, SMALL(30, 48), p, &x0, &y0);
-+	meter_at(cx, cy, r0 - 2, p, &x1, &y1);
- 	int n = y0 - y1;
- 	for (int i = 0; i <= n; i++)
- 		if (y0 - i < y + h)
-@@ -3171,7 +3267,7 @@ static void draw_fields(const radio_view_t *v, int y, int y1)
- {
- 	const font_t *s = ui_layout.tiny;
- 	bool mode = sd.nav < SIDE_MODES;
--	int n = rows(v), first = mode ? 1 : 0, rh = mode ? ROW_H : 27;
-+	int n = rows(v), first = mode ? 1 : 0, rh = mode ? ROW_H : SMALL(27, 13);
- 	char t[24];
- 	if (!mode) {
- 		sbuf_t b;
-@@ -3180,8 +3276,8 @@ static void draw_fields(const radio_view_t *v, int y, int y1)
- 		sb_u32(&b, sd.cur + 1u, 1);
- 		sb_chr(&b, '/');
- 		sb_u32(&b, (uint32_t)n, 1);
--		gfx_text(s, BOX_X + 4, y + 4, t, C_GR);
--		y += s->h + 8;
-+		gfx_text(s, BOX_X + SMALL(4, 2), y + SMALL(4, 1), t, C_GR);
-+		y += s->h + SMALL(8, 2);
- 	}
- 	int fit = (y1 - y) / rh, top = first;
- 	if (sd.cur >= fit + first)
-@@ -3239,10 +3335,10 @@ static void draw_hint(const radio_view_t *v, int y, int h)
- 		l = "OK OPENS";
- 		r = "BACK";
- 	} else if (sd.keys) {
--		l = key_fixed(sd.cur) ? "FIXED" : "P1/P2 CHANGE";
-+		l = key_fixed(sd.cur) ? "FIXED" : K_STEP " CHANGE";
- 		r = "BACK";
- 	} else if (sd.nav == NAV_SETUP) {
--		l = fl == F_KEYS || fl == F_MENU || fl == F_MORE ? "OK OPENS" : fl == F_HINTS ? "OK OR P1/P2" : "TYPE OR P1/P2";
-+		l = fl == F_KEYS || fl == F_MENU || fl == F_MORE ? "OK OPENS" : fl == F_HINTS ? "OK OR " K_STEP : "TYPE OR " K_STEP;
- 		r = "BACK";
- 	} else if (fl == F_STATION) {
- 		l = "OK TUNES";
-@@ -3251,8 +3347,8 @@ static void draw_hint(const radio_view_t *v, int y, int h)
- 		l = "TYPE FREQ";
- 		r = "HOLD: SAVE";
- 	} else if (sd.cur == 0) {
--		l = v->vfo ? "TYPE FREQ" : "P1/P2 CHAN";
--		r = "* QUICK";
-+		l = v->vfo ? "TYPE FREQ" : K_STEP " CHAN";
-+		r = RFOUNDRY_NO_KEY_LOCK ? "TONE QUICK" : "* QUICK";
- 	}
- 	int w = gfx_width();
- 	gfx_fill(0, y, w, h, C_WH);
-@@ -3279,21 +3375,21 @@ static void draw_toast(int y1, int foot)
+@@ -3278,6 +3354,10 @@ static void draw_toast(int y1, int foot)
+ 
  void __attribute__((noinline)) ui_side_draw(const radio_view_t *v)
  {
++	if (ui_side_small()) {
++		small_draw(v);
++		return;
++	}
  	int h = gfx_height();
--	int top = ui_layout.small->h + 4, foot = ui_layout.tiny->h + 2, y1 = h - foot;
-+	int top = TOP_H, foot = ui_layout.tiny->h + 2, y1 = h - foot;
+ 	int top = ui_layout.small->h + 4, foot = ui_layout.tiny->h + 2, y1 = h - foot;
  	gfx_clear(C_BK);
- 	if (sd.nav == NONE)
- 		sd.nav = mode_nav(v->ch.mode);
--	int heard = y1 - 2 * ui_layout.tiny->h - 3;
-+	int heard = SMALL(y1 - 2 * ui_layout.tiny->h - 3, y1 - ui_layout.tiny->h - 1);
- #if AUDIO_FALL
- 	// First: the screen has 16 colors, and the waterfall needs its own
- 	bool fall = sd.nav < SIDE_MODES && sd.list == LIST_NONE && ui_side_meter() && fall_shown(v);
- 	if (fall)
- 		draw_fall(heard - METER_H, METER_H - 3);
- #endif
--	ui_side_strip(v, v->state, NULL, top - 2);
-+	ui_side_strip(v, v->state, NULL, top - SMALL(2, 1));
- 	draw_menu(v, top, y1 - top);
- 	if (sd.nav < SIDE_MODES) {
--		int fh = ui_layout.large->h + ui_layout.tiny->h + 6;
-+		int fh = ui_layout.large->h + ui_layout.tiny->h + SMALL(6, 0);
- 		draw_freq(v, top, fh);
- 		if (sd.list != LIST_NONE) {
- 			draw_list(v, sd.list == LIST_SAVE ? "CHANNEL WAS EDITED" : sd.list == LIST_ZONE ? "SAVE IN ZONE" :
-@@ -3303,9 +3399,9 @@ void __attribute__((noinline)) ui_side_draw(const radio_view_t *v)
- 			if (radio_page(v)) {
- 				draw_stations(v, top + fh, end);
- 			} else {
--				draw_channel_name(v, top + fh + 1, ROW_H - 1);
--				draw_fields(v, top + fh + ROW_H, end);
--				if (end == heard && !v->vfo && v->zone_name[0] != 0) {
-+				draw_channel_name(v, top + fh + 1, ROW_H - SMALL(1, 0));
-+				draw_fields(v, top + fh + ROW_H + SMALL(0, 1), end);
-+				if (!ui_side_small() && end == heard && !v->vfo && v->zone_name[0] != 0) {
- 					int rh = (y1 - top - 2) / NAV_COUNT;
- 					draw_name(top + NAV_ZONES * rh + 2, rh - 1, v->zone_name, C_GR);
- 				}
-@@ -3343,15 +3439,15 @@ void __attribute__((noinline)) ui_side_quick_draw(const radio_view_t *v)
+@@ -3335,12 +3415,20 @@ void __attribute__((noinline)) ui_side_draw(const radio_view_t *v)
+ // The arrows walk the 3 by 3 tiles; each edge leads to the other side
+ void ui_side_quick_move(uint8_t *focus, int dx, int dy)
  {
++	if (ui_side_small()) {	// a list there
++		*focus = (uint8_t)((*focus + UI_QUICK_TILES + dx + dy) % UI_QUICK_TILES);
++		return;
++	}
+ 	int x = (*focus % 3 + 3 + dx) % 3, y = (*focus / 3 + 3 + dy) % 3;
+ 	*focus = (uint8_t)(3 * y + x);
+ }
+ 
+ void __attribute__((noinline)) ui_side_quick_draw(const radio_view_t *v)
+ {
++	if (ui_side_small()) {
++		small_quick(v);
++		return;
++	}
  	const font_t *lf = ui_layout.tiny;
  	int w = gfx_width(), h = gfx_height();
--	int top = ui_layout.small->h + 4, foot = lf->h + 2, y1 = h - foot;
-+	int top = TOP_H, foot = lf->h + 2, y1 = h - foot, head = SMALL(20, 10), m = SMALL(4, 1);
- 	char name[24], value[12], t[24];
- 	gfx_clear(C_BK);
--	ui_side_strip(v, v->state, NULL, top - 2);
--	gfx_text(lf, 4, mid(top, 20, lf), "QUICK", C_OR);
-+	ui_side_strip(v, v->state, NULL, top - SMALL(2, 1));
-+	gfx_text(lf, 4, mid(top, head, lf), "QUICK", C_OR);
- 	str_copy(t, sizeof t, v->vfo ? (v->vfo_index ? "VFO B" : "VFO A") : v->ch.name);
- 	ui_side_upper(t);
--	text_right(lf, w - 4, mid(top, 20, lf), t, C_GR);
--	top += 20;
-+	text_right(lf, w - 4, mid(top, head, lf), t, C_GR);
-+	top += head;
- 	int tw = (w - 4) / 3, th = (y1 - 2 - top - 4) / 3;
- 	for (int i = 0; i < UI_QUICK_TILES; i++) {
- 		int x = i % 3 * (tw + 2), y = top + i / 3 * (th + 2);
-@@ -3365,14 +3461,14 @@ void __attribute__((noinline)) ui_side_quick_draw(const radio_view_t *v)
- 		}
- 		color_t dark = sel && !edit ? C_BK : C_GR;
- 		char num[2] = { name[0], 0 };
--		gfx_text(lf, x + 4, y + 4, num, sel && !edit ? C_BK : C_OR);
--		gfx_text_fit(lf, name + 1, tw - 16, t, sizeof t);
-+		gfx_text(lf, x + m + 1, y + m, num, sel && !edit ? C_BK : C_OR);
-+		gfx_text_fit(lf, name + 1, tw - SMALL(16, 9), t, sizeof t);
- 		ui_side_upper(t);
--		gfx_text(lf, x + 14, y + 4, t, dark);
-+		gfx_text(lf, x + SMALL(14, 8), y + m, t, dark);
- 		const font_t *vf = gfx_text_width(ui_layout.medium, value) <= tw - 6 ? ui_layout.medium :
- 			gfx_text_width(ui_layout.small, value) <= tw - 6 ? ui_layout.small : lf;
- 		gfx_text_fit(vf, value, tw - 4, t, sizeof t);
--		gfx_text(vf, x + (tw - gfx_text_width(vf, t)) / 2, y + 4 + lf->h + (th - 4 - lf->h - vf->h) / 2, t,
-+		gfx_text(vf, x + (tw - gfx_text_width(vf, t)) / 2, y + m + lf->h + (th - m - lf->h - vf->h) / 2, t,
- 			 edit ? C_OR : sel ? C_BK : ok ? C_WH : C_GR);
- 	}
- 	char split[32];
-@@ -3474,6 +3570,48 @@ void ui_side_boot_bar(uint32_t left, uint32_t total)
+ 	int top = ui_layout.small->h + 4, foot = lf->h + 2, y1 = h - foot;
+@@ -3474,6 +3562,48 @@ void ui_side_boot_bar(uint32_t left, uint32_t total)
  	gfx_clip_off();
  }
  
@@ -2269,7 +2049,7 @@ index 10e9bf6e3..870156e06 100644
  void __attribute__((noinline)) ui_side_splash(const char *board_name, const char *version, const char *line1, const char *line2)
  {
  	const font_t *f = ui_layout.small, *s = ui_layout.tiny;
-@@ -3482,6 +3620,10 @@ void __attribute__((noinline)) ui_side_splash(const char *board_name, const char
+@@ -3482,6 +3612,10 @@ void __attribute__((noinline)) ui_side_splash(const char *board_name, const char
  	int w = gfx_width(), h = gfx_height(), x0 = (w - 220) / 2;
  	bool hints = splash_hints;
  	gfx_clear(C_BK);
@@ -2305,6 +2085,606 @@ index 7e043790b..b8c38b6e6 100644
  bool ui_side_reverse(const radio_view_t *v);	// holding # in FM. false: not this key's page
  void ui_side_vfo_toggle(const radio_view_t *v);
  #if CONFIG_DUAL_WATCH
+diff --git a/core/ui/ui_side_small.inc b/core/ui/ui_side_small.inc
+new file mode 100644
+index 000000000..921449802
+--- /dev/null
++++ b/core/ui/ui_side_small.inc
+@@ -0,0 +1,594 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// Copyright (c) 2026 OE4JHW (EasyDV)
++// The side menu on the small panel of the mobiles (160x128, the DB25-D): part of ui_side.c, with its state and helpers.
++// Nothing stands at the side: Home has the whole width, the menu is a wheel over the page while P1 and P2 turn it
++// (WHEEL_MS), each value has a page of its own (OK or P3: the next one), a digital call fills the screen. Letters are
++// 16 px and higher wherever the text fits.
++
++static void meter_at(int cx, int cy, int r, int pos, int *x, int *y);
++static int meter_pos(int d);
++
++#define SW	160
++#define BAR	18	// the bar at the top
++#define F_S	(&font_aa_6x12)
++#define F_M	(&font_aa_8x16)
++#define F_B	(&font_aa_9x18)
++#define F_L	(&font_aa_12x24)
++#ifdef font_aa_6x12	// a radio has one kind of fonts (font.h)
++#define F_X	(&font_16x32)
++#else
++#define F_X	(&font_aa_16x32)
++#endif
++
++static void center(const font_t *f, int x0, int x1, int y, const char *s, color_t c)
++{
++	gfx_text(f, x0 + (x1 - x0 - gfx_text_width(f, s)) / 2, y, s, c);
++}
++
++// In the largest of n fonts that holds it, centered between x0 and x1 in a row of height h; the smallest shortens it
++static void center_fit(const font_t *const *fonts, int n, int x0, int x1, int y, int h, const char *s, color_t c)
++{
++	char t[40];
++	int i = 0;
++	while (i < n - 1 && gfx_text_width(fonts[i], s) > x1 - x0)
++		i++;
++	gfx_text_fit(fonts[i], s, x1 - x0, t, sizeof t);
++	center(fonts[i], x0, x1, y + (h - fonts[i]->h) / 2, t, c);
++}
++
++static void small_strip(const radio_view_t *v, radio_state_t st, const char *mode, int h)
++{
++	const char *pill = st == RS_TX ? "TX" : st == RS_TX_DENIED ? "NO" : sd.pending ? ".." : "RX";
++	color_t pc = st == RS_TX || st == RS_TX_DENIED ? C_RED : st == RS_RX ? C_GRN : C_WH;
++	char t[24];
++	sbuf_t b;
++	gfx_fill(0, 0, SW, h, C_PN);
++	const char *tag = mode != NULL ? mode : v->am ? "AM" : nav_name[mode_nav(v->ch.mode)];
++	gfx_text_fit(F_B, tag, 90, t, sizeof t);
++	int x = gfx_text_width(F_B, t) + 8;
++	gfx_fill(0, 0, x, h, C_OR);
++	gfx_text(F_B, 4, (h - 18) / 2, t, C_BK);
++	gfx_fill(SW - 22, 0, 22, h, pc);
++	gfx_text(F_M, SW - 19, (h - 16) / 2, pill, C_BK);
++	int x1 = SW - 25;
++	if (ui_st.unread) {	// an envelope
++		x1 -= 15;
++		gfx_rect(x1, h / 2 - 5, 15, 10, C_OR);
++		for (int i = 1; i < 8; i++) {
++			gfx_pixel(x1 + i, h / 2 - 5 + i * 5 / 8, C_OR);
++			gfx_pixel(x1 + 14 - i, h / 2 - 5 + i * 5 / 8, C_OR);
++		}
++		x1 -= 3;
++	}
++	sb_init(&b, t, sizeof t);
++	if (mode != NULL) {
++		// the hotspot's: no channel of its own
++#if CONFIG_DUAL_WATCH
++	} else if (ui_st.dual.on) {
++		sb_str(&b, "DUAL");
++#endif
++	} else if (ui_st.scanning) {
++		sb_str(&b, "SCAN");
++	} else if (v->reverse) {
++		sb_str(&b, "REVERSE");
++	} else if (v->vfo && sd.src == 0) {
++		sb_str(&b, v->vfo_index ? "VFO B" : "VFO A");
++	} else {
++		sb_str(&b, sd.ab ? "B CH" : "A CH");
++		sb_u32(&b, v->vfo ? sd.src : v->channel_number, 1);
++		if (v->vfo || v->temporary)
++			sb_chr(&b, '*');
++	}
++	const font_t *f = gfx_text_width(F_M, t) <= x1 - x - 5 ? F_M : F_S;
++	char fit[24];
++	gfx_text_fit(f, t, x1 - x - 5, fit, sizeof fit);
++	gfx_text(f, x + 5, (h - f->h) / 2, fit, C_WH);
++	ui_strip_draws++;
++}
++
++// A toast over the bottom, in two lines when it needs them
++static void small_toast(void)
++{
++	char t[48], o[32];
++	bool more;
++	if (ui_st.toast == NULL)
++		return;
++	gfx_text_alt(ui_st.toast, 2, t, sizeof t, &more);
++	ui_side_upper(t);
++	const int y = 97;		// over the whole foot of Home
++	gfx_fill(0, y, SW, 128 - y, C_OR);
++	const font_t *f = gfx_text_width(F_M, t) <= SW - 4 ? F_M : F_S;
++	gfx_text_fit(f, t, SW - 4, o, sizeof o);
++	center(f, 0, SW, y + (128 - y - f->h) / 2, o, C_BK);
++}
++
++// The menu while it turns: the row chosen with the one before and the one after
++static void small_wheel(void)
++{
++	static const font_t *const big[] = { F_X };
++	static const char *const word[3] = { "CHANNELS", "ZONES", "SETUP" };
++	const char *n[3];
++	for (int i = 0; i < 3; i++) {
++		int k = (sd.nav + NAV_COUNT + i - 1) % NAV_COUNT;
++		n[i] = k < SIDE_MODES ? nav_name[k] : word[k - SIDE_MODES];
++	}
++	gfx_clear(C_BK);
++	center(F_B, 0, SW, 12, n[0], C_GR);
++	gfx_fill(0, 40, SW, 46, C_OR);
++	center_fit(big, 1, 0, SW, 40, 46, n[1], C_BK);
++	center(F_B, 0, SW, 96, n[2], C_GR);
++	for (int i = 0; i < NAV_COUNT; i++)	// where it is
++		gfx_fill(21 + i * 12, 122, 9, 3, i == sd.nav ? C_OR : C_AM);
++}
++
++static void s_units(const radio_view_t *v, sbuf_t *b)
++{
++	sb_chr(b, 'S');
++	if (v->state == RS_TX || v->rssi_dbm >= 0 || v->rssi_dbm < METER_MIN) {
++		sb_chr(b, '-');
++		return;
++	}
++	int dbm = ui_side_meter() ? meter_dbm(v) : v->rssi_dbm, over = dbm + 93;	// the noise is measured for the needle only
++	sb_u32(b, over >= 0 ? 9u : (uint32_t)((dbm - METER_MIN) / 6), 1);
++	if (over >= 3) {
++		sb_chr(b, '+');
++		sb_u32(b, (uint32_t)over, 1);
++	}
++}
++
++static void small_bar(const radio_view_t *v, int x, int y, int w, int h)
++{
++	int p = v->rssi_dbm < 0 ? meter_pos(v->rssi_dbm * 8) : 0;
++	gfx_fill(x, y, w, h, C_PN);
++	gfx_fill(x, y, w * p / 1000, h, C_GRN);
++}
++
++// The needle over the lower part of Home
++static void __attribute__((noinline)) small_meter(const radio_view_t *v, int y, int h)
++{
++	static const struct { char t[4]; int16_t dbm; } marks[] = {
++		{ "1", -141 }, { "3", -129 }, { "5", -117 }, { "7", -105 }, { "9", -93 }, { "20", -73 }, { "40", -53 }, { "60", -33 },
++	};
++	const int r0 = 92, cx = SW / 2, cy = y + 107;
++	int x0, y0, x1, y1;
++	gfx_fill(0, y, SW, h, C_PN);
++	for (int p = 0; p <= 1000; p += 3) {
++		meter_at(cx, cy, r0, p, &x0, &y0);
++		gfx_fill(x0, y0, 2, 2, p > 580 ? C_RED : C_WH);
++	}
++	for (int i = 0; i < 8; i++) {
++		int p = meter_pos(marks[i].dbm * 8);
++		color_t c = i > 4 ? C_RED : C_WH;
++		for (int r = r0 - 4; r < r0 + 3; r++) {
++			meter_at(cx, cy, r, p, &x0, &y0);
++			gfx_fill(x0, y0, 2, 2, c);
++		}
++		meter_at(cx, cy, r0 + 10, p, &x0, &y0);
++		gfx_text(F_S, x0 - gfx_text_width(F_S, marks[i].t) / 2, y0 - 5, marks[i].t, c);
++	}
++	int p = meter_pos(sd.needle);
++	meter_at(cx, cy, 58, p, &x0, &y0);
++	meter_at(cx, cy, r0 - 2, p, &x1, &y1);
++	for (int i = 0, n = y0 - y1; i <= n; i++)
++		if (y0 - i < y + h)
++			gfx_fill(x0 + (x1 - x0) * i / n - 1, y0 - i, 3, 1, C_OR);
++}
++
++// Up to three values of the mode, each in a box as wide as it needs
++static void small_chips(const radio_view_t *v, int y)
++{
++	static const struct { uint8_t f; char pre[5]; } chip[SIDE_MODES][3] = {
++		{ { F_TS, "" }, { F_TG, "TG " }, { F_CC, "CC " } },
++		{ { F_UR, "" }, { F_RPT1, "R1 " } },
++		{ { F_SHIFT, "" }, { F_TXTONE, "T " } },
++		{ { F_CAN, "CAN " }, { F_DEST, "" } },
++		{ { F_RAN, "RAN " }, { F_TG, "TG " } },
++		{ { F_NAC, "NAC " }, { F_TG, "TG " } },
++		{ { F_TYPE, "" }, { F_DGID, "DG " }, { F_DEST, "" } },
++	};
++	char t[3][20], o[20];
++	int n = 0, need = 0;
++	for (; n < 3 && chip[sd.nav][n].f != F_NONE; n++) {
++		size_t k = strlen(chip[sd.nav][n].pre);
++		memcpy(t[n], chip[sd.nav][n].pre, k + 1);
++		field_text(v, (field_t)chip[sd.nav][n].f, t[n] + k, sizeof t[n] - k);
++		need += (int)strlen(t[n]);
++	}
++	const font_t *f = need * 8 + n * 6 <= SW ? F_M : F_S;
++	int cap = n < 3 ? 12 : 10;	// characters of one box at most
++	need = 0;
++	for (int i = 0; i < n; i++) {
++		if (strlen(t[i]) > (size_t)cap)
++			t[i][cap] = 0;
++		need += gfx_text_width(f, t[i]);
++	}
++	int pad = (SW - 2 * (n - 1) - need) / n, x = 0;
++	for (int i = 0; i < n; i++) {
++		int w = i == n - 1 ? SW - x : gfx_text_width(f, t[i]) + pad;
++		gfx_fill(x, y, w, 20, C_PN);
++		gfx_text_fit(f, t[i], w, o, sizeof o);
++		center(f, x, x + w, y + (20 - f->h) / 2, o, C_WH);
++		x += w + 2;
++	}
++}
++
++static void small_freq(const radio_view_t *v, int y)
++{
++	bool tx = v->state == RS_TX;
++	char t[16];
++	sbuf_t b;
++	sb_init(&b, t, sizeof t);
++	if (sd.cur == 0 && sd.typing) {
++		for (int i = 0; i < 8; i++) {
++			if (i == 3)
++				sb_chr(&b, '.');
++			sb_chr(&b, i < sd.len ? sd.text[i] : '-');
++		}
++	} else {
++		sb_freq5(&b, tx ? freq_tx(v) : freq_rx(v));
++	}
++	center(gfx_text_width(F_X, t) <= SW ? F_X : F_L, 0, SW, y, t, tx ? C_RED : C_OR);
++}
++
++// The last lines of Home: what is wrong, how strong, or who was heard
++static void small_foot(const radio_view_t *v, int y)
++{
++	char t[48], o[32];
++	sbuf_t b;
++	sb_init(&b, t, sizeof t);
++	if (v->state == RS_TX_DENIED) {
++		gfx_text(F_S, 2, y, "TX NOT POSSIBLE", C_RED);
++		ui_deny_text(v, t, sizeof t);
++		ui_side_upper(t);
++	} else if (sd.typing) {
++		gfx_text(F_S, 2, y, "OK: DONE", C_GR);
++		strcpy(t, "BACK DELETES");
++	} else if (ui_st.scanning) {
++		gfx_text(F_S, 2, y, "SCANNING", C_GR);
++		strcpy(t, "BACK STOPS");
++	} else if (v->ch.mode == RADIO_MODE_FM && (v->state == RS_RX || v->monitor)) {
++		small_bar(v, 2, y + 1, SW - 4, 8);
++		s_units(v, &b);
++		sb_str(&b, "  ");
++		sb_i32(&b, v->rssi_dbm);
++		sb_str(&b, " DBM");
++	} else if (v->ch.mode == RADIO_MODE_FM) {
++		gfx_text(F_S, 2, y, v->state == RS_TX ? "RECEIVE" : "TRANSMIT", C_GR);
++		if (v->ch.rx_only || v->am)
++			sb_str(&b, "RECEIVE ONLY");
++		else
++			sb_freq5(&b, v->state == RS_TX ? freq_rx(v) : freq_tx(v));
++	} else {
++		gfx_text(F_S, 2, y, v->state == RS_RX ? "HEARING" : "LAST HEARD", C_GR);
++		if (!caller(v, t, sizeof t))
++			strcpy(t, "-");
++	}
++	const font_t *f = gfx_text_width(F_M, t) <= SW - 4 ? F_M : F_S;
++	gfx_text_fit(f, t, SW - 4, o, sizeof o);
++	gfx_text(f, 2, y + 12, o, v->state == RS_RX ? C_GRN : C_WH);
++}
++
++static void small_name(const radio_view_t *v, char *t, size_t len)
++{
++	channel_t ch;
++	if (!v->vfo)
++		str_copy(t, len, v->ch.name);
++	else if (sd.src != 0 && codeplug_channel(sd.src, &ch))	// edited and not saved yet
++		str_copy(t, len, ch.name);
++	else
++		t[0] = 0;
++	ui_side_upper(t);
++}
++
++static void small_home(const radio_view_t *v)
++{
++	static const font_t *const name_f[] = { F_M, F_S };
++	char t[24];
++	small_strip(v, v->state, NULL, BAR);
++	small_freq(v, 20);
++	if (ui_side_meter()) {
++		sbuf_t b;
++		sb_init(&b, t, sizeof t);
++		s_units(v, &b);
++		if (v->state != RS_TX && v->rssi_dbm < 0) {
++			sb_str(&b, "  ");
++			sb_i32(&b, v->rssi_dbm);
++			sb_str(&b, " DBM");
++		}
++		center(F_M, 0, SW, 54, t, v->state == RS_RX ? C_GRN : C_GR);
++		small_meter(v, 72, 56);
++		return;
++	}
++	small_name(v, t, sizeof t);
++	if (t[0] != 0)
++		center_fit(name_f, 2, 2, SW - 2, 54, 18, t, C_WH);
++	small_chips(v, t[0] != 0 ? 75 : 66);
++	small_foot(v, 99);
++}
++
++// One value on a page of its own. sub: what it means, under it
++static void small_value(const char *pos, const char *name, const char *val, const char *sub, int at, int n)
++{
++	static const font_t *const val_f[] = { F_X, F_L, F_B, F_S }, *const sub_f[] = { F_M, F_S };
++	gfx_fill(0, 0, SW, BAR, C_PN);
++	gfx_text(F_M, 4, 1, pos, C_OR);
++	center(F_B, 0, SW, 24, name, C_GR);
++	gfx_fill(0, 46, SW, 42, C_AM);
++	center_fit(val_f, 4, 2, SW - 2, 46, 42, val, C_OR);
++	if (sub[0] != 0)
++		center_fit(sub_f, 2, 2, SW - 2, 90, 18, sub, C_WH);
++	for (int i = 0; i < n; i++)
++		gfx_fill((SW - n * 12 + 4) / 2 + i * 12, 116, 8, 6, i == at ? C_OR : C_PN);
++}
++
++static void small_field(const radio_view_t *v)
++{
++	char pos[20], val[24], sub[40] = "";
++	sbuf_t b;
++	field_t f = field();
++	if (sd.typing) {
++		str_copy(val, sizeof val - 1, sd.text);
++		strcat(val, "_");
++		str_copy(sub, sizeof sub, f == F_NAC ? "HOLD *: A-F" : "OK: DONE");
++	} else {
++		field_text(v, f, val, sizeof val);
++		if (f == F_TG) {
++			if (!ui_contact_name(talk_id(v), true, sub))
++				sub[0] = 0;
++			ui_side_upper(sub);
++		} else if (f == F_SHIFT) {
++			sb_init(&b, sub, sizeof sub);
++			sb_str(&b, "TX ");
++			sb_freq5(&b, freq_tx(v));
++		}
++	}
++	if (sd.nav < SIDE_MODES) {
++		sb_init(&b, pos, sizeof pos);
++		sb_str(&b, nav_name[sd.nav]);
++		small_value(pos, label[f], val, sub, sd.cur - 1, rows(v) - 1);
++	} else {
++		small_value("SETUP", label[f], val, sub, 0, 0);
++	}
++}
++
++// --- lists: five rows of 22 under the bar ---
++
++#define ROW	22
++#define FIT	((128 - BAR) / ROW)
++
++static void small_head(const char *title, int at, int n)
++{
++	char t[24];
++	sbuf_t b;
++	gfx_fill(0, 0, SW, BAR, C_PN);
++	sb_init(&b, t, sizeof t);
++	sb_u32(&b, (uint32_t)at, 1);
++	sb_chr(&b, '/');
++	sb_u32(&b, (uint32_t)n, 1);
++	int x1 = SW - 4 - gfx_text_width(F_S, t);
++	text_right(F_S, SW - 4, 3, t, C_GR);
++	const font_t *f = gfx_text_width(F_M, title) <= x1 - 8 ? F_M : F_S;
++	gfx_text_fit(f, title, x1 - 8, t, sizeof t);
++	ui_side_upper(t);
++	gfx_text(f, 4, (BAR - f->h) / 2, t, C_OR);
++}
++
++// A row: l on the left, r on the right; the smaller font for what the larger one can't hold
++static void small_row(int i, const char *l, const char *r, bool sel, color_t rc)
++{
++	int y = BAR + i * ROW, lw = gfx_text_width(F_M, l), rw = gfx_text_width(F_M, r), room = SW - 8 - (r[0] != 0 ? 6 : 0);
++	char o[40];
++	const font_t *lf = F_M, *rf = F_M;
++	if (lw + rw > room) {
++		rf = F_S;
++		rw = gfx_text_width(F_S, r);
++	}
++	if (lw + rw > room) {
++		lf = F_S;
++		lw = gfx_text_width(F_S, l);
++	}
++	if (sel)
++		gfx_fill(0, y, SW, ROW - 1, C_OR);
++	if (rw > room / 2 && lw + rw > room)
++		rw = lw < room / 2 ? room - lw : room / 2;
++	gfx_text_fit(lf, l, room - rw, o, sizeof o);
++	gfx_text(lf, 4, y + (ROW - 1 - lf->h) / 2, o, sel ? C_BK : C_WH);
++	gfx_text_fit(rf, r, rw, o, sizeof o);
++	text_right(rf, SW - 4, y + (ROW - 1 - rf->h) / 2, o, sel ? C_BK : rc);
++}
++
++static int small_top(int at, int n)
++{
++	int top = at - FIT / 2;
++	return top < 0 || n <= FIT ? 0 : top > n - FIT ? n - FIT : top;
++}
++
++static void small_list(const radio_view_t *v)
++{
++	int n = list_count(v), top = small_top(sd.pick, n);
++	char t[24];
++	small_head(sd.list == LIST_SAVE ? "EDITED" : sd.list == LIST_ZONE ? "SAVE IN ZONE" : label[field()], sd.pick + 1, n);
++	for (int i = 0; i < FIT && top + i < n; i++) {
++		list_text(v, (uint16_t)(top + i), t, sizeof t);
++		small_row(i, t, "", top + i == sd.pick, C_GR);
++	}
++}
++
++static void small_channels(const radio_view_t *v)
++{
++	static channel_t ch;	// too big for the stack
++	int n = rows(v);	// the zone's, of every mode
++	char t[28];
++	if (sd.cur >= n)
++		sd.cur = (uint16_t)(n != 0 ? n - 1 : 0);
++	small_head(zone_work.name, n != 0 ? sd.cur + 1 : 0, n);
++	if (n == 0) {
++		center(F_M, 0, SW, 56, "NONE STORED", C_WH);
++		return;
++	}
++	int top = small_top(sd.cur, n);
++	for (int i = 0; i < FIT && top + i < n; i++) {
++		if (!codeplug_channel(zone_work.channels[top + i], &ch))
++			continue;
++		str_copy(t, sizeof t, ch.name);
++		ui_side_upper(t);
++		small_row(i, t, mode_name(&ch), top + i == sd.cur, C_GR);
++	}
++}
++
++static void small_zones(const radio_view_t *v)
++{
++	int n = codeplug_zone_count(), top = small_top(sd.cur, n);
++	small_head("ZONES", sd.cur + 1, n);
++	for (int i = 0; i < FIT && top + i < n; i++) {
++		char t[CODEPLUG_NAME_LEN + 1] = "";
++		codeplug_zone_name((uint16_t)(top + i), t);
++		ui_side_upper(t);
++		small_row(i, t, top + i == v->zone_index ? "ON" : "", top + i == sd.cur, C_OR);
++	}
++}
++
++static void key_name(uint8_t row, char *t, size_t len)
++{
++	sbuf_t b;
++	uint8_t role = row / 2u;
++	sb_init(&b, t, len);
++	sb_str(&b, role < board.side_key_count ? board.side_key_names[role] : board.home_key_names[role - board.side_key_count]);
++	sb_str(&b, (row & 1) ? " HOLD" : "");
++}
++
++static void small_setup_draw(const radio_view_t *v)
++{
++	char l[20], r[24];
++	int n = rows(v);
++	if (sd.keys && sd.edit) {
++		key_name((uint8_t)sd.cur, l, sizeof l);
++		small_value("KEYS", l, key_fn_text((uint8_t)sd.cur), "", 0, 0);
++		return;
++	}
++	if (sd.edit || sd.typing) {
++		small_field(v);
++		return;
++	}
++	int top = small_top(sd.cur, n);
++	small_head(sd.keys ? "KEYS" : "SETUP", sd.cur + 1, n);
++	for (int i = 0; i < FIT && top + i < n; i++) {
++		int k = top + i;
++		if (sd.keys) {
++			key_name((uint8_t)k, l, sizeof l);
++			small_row(i, l, key_fn_text((uint8_t)k), k == sd.cur, key_fixed((uint8_t)k) ? C_GR : C_OR);
++			continue;
++		}
++		field_t f = (field_t)page_fields(v)[k];
++		field_text(v, f, r, sizeof r);
++		small_row(i, label[f], r, k == sd.cur, C_OR);
++	}
++}
++
++// A digital call: who it is, as large as it fits
++static bool small_call(const radio_view_t *v)
++{
++	static const font_t *const id_f[] = { F_X, F_L, F_B }, *const name_f[] = { F_L, F_B, F_S };
++	char t[48];
++	sbuf_t b;
++	if (v->state != RS_RX || v->ch.mode == RADIO_MODE_FM || sd.typing || sd.cur != 0 || ui_side_meter() || !caller(v, t, sizeof t))
++		return false;
++	gfx_fill(0, 0, SW, 20, C_GRN);
++	gfx_text(F_B, 4, 1, nav_name[mode_nav(v->ch.mode)], C_BK);
++	// caller() gives "CALL NAME 232": the last word is the group when it is a number
++	char *to = strrchr(t, ' ');
++	if (to != NULL && to[1] >= '0' && to[1] <= '9') {
++		char g[16];
++		*to++ = 0;
++		sb_init(&b, g, sizeof g);
++		sb_str(&b, "TG ");
++		sb_str(&b, to);
++		text_right(F_B, SW - 4, 1, g, C_BK);
++	}
++	char *name = strchr(t, ' ');
++	if (name != NULL)
++		*name++ = 0;
++	center_fit(id_f, 3, 2, SW - 2, 26, 34, t, C_WH);
++	if (name != NULL && name[0] != 0)
++		center_fit(name_f, 3, 2, SW - 2, 62, 26, name, C_OR);
++	small_bar(v, 4, 94, SW - 8, 10);
++	sb_init(&b, t, sizeof t);
++	s_units(v, &b);
++	gfx_text(F_M, 4, 109, t, C_WH);
++	sb_init(&b, t, sizeof t);
++	sb_freq5(&b, freq_rx(v));
++	text_right(F_M, SW - 4, 109, t, C_GR);
++	return true;
++}
++
++static void __attribute__((noinline)) small_draw(const radio_view_t *v)
++{
++	gfx_clear(C_BK);
++	if (sd.nav == NONE)
++		sd.nav = mode_nav(v->ch.mode);
++	if (sd.wheel)
++		small_wheel();
++	else if (sd.list != LIST_NONE)
++		small_list(v);
++	else if (sd.nav == NAV_CHAN)
++		small_channels(v);
++	else if (sd.nav == NAV_ZONES)
++		small_zones(v);
++	else if (sd.nav == NAV_SETUP)
++		small_setup_draw(v);
++	else if (sd.cur != 0)
++		small_field(v);
++	else if (!small_call(v))
++		small_home(v);
++	small_toast();
++	ui_draw_banner(&ui_st);
++}
++
++static void __attribute__((noinline)) small_quick(const radio_view_t *v)
++{
++	char name[24], value[16], split[32];
++	ui_st.quick_focus %= UI_QUICK_TILES;
++	int at = ui_st.quick_focus, top = small_top(at, UI_QUICK_TILES);
++	gfx_clear(C_BK);
++	if (ui_st.quick_edit) {
++		ui_quick_tile(at, v, &ui_st, name, sizeof name, value, sizeof value);
++		ui_side_upper(name);
++		ui_side_upper(value);
++		const char *typed = ui_st.entry_len > 0 ? ui_quick_split_hint(v, &ui_st, split, sizeof split) : NULL;
++		if (typed != NULL)
++			ui_side_upper(split);
++		small_value("QUICK", name + 1, value, typed != NULL ? typed : "OK SETS", 0, 0);
++	} else {
++		small_head("QUICK", at + 1, UI_QUICK_TILES);
++		for (int i = 0; i < FIT; i++) {
++			char l[28];
++			bool ok = ui_quick_tile(top + i, v, &ui_st, name, sizeof name, value, sizeof value);
++			ui_side_upper(value);
++			ui_side_upper(name);
++			l[0] = name[0];
++			l[1] = ' ';
++			str_copy(l + 2, sizeof l - 2, name + 1);
++			small_row(i, l, value, top + i == at, ok ? C_OR : C_GR);
++		}
++	}
++	small_toast();
++	ui_draw_banner(&ui_st);
++}
++
++static void small_held(void)
++{
++	int n = (int)HELD_ROWS + key_rows() / 2;
++	gfx_clear(C_BK);
++	if (held_top > n - FIT)
++		held_top = (uint8_t)(n - FIT);
++	small_head("HOLD KEY", held_top + 1, n - FIT + 1);
++	for (int i = 0; i < FIT; i++) {
++		int k = held_top + i - (int)HELD_ROWS;
++		if (k < 0)
++			small_row(i, held[held_top + i].key, held[held_top + i].what, false, C_OR);
++		else
++			small_row(i, k < board.side_key_count ? board.side_key_names[k] : board.home_key_names[k - board.side_key_count],
++				  key_fn_text((uint8_t)(2 * k + 1)), false, C_OR);
++	}
++	small_toast();
++}
 diff --git a/drivers/flash/nand_blocks/nand_blocks.c b/drivers/flash/nand_blocks/nand_blocks.c
 new file mode 100644
 index 000000000..7ed103cd3
@@ -5715,7 +6095,7 @@ index ebac0124a..ac77550d4 100644
  	return tx_last_seen;
  }
 diff --git a/tests/host/Makefile b/tests/host/Makefile
-index 1d34ac452..5e36cadf9 100644
+index 1d34ac452..905306fd6 100644
 --- a/tests/host/Makefile
 +++ b/tests/host/Makefile
 @@ -940,6 +940,15 @@ uiSideTest: uiSideTest.c $(UIDEPS) $(CORE)/ui/ui_side.c $(CORE)/ui/ui_side_sat.c
@@ -5723,12 +6103,12 @@ index 1d34ac452..5e36cadf9 100644
  	$(CC) $(SIDE_FLAGS) -o $@ uiSim.c $(SIDE_SRC) -lz -lm
  
 +# The same on the DB25-D's 160x128 panel, with its fonts and keys
-+SIDE_DB25D_FLAGS := $(filter-out -DCONFIG_FONT_BIG=1 -DAUDIO_FALL=1 -DCONFIG_SATELLITE_TLE=1,$(SIDE_FLAGS)) -DCONFIG_FONT_BIG=0 -DAUDIO_FALL=0 \
++SIDE_DB25D_FLAGS := $(filter-out -DAUDIO_FALL=1 -DCONFIG_SATELLITE_TLE=1,$(SIDE_FLAGS)) -DAUDIO_FALL=0 \
 +	-DCONFIG_SATELLITE_TLE=0 -DCONFIG_BCAST_FM=0 -DCONFIG_AM_RX=0 -DRFOUNDRY_NO_KEY_LOCK=1
 +TESTS += uiSideDb25dTest
-+uiSideDb25dTest: uiSideDb25dTest.c $(UIDEPS) $(CORE)/ui/ui_side.c $(CORE)/ui/ui_side.h
++uiSideDb25dTest: uiSideDb25dTest.c $(UIDEPS) $(CORE)/ui/ui_side.c $(CORE)/ui/ui_side_small.inc $(CORE)/ui/ui_side.h
 +	$(CC) $(SIDE_DB25D_FLAGS) -o $@ uiSideDb25dTest.c $(SIDE_SRC) -lz -lm
-+uiSideSimDb25d: uiSim.c $(UIDEPS) $(CORE)/ui/ui_side.c $(CORE)/ui/ui_side.h
++uiSideSimDb25d: uiSim.c $(UIDEPS) $(CORE)/ui/ui_side.c $(CORE)/ui/ui_side_small.inc $(CORE)/ui/ui_side.h
 +	$(CC) $(SIDE_DB25D_FLAGS) -o $@ uiSim.c $(SIDE_SRC) -lz -lm
 +
  uiFlowTest: uiFlowTest.c $(UIDEPS)
@@ -8569,10 +8949,22 @@ index 3001a4ef2..bae559f02 100644
  		printf("sharedPttTest: all passed\n");
  	}
 diff --git a/tests/host/sim/ui_sim.c b/tests/host/sim/ui_sim.c
-index b9f46d073..d47cd98d9 100644
+index b9f46d073..c44bd9a60 100644
 --- a/tests/host/sim/ui_sim.c
 +++ b/tests/host/sim/ui_sim.c
-@@ -3373,7 +3373,9 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
+@@ -317,7 +317,11 @@ void gfx_draw_trace(gfx_trace_kind_t kind, int x, int y, int w, int h, const int
+ 
+ const sim_geom_t sim_geoms[] = {
+ 	{ "160x120i5", 160, 120, 4, 5, 0, false, false },	// DM-1701: the lens hides 5 px left and right (boards/dm1701/config.mk)
++#if RFOUNDRY_NO_KEY_LOCK	// the DB25-D with the side menu: smooth letters, the larger ones too
++	{ "160x128", 160, 128, 4, 0, 0, true, true },
++#else
+ 	{ "160x128", 160, 128, 4, 0, 0, false, false },	// MD-380 / MD-UV380 / MD-9600 class
++#endif
+ 	{ "128x64", 128, 64, 1, 0, 0, false, false },	// GD-77 class, mono
+ 	// DM-32UV: 16 colors, the bezel hides 10 px left and right, 5 top and bottom; FONT_BIG
+ 	{ "240x320i10x5", 240, 320, 4, 10, 5, true, true },
+@@ -3373,7 +3377,9 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
  	disp.inset_left = disp.inset_right = g->inset;
  	disp.inset_top = disp.inset_bottom = g->inset_tb;
  	font_aa_on = g->aa;
@@ -8582,7 +8974,7 @@ index b9f46d073..d47cd98d9 100644
  	worst = false;
  	full_contacts = 0;
  	full_channels = false;
-@@ -3383,7 +3385,15 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
+@@ -3383,7 +3389,15 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
  	board.side_keys = maps[map].side;
  	board.side_key_names = maps[map].names;
  	board.side_key_count = maps[map].side_n;
@@ -8599,7 +8991,7 @@ index b9f46d073..d47cd98d9 100644
  	// The DM-32UV's programmable arrows
  	static const uint8_t home_keys[] = { 0, 0 };
  	static const char *const home_names[] = { "P1", "P2" };
-@@ -3392,6 +3402,9 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
+@@ -3392,6 +3406,9 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
  	board.home_key_count = 2;
  #endif
  	board.caps = maps[map].caps;
@@ -8609,7 +9001,7 @@ index b9f46d073..d47cd98d9 100644
  	board.bcast = NULL;
  	board.dmr = NULL;
  	board.bands = bands;
-@@ -4015,12 +4028,14 @@ static bool run_token(char *t, char *err, size_t len)
+@@ -4015,12 +4032,14 @@ static bool run_token(char *t, char *err, size_t len)
  		advance(1500);
  		return true;
  	}
@@ -8768,10 +9160,10 @@ index 000000000..44efebde3
 +#endif
 diff --git a/tests/host/uiSideDb25dTest.c b/tests/host/uiSideDb25dTest.c
 new file mode 100644
-index 000000000..e43fc9d66
+index 000000000..5b14b3f80
 --- /dev/null
 +++ b/tests/host/uiSideDb25dTest.c
-@@ -0,0 +1,97 @@
+@@ -0,0 +1,112 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// Copyright (c) 2026 OE4JHW (EasyDV)
 +// The side menu Home on the DB25-D's 160x128 panel, worked with the knob, the front keys and the hand mic, which has no
@@ -8791,28 +9183,43 @@ index 000000000..e43fc9d66
 +}
 +
 +static const struct { const char *name, *script; } flows[] = {
-+	{ "P1 and P2 walk the menu, the radio follows", "menu+ menu+ wait:150 expect:mode=dmr wait:450 expect:mode=fm expect:vfo=1" },
-+	{ "type a frequency on the mic", "menu+ menu+ wait:600 4 3 8 9 5 ok expect:freq=438950000 expect:txfreq=431350000" },
-+	{ "the knob steps the shift", "menu+ menu+ wait:600 4 3 3 5 ok down enc+ wait:100 expect:hides=SIMPLEX" },
-+	{ "P3 walks the fields, the knob changes one", "down down enc+ wait:100 expect:ts=2" },
-+	{ "holding * opens quick settings, no lock", "long:quick wait:100 expect:shows=QUICK expect:shows=TIMESLOT" },
-+	{ "holding # on the shift turns its sign", "menu+ menu+ wait:600 4 4 2 1 ok down ok down down ok wait:100 "
-+	  "expect:txfreq=437100000 long:ctx wait:100 expect:txfreq=447100000" },
-+	{ "holding # on FM: reverse", "menu+ menu+ wait:700 4 3 8 9 5 ok wait:100 long:ctx expect:toast=REVERSE_ON" },
++	{ "P1 and P2 turn the wheel, the radio follows, Home comes back", "menu+ menu+ wait:150 expect:mode=dmr expect:shows=DSTAR "
++	  "expect:shows=M17 wait:450 expect:mode=fm expect:vfo=1 wait:600 expect:shows=VFO_A expect:hides=M17" },
++	{ "a key ends the wheel", "menu+ menu+ wait:600 4 wait:50 expect:shows=4--" },
++	{ "the wheel to the channels", "menu- menu- menu- wait:100 expect:shows=CHANNELS wait:1000 expect:shows=LOCAL_REPEATERS enc+ ok wait:900 "
++	  "expect:vfo=0" },
++	{ "type a frequency on the mic", "menu+ menu+ wait:1500 4 3 8 9 5 ok wait:100 expect:freq=438950000 expect:txfreq=431350000 "
++	  "wait:4000 expect:shows=431.35000" },
++	{ "OK goes from value to value and home", "expect:shows=TG_3100 ok expect:shows=SHIFT ok expect:shows=TIMESLOT ok expect:shows=TALKGROUP ok "
++	  "expect:shows=COLOR_CODE ok expect:shows=LISTEN ok expect:shows=A_CH3" },
++	{ "P3 does the same, Back goes home", "down down expect:shows=TIMESLOT back expect:shows=A_CH3" },
++	{ "the knob changes the value shown", "ok ok enc+ wait:100 expect:ts=2 expect:shows=TS_2" },
++	{ "a talkgroup typed", "ok ok ok 2 3 2 ok wait:100 expect:talk=232 expect:shows=TALKGROUP" },
++	{ "the knob steps the shift", "menu+ menu+ wait:1500 4 4 2 1 ok ok enc+ enc+ wait:100 expect:shows=-5.000 expect:shows=TX_437.10000 "
++	  "long:ctx wait:100 expect:shows=+5.000 expect:txfreq=447100000" },
++	{ "holding * opens quick settings, no lock", "long:quick wait:100 expect:shows=QUICK expect:shows=2_TIMESLOT" },
++	{ "quick settings with the knob", "quick 9 wait:100 expect:hides=SETTINGS wait:100 back back wait:100 expect:hides=OK_SETS" },
++	{ "holding # on FM: reverse", "menu+ menu+ wait:1500 4 3 8 9 5 ok wait:100 long:ctx expect:toast=REVERSE_ON" },
 +	{ "holding # on DMR: whom to call", "long:ctx wait:200 expect:shows=TALK_TO" },
-+	{ "holding * on the NAC: A to F", "menu- menu- menu- menu- menu- wait:600 expect:mode=p25 down down 2 9 "
++	{ "holding * on the NAC: A to F", "menu- menu- menu- menu- menu- wait:1500 expect:mode=p25 ok ok 2 9 "
 +	  "long:quick long:quick long:quick ok expect:aircode=29C" },
-+	{ "the held keys scroll", "long:5 wait:100 expect:shows=RECENT_CALLS expect:hides=TONE enc+ enc+ enc+ enc+ enc+ enc+ "
-+	  "wait:100 expect:shows=TONE expect:hides=RECENT_CALLS enc- enc- enc- enc- enc- enc- wait:100 expect:shows=RECENT_CALLS back wait:100 "
-+	  "expect:shows=DMR_CH3" },
++	{ "the held keys scroll", "long:5 wait:100 expect:shows=RECENT_CALLS expect:hides=TONE enc+ enc+ enc+ enc+ enc+ enc+ enc+ enc+ enc+ "
++	  "wait:100 expect:shows=TONE expect:hides=RECENT_CALLS back wait:100 expect:shows=A_CH3" },
 +	{ "no broadcast radio", "long:2 expect:toast=NO_FM_RADIO" },
-+	{ "the volume key and back", "volkey wait:100 expect:shows=VOLUME volkey wait:100 expect:shows=DMR_CH3" },
++	{ "the volume key and back", "volkey wait:100 expect:shows=VOLUME volkey wait:100 expect:shows=A_CH3" },
 +	{ "edit, save as new, in a zone", "4 3 8 9 5 ok long:ok expect:shows=SAVE_AS_NEW ok expect:shows=SAVE_IN_ZONE ok wait:900 expect:vfo=0" },
-+	{ "A and B", "menu+ menu+ wait:900 4 3 3 5 ok wait:900 long:8 wait:900 expect:shows=VFO_B long:8 wait:900 expect:shows=VFO_A "
++	{ "A and B", "menu+ menu+ wait:1500 4 3 3 5 ok wait:900 long:8 wait:900 expect:shows=VFO_B long:8 wait:900 expect:shows=VFO_A "
 +	  "expect:freq=433500000" },
++	{ "a digital call fills the screen", "rx:9991234,91,g wait:300 expect:shows=TG_91 expect:hides=A_CH3" },
++	{ "not over a value that is open", "ok ok rx:9991234,91,g wait:300 expect:shows=TIMESLOT" },
++	{ "how strong FM comes in", "menu+ menu+ wait:1500 level:-75 wait:300 expect:shows=S9+18" },
 +	{ "the needle", "wait:900 long:6 level:-78 wait:2000 expect:shows=S9+15" },
-+	{ "the keys page", "menu- wait:300 down down down down ok expect:shows=P1_SHORT" },
-+	{ "dual watch", "menu+ menu+ wait:900 4 3 3 5 ok wait:900 long:back wait:900 quick 7 wait:400 expect:shows=DUAL" },
++	{ "setup: the knob walks, OK opens, the knob changes", "menu- wait:1500 enc+ enc+ enc+ enc+ enc+ ok expect:shows=LIGHT enc- wait:100 "
++	  "expect:shows=90_% ok expect:shows=SETUP expect:shows=6/10 expect:writes=0" },
++	{ "setup: a number typed", "menu- wait:1500 enc+ 2 3 2 expect:shows=232 expect:shows=OK:_DONE" },
++	{ "the keys page", "menu- wait:1500 enc+ enc+ enc+ enc+ ok expect:shows=P1_HOLD ok expect:toast=FIXED:_SIDE_MENU enc+ ok enc+ wait:100 "
++	  "expect:shows=P1_HOLD back back back wait:100 expect:shows=A_CH3" },
++	{ "dual watch", "menu+ menu+ wait:1500 4 3 3 5 ok wait:900 long:back wait:900 quick 7 wait:400 expect:shows=DUAL" },
 +};
 +
 +static bool start(const char *name, const char *script)
@@ -8832,12 +9239,8 @@ index 000000000..e43fc9d66
 +	if (!start(name, script))
 +		return;
 +	int n = sim_layout_issues(out, SIM_LAYOUT_MAX);
-+	for (int i = 0; i < n; i++) {
-+		// The menu's rows are 10 high and its letters 9: only the empty rows of the 12 high font overlap. A toast covers SET
-+		if (strstr(out[i], "\" at 2,") != NULL)
-+			continue;
++	for (int i = 0; i < n; i++)
 +		fail(name, out[i]);
-+	}
 +}
 +
 +int main(void)
@@ -8847,8 +9250,12 @@ index 000000000..e43fc9d66
 +	static const char *const pages[] = { "DMR", "D-STAR", "FM", "M17", "NXDN", "P25", "YSF", "CHAN", "ZONES", "SETUP" };
 +	static const struct { const char *name, *script; } more[] = {
 +		{ "SAVE IN ZONE", "4 3 8 9 5 ok wait:4000 long:ok ok" }, { "LIGHT", "theme:light" }, { "SETTINGS", "quick 0" },
-+		{ "TALK TO", "long:ctx" }, { "HOLD KEY", "long:5" }, { "METER", "wait:900 long:6 level:-60" },
-+		{ "QUICK", "quick" }, { "QUICK FM", "menu+ menu+ wait:700 quick" }, { "KEYS", "menu- down down down down ok" },
++		{ "TALK TO", "long:ctx" }, { "HOLD KEY", "long:5" }, { "METER", "wait:900 long:6 level:-60 wait:4000" },
++		{ "QUICK", "quick" }, { "QUICK FM", "menu+ menu+ wait:1500 quick" }, { "KEYS", "menu- wait:1500 down down down down ok" },
++		{ "WHEEL", "menu-" }, { "SHIFT", "ok" }, { "TALKGROUP", "ok ok ok" }, { "TYPING", "ok ok ok 1 2 3 4 5 6 7 8" },
++		{ "CALL", "rx:9991234,91,g wait:300" }, { "CALLSIGN", "menu- wait:1500 ok" }, { "RECENT", "rx:9991234,91,g wait:300 long:0" },
++		{ "DISPLAY", "quick 0 2" }, { "VOLUME", "volkey" },
++		{ "DUAL", "menu+ menu+ wait:1500 4 3 3 5 ok wait:900 long:back wait:900 quick 7 wait:4000" },
 +	};
 +	char s[240];
 +	for (int worst = 0; worst < 2; worst++) {
@@ -8857,7 +9264,7 @@ index 000000000..e43fc9d66
 +			p += sprintf(p, "%s", worst ? "worst " : "");
 +			for (int k = 0; k < i; k++)
 +				p += sprintf(p, "menu+ ");
-+			sprintf(p, "wait:700");
++			sprintf(p, "wait:1500");
 +			layout(pages[i], s);
 +		}
 +		for (size_t i = 0; i < sizeof more / sizeof more[0]; i++) {

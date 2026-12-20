@@ -1,13 +1,14 @@
 # EasyDV for the Radioddity DB25-D PRO
 
-Test version, **not yet run on a radio**. The same source tree as the DM-32UV's, with `patches/db25d.patch` on a copy of it
+Test version. 0.1.0 runs on a radio, with every mode reported working; 0.2.0, the new screens, has run on the PC only. The same source tree as the DM-32UV's, with `patches/db25d.patch` on a copy of it
 (`tools/build_db25d.sh`), so the DM-32UV's image doesn't change.
 
 ![The screens](db25d.png)
 
 ## What the patch holds
 
-- The side menu on the 160x128 panel (`ui_side.c`: `SMALL(big, small)`), the keys of the front and the hand mic
+- Home for the 160x128 panel (`core/ui/ui_side_small.inc`): the whole width for the frequency, the menu as a wheel while P1 and
+  P2 turn it, a page for each value, a screen for a digital call; the keys of the front and the hand mic
   (`boards/db25d/board.c`), and no key lock: the mic's held `*` is QUICK (`board.no_key_lock`)
 - From the current RadioFoundry: the NAND store that takes the size of the fitted chip (1 or 2 Gbit) and the ID database's
   16 MB range, PTT only from an idle high line, the squelch from the calibration page, the DMR receive level, the power
@@ -16,9 +17,8 @@ Test version, **not yet run on a radio**. The same source tree as the DM-32UV's,
 
 ## Not there yet
 
-Broadcast FM, satellites, the audio waterfall, APRS and MDC-1200 tones on FM, the hand mic's speaker. M17 and D-STAR are built in,
-but nobody has received or transmitted them on this radio; D-STAR's transmitted shape is only close to GMSK. Transmit in P25 and
-NXDN is not measured on it either. The older batches with an FD6818 (D64, D66, D6T) are not supported.
+Broadcast FM, satellites, the audio waterfall, APRS and MDC-1200 tones on FM, the hand mic's speaker. Deviation and spectrum of P25, NXDN, M17 and
+D-STAR have not been measured on this radio; D-STAR's transmitted shape is only close to GMSK. The older batches with an FD6818 (D64, D66, D6T) are not supported.
 
 ## Build and test
 
