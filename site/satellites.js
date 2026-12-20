@@ -1,7 +1,7 @@
 // EasyDV site: the Satellites tab
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 OE4JHW
-import { SATS, SLOTS, SatRadio, parse, place, toLocator } from "./sat-link.js?v=1";
+import { SATS, SLOTS, SatRadio, parse, place, toLocator } from "./sat-link.js?v=2";
 import { SerialStream, Link, knownRadioPort, serialSupported } from "../flasher/js/flasher/link.js";
 import { serialApi } from "../flasher/js/flasher/usbserial.js";
 import { CABLES } from "../flasher/js/flasher/adapter.js";

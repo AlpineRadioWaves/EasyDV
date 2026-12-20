@@ -71,7 +71,7 @@ function showTab() {
   if (!TABS.includes(tab)) tab = "home";
   if (tab === "flasher") startFlasher();
   if (tab === "codeplug") startCodeplug();
-  if (tab === "satellites") import("./satellites.js?v=1");
+  if (tab === "satellites") import("./satellites.js?v=2");
   if (tab === "mirror") import("./mirror.js?v=1");
   if (tab === "ids") import("./ids.js?v=1");
   if (tab === shown) return;
