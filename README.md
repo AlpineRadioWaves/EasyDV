@@ -114,10 +114,10 @@ a computer over the programming cable, full screen or saved as a picture. The ra
 (`core/debuglink/dl_mirror.c`, `CONFIG_SCREEN_MIRROR`, about 0.6 KB), and nothing while no computer asks
 (`tests/mirror.test.mjs`).
 
-## DMR IDs
+## DMR and NXDN IDs
 
-The **DMR IDs** tab of the [website](https://alpineradiowaves.github.io/EasyDV/#ids) puts a RadioID.net file into the
-radio. Only the call sign and the first name are stored, 16 characters at most; the radio has about 7 MB for them. It
+The **DMR/NXDN IDs** tab of the [website](https://alpineradiowaves.github.io/EasyDV/#ids) puts RadioID.net's
+user.csv (DMR) and nxdn.csv (NXDN) into the radio, as one database. Only the call sign and the first name are stored, 16 characters at most; the radio has about 7 MB for them. It
 writes the ID database's own memory area and nothing else (`tests/ids.test.mjs` checks this against the firmware's
 code). A call sign you add in RECENT is saved as a contact, of which the radio holds 1024.
 

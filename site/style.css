@@ -105,8 +105,19 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--or2); outline-o
 .fl .dial-pct { font-size: clamp(48px, 8vw, 76px); line-height: 1; font-weight: 700; letter-spacing: -3px; color: var(--or2); font-variant-numeric: tabular-nums; }
 .fl .dial { background: var(--card); border-radius: 12px; padding: 8px 0 4px; overflow: hidden; }
 .fl .dial canvas { display: block; width: 100%; }
-/* DMR IDs */
-.countries { columns: 3 200px; max-height: 320px; overflow: auto; border: 1px solid #333; border-radius: 6px; padding: 8px 12px; }
+/* DMR and NXDN IDs */
+#id-drop { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; padding: 20px; border: 2px dashed #4a666f; border-radius: 10px; }
+#id-drop.over { border-color: var(--or); }
+.id-files { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 12px; }
+.id-files > div { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 2px 12px; padding: 10px 16px; border: 1px solid #333; border-radius: 10px; }
+.id-files b { font-size: 20px; }
+.id-n { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.id-name { grid-column: 1 / -1; overflow-wrap: anywhere; color: var(--mut, #9fb2b8); }
+.id-files .ok { border-color: #3fae63; }
+.id-files .ok .id-n { color: var(--or); }
+.id-files .ok .id-name { color: #5fd583; }
+.countries { columns: 3 240px; max-height: 320px; overflow: auto; border: 1px solid #333; border-radius: 6px; padding: 8px 12px; }
+.countries .mut { white-space: nowrap; }
 .countries label { display: block; break-inside: avoid; }
 #t-ids progress { width: 100%; height: 14px; accent-color: var(--or); }
 .err { color: var(--err); }

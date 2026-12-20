@@ -6,7 +6,7 @@ import { spawn, execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { IdWriter } from "../site/ids.js";
-import { parse, countries, entries, write, iddbSize } from "../site/idsdb.js";
+import { parse, countries, entries, write, iddbSize, kindOf, NXDN_MAX } from "../site/idsdb.js";
 
 const sim = process.argv[2], many = Number(process.argv[3] || 300000), dir = mkdtempSync(tmpdir() + "/ids");
 class Stream {	// a SerialStream over the simulator's stdin and stdout
@@ -23,15 +23,22 @@ assert.deepEqual(small.map(u => [u.id, u.call, u.first, u.country]), [[2320001, 
 assert.deepEqual(countries(small), [["Austria", 2], ["Germany", 1]]);
 assert.equal(parse("no,such,file").length, 0);
 
+// RadioID's nxdn.csv, with and without a header row
+const nx = parse("RADIO_ID,CALLSIGN,FIRST_NAME,LAST_NAME,CITY,STATE,COUNTRY\n1,Q0NA,Eva,X,Wien,,Austria\n65519,Q0NB,Karl,Y,Bern,,Switzerland\n");
+assert.deepEqual(nx.map(u => u.id), [1, NXDN_MAX - 16]);
+assert.deepEqual(parse("1234,Q0NC,Max\n").map(u => [u.id, u.call, u.first, u.country]), [[1234, "Q0NC", "Max", ""]]);
+assert.equal(kindOf(nx), "nxdn");
+assert.equal(kindOf(small), "dmr");
+
 const names = ["Johann", "Peter", "Michael", "Anna", "Robert", "Wolfgang", "Maximiliana", "Jo"];
 let csv = "RADIO_ID,CALLSIGN,FIRST_NAME,LAST_NAME,CITY,STATE,COUNTRY\n2320001,Q0AA,Jürgen Karl,X,Wien,,Austria\n";
 for (let i = 1; i < many; i++) csv += `${2320001 + i * 3},Q${i % 10}${(i * 7919).toString(36).toUpperCase()},${names[i % 8]}${i % 97 ? "" : i},Last,City,State,Country ${i % 50}\n`;
 let t0 = Date.now();
-const users = parse(csv), list = entries(users, new Set(countries(users).map(([n]) => n)));
+const users = [...parse(csv), ...nx], list = entries(users, new Set(countries(users).map(([n]) => n)));
 const db = write(list, 0xE00000);
 console.log(`${db.count} entries, ${(iddbSize(db) / 1e6).toFixed(2)} MB, made in ${Date.now() - t0} ms`);
 assert.equal(db.dropped, 0);
-assert.equal(db.count, many);
+assert.equal(db.count, many + nx.length);
 
 // a radio with a codeplug: nothing outside the database's area may change
 const before = dir + "/before.bin", after = dir + "/after.bin";
@@ -51,7 +58,7 @@ assert.equal(a.length, b.length);
 for (let i = 0; i < a.length; i++)
 	if (a[i] !== b[i]) assert.ok((i >= 0x50000 && i < 0x90000) || (i >= 0xD8000 && i < 0xE00000) ||
 		(i >= 0x19000 && i < 0x20000 /* the radio's write journal */), `byte 0x${i.toString(16)} changed`);
-const pickIds = [0, 1, 96, many >> 1, many - 1].map(i => list[i]);
+const pickIds = [0, 1, 96, many >> 1, many - 1, many, many + 1].map(i => list[i]);
 const out = execFileSync(sim, ["--image", after, "--detail", "--list", ...pickIds.flatMap(r => ["--iddb", String(r.id)])], { input: "", maxBuffer: 1e8 }).toString();
 for (const r of pickIds) assert.ok(out.includes(r.text), `${r.id} ${r.text}`);
 assert.equal(list[0].text, "Q0AA Jurgen");

@@ -1,8 +1,8 @@
-// EasyDV site: call sign and first name per DMR ID, from a RadioID file into the radio
+// EasyDV site: call sign and first name per DMR and NXDN ID, from the RadioID files into the radio
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The file is read in this page and nothing is uploaded. The database is RadioFoundry's compact format (iddb.js); only
+// The files are read in this page and nothing is uploaded. The database is RadioFoundry's compact format (iddb.js); only
 // its own area of the radio's memory is written: the channels, contacts and settings are never touched.
-import { write, iddbSize, parse, countries, entries } from "./idsdb.js";
+import { write, iddbSize, parse, countries, entries, kindOf } from "./idsdb.js?v=2";
 import { CpsSerial, estimate } from "../flasher/js/codeplug/transport.js";
 import { SerialStream, knownRadioPort, serialSupported } from "../flasher/js/flasher/link.js";
 import { serialApi } from "../flasher/js/flasher/usbserial.js";
@@ -27,6 +27,7 @@ export class IdWriter extends CpsSerial {
 }
 
 const $ = id => document.getElementById(id);
+const files = { dmr: [], nxdn: [] };	// one list of each kind; both go into the radio together
 let users = [], picked = new Set(), built = null, radios = null, busy = false;
 
 const say = (key, ...a) => { $("id-state").textContent = key ? t(key, ...a) : ""; $("id-state").className = key?.startsWith("ide_") ? "err" : "mut"; };
@@ -37,32 +38,54 @@ function sizes() {
 	const list = entries(users, picked);
 	$("id-write").disabled = busy || !list.length;
 	if (!users.length) return;
-	say("id_count", list.length.toLocaleString(lang), users.length.toLocaleString(lang));
+	const n = kind => files[kind].filter(u => picked.has(u.country)).length;
+	say("id_count", ...[list.length, n("dmr"), n("nxdn")].map(x => x.toLocaleString(lang)));
 }
 
 function showCountries() {
 	const box = $("id-countries");
 	box.textContent = "";
-	for (const [name, n] of countries(users)) {
+	const count = { dmr: new Map(countries(files.dmr)), nxdn: new Map(countries(files.nxdn)) };
+	for (const [name] of countries(users)) {
+		const n = ["dmr", "nxdn"].filter(k => count[k].has(name)).map(k => `${count[k].get(name).toLocaleString(lang)} ${k.toUpperCase()}`);
 		const l = document.createElement("label"), c = document.createElement("input");
 		c.type = "checkbox";
 		c.checked = picked.has(name);
 		c.onchange = () => { c.checked ? picked.add(name) : picked.delete(name); sizes(); };
-		l.append(c, ` ${name || "?"} `, Object.assign(document.createElement("span"), { className: "mut", textContent: n.toLocaleString(lang) }));
+		l.append(c, ` ${name || "?"} `, Object.assign(document.createElement("span"), { className: "mut", textContent: n.join(" · ") }));
 		box.append(l);
 	}
 	$("id-pick").hidden = !users.length;
+	$("id-wait").hidden = !!users.length;
 }
 
-async function load(file) {
-	if (!file) return;
-	say("id_reading");
-	await new Promise(r => setTimeout(r, 30));
-	users = parse(await file.text());
-	picked = new Set(countries(users).map(([name]) => name));
+// A file of a kind that is there already takes its place; the countries stay picked as they are
+async function load(list) {
+	if (busy || !list.length) return;
+	busy = true;
+	$("id-write").disabled = true;
+	const bad = [];
+	for (const file of list) {
+		say("id_reading");
+		await new Promise(r => setTimeout(r, 30));
+		const got = parse(await file.text().catch(() => ""));
+		if (!got.length) { bad.push(file.name); continue; }
+		const kind = kindOf(got), known = new Set(countries(users).map(([name]) => name));
+		files[kind] = got;
+		users = [...files.dmr, ...files.nxdn];
+		for (const [name] of countries(got)) if (!known.has(name)) picked.add(name);
+		const tile = $("id-" + kind);
+		tile.classList.add("ok");
+		tile.querySelector(".id-n").textContent = got.length.toLocaleString(lang);
+		const label = tile.querySelector(".id-name");
+		label.removeAttribute("data-t");	// the site's language switch leaves it alone
+		label.textContent = "✓ " + file.name;
+	}
+	busy = false;
 	showCountries();
-	if (users.length) sizes();
-	else { $("id-write").disabled = true; say("ide_file"); }
+	sizes();
+	$("id-bad").textContent = bad.length ? `${bad.join(", ")}: ${t("ide_file")}` : "";
+	if (!users.length) say("");
 }
 
 async function store() {
@@ -104,7 +127,12 @@ async function store() {
 
 if (globalThis.document) {
 	radios = (await (await fetch("flasher/data/radios.json")).json()).radios;
-	$("id-file").onchange = e => load(e.target.files[0]);
+	$("id-file").onchange = async e => { await load([...e.target.files]); e.target.value = ""; };
+	$("id-choose").onclick = () => $("id-file").click();
+	const tab = $("t-ids"), drop = $("id-drop");	// a file dropped beside the field counts too, and never leaves the page
+	tab.ondragover = e => { e.preventDefault(); drop.classList.add("over"); };
+	tab.ondragleave = e => { if (!tab.contains(e.relatedTarget)) drop.classList.remove("over"); };
+	tab.ondrop = e => { e.preventDefault(); drop.classList.remove("over"); load([...e.dataTransfer.files]); };
 	$("id-all").onclick = () => { picked = new Set(countries(users).map(([n]) => n)); showCountries(); sizes(); };
 	$("id-none").onclick = () => { picked.clear(); showCountries(); sizes(); };
 	$("id-write").onclick = store;

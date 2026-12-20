@@ -1,4 +1,4 @@
-// EasyDV site: a RadioID file as {id, call, first, country}, and the radio's ID database made from it
+// EasyDV site: a RadioID file (DMR or NXDN) as {id, call, first, country}, and the radio's ID database made from it
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { CodeplugImage } from "../flasher/js/codeplug/image.js";
 import * as iddb from "../flasher/js/codeplug/iddb.js";
@@ -6,7 +6,7 @@ import * as iddb from "../flasher/js/codeplug/iddb.js";
 export const TEXT_MAX = 16;	// what the radio's screens show of a name (CODEPLUG_NAME_LEN)
 
 const COLUMNS = {
-	id: ["radio_id", "id", "dmr_id", "radio id", "dmr id", "dmrid"],
+	id: ["radio_id", "id", "dmr_id", "radio id", "dmr id", "dmrid", "nxdn_id", "nxdn id", "nxdnid"],
 	call: ["callsign", "call", "call_sign", "call sign"],
 	first: ["first_name", "fname", "first name", "firstname", "name"],
 	country: ["country"],
@@ -26,7 +26,7 @@ function fields(line, sep) {
 	return out;
 }
 
-// Users of RadioID's user.csv, or of any CSV with these columns. Without a header row: ID, call sign, first name, last
+// Users of RadioID's user.csv and nxdn.csv, or of any CSV with these columns. Without a header row: ID, call sign, first name, last
 // name, city, state, country
 export function parse(text) {
 	const lines = String(text).replace(/^\uFEFF/, "").split(/\r?\n/);
@@ -48,6 +48,10 @@ export function parse(text) {
 	}
 	return out;
 }
+
+// What a file holds. NXDN IDs have 16 bits, a person's DMR ID has seven digits: the two never meet in one database
+export const NXDN_MAX = 0xFFFF;
+export const kindOf = users => users.filter(u => u.id <= NXDN_MAX).length * 2 > users.length ? "nxdn" : "dmr";
 
 export function countries(users) {
 	const n = new Map();
