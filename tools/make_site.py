@@ -185,6 +185,12 @@ EDITS = {
         ('	const rt950 = S.task === "install" && !S.sim;\n	if (rt950) list.append(rt950Card());\n', ''),
         ('list, rt950 ? rt950SourceLinks() : null,', 'list,'),
         (RT950, ''),
+        # every EasyDV image has the satellites: nothing to say about it
+        ('\tif (hasSatelliteTle(release)) {\n'
+         '\t\tparagraphs.push(h("p", {}, t(release.variant === SATELLITE_PRESET ? "flash.tle.lean" : "flash.tle.enabled")));\n'
+         '\t} else if (release?.board === "dm32" && firmwareReleases().some(hasSatelliteTle)) {\n'
+         '\t\tparagraphs.push(h("p", {}, t("flash.tle.disabled")));\n'
+         '\t}\n', ''),
         # the practice links stay in the flasher tab
         ('	return [link("#sim", t("flash.sim.try")), ...(open ? [" · ", link(`#sim=${open.id}-openfw`, t("flash.sim.try_openfw"))] : []),\n'
          '		...(c7 ? [" · ", link(`#sim=${c7.id}-stock`, t("flash.sim.try_c7000", { name: c7.model })),\n'

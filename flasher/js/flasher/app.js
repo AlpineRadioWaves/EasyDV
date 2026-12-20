@@ -1310,11 +1310,6 @@ function firmwarePresetNotice() {
 		if (omitted.length) paragraphs.push(h("p", {}, t("flash.phase2.omits", { names: omitted.join(", ") })));
 		paragraphs.push(h("p", {}, t("flash.phase2.setup")));
 	}
-	if (hasSatelliteTle(release)) {
-		paragraphs.push(h("p", {}, t(release.variant === SATELLITE_PRESET ? "flash.tle.lean" : "flash.tle.enabled")));
-	} else if (release?.board === "dm32" && firmwareReleases().some(hasSatelliteTle)) {
-		paragraphs.push(h("p", {}, t("flash.tle.disabled")));
-	}
 	if (hasDstarGaussianTx(release)) paragraphs.push(h("p", {}, t("flash.dstar.gaussian_tx")));
 	return paragraphs.length ? h("div", { class: "notice info" }, ...paragraphs) : null;
 }
