@@ -73,7 +73,7 @@ function showTab() {
   if (tab === "codeplug") startCodeplug();
   if (tab === "satellites") import("./satellites.js?v=2");
   if (tab === "mirror") import("./mirror.js?v=1");
-  if (tab === "ids") import("./ids.js?v=2");
+  if (tab === "ids") import("./ids.js?v=3");
   if (tab === shown) return;
   shown = tab;
   for (const s of TABS) $("t-" + s).hidden = s !== tab;

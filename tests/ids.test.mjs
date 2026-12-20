@@ -46,11 +46,11 @@ execFileSync(sim, ["--populate", "--dump", before], { input: "" });
 for (const run of [1, 2]) {
 	const p = spawn(sim, ["--image", run === 1 ? before : after, "--dump", after]);
 	const w = new IdWriter(new Stream(p)), steps = new Set();
-	const n = await w.store(db.image, radios, s => steps.add(s));
+	const n = await w.store(() => db.image, radios, s => steps.add(s));
 	p.stdin.end();
 	await new Promise(r => p.on("close", r));
 	console.log(`run ${run}: ${n} blocks, ${w.fast ? "fast protocol" : "CPS"}`);
-	if (run === 1) assert.deepEqual([...steps], ["connect", "write", "verify"]);
+	if (run === 1) assert.deepEqual([...steps], ["connect", "building", "write", "verify"]);
 	else assert.equal(n, 0);	// the same database again: nothing to write
 }
 const a = readFileSync(before), b = readFileSync(after);
@@ -64,6 +64,6 @@ for (const r of pickIds) assert.ok(out.includes(r.text), `${r.id} ${r.text}`);
 assert.equal(list[0].text, "Q0AA Jurgen");
 // an older firmware is refused before anything is written
 const p = spawn(sim, ["--features", "FM,DMR,CPS_FAST"]);
-await assert.rejects(new IdWriter(new Stream(p)).store(db.image, radios), /old_firmware/);
+await assert.rejects(new IdWriter(new Stream(p)).store(() => db.image, radios), /old_firmware/);
 p.kill();
 console.log("ids.test: all passed");

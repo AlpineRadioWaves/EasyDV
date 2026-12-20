@@ -119,7 +119,7 @@ a computer over the programming cable, full screen or saved as a picture. The ra
 The **DMR/NXDN IDs** tab of the [website](https://alpineradiowaves.github.io/EasyDV/#ids) puts RadioID.net's
 user.csv (DMR) and nxdn.csv (NXDN) into the radio, as one database. Only the call sign and the first name are stored, 16 characters at most; the radio has about 7 MB for them. It
 writes the ID database's own memory area and nothing else (`tests/ids.test.mjs` checks this against the firmware's
-code). A call sign you add in RECENT is saved as a contact, of which the radio holds 1024.
+code). It knows the DM-32UV and the DB25-D PRO. A call sign you add in RECENT is saved as a contact, of which the radio holds 1024.
 
 ## Install
 
