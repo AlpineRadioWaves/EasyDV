@@ -111,8 +111,10 @@ static const struct { const char *name, *script; } flows[] = {
 	  "expect:toast=NOT_A_VALID_VALUE down down 4 7 6 1 ok expect:toast=NOT_A_VALID_VALUE expect:shows=--" },
 	{ "a time that isn't one", "wait:900 long:9 down ok 3 0 0 2 2 6 ok expect:toast=NO_SUCH_DATE down 2 5 0 0 ok expect:toast=NO_SUCH_TIME" },
 	{ "a satellite is FM whatever the mode, and all comes back", "sats:3 satgps satpass wait:900 long:9 wait:1000 expect:shows=GPS_JN67SC ok "
-	  "expect:screen=satellite expect:mode=fm expect:shows=437.80723 expect:shows=TX_145.98759 expect:shows=67.0 expect:shows=SETS_5:47 "
-	  "expect:shows=AZ_326_EL_41 back expect:screen=satellite-passes expect:mode=dmr back wait:3000 expect:pos=3 expect:shows=DMR_CH3_A expect:writes=0" },
+	  "expect:screen=satellite expect:mode=fm expect:shows=437.80723 expect:shows=145.988 expect:shows=67.0 expect:shows=SETS_5:47 "
+	  "expect:shows=NW_326 expect:shows=41 expect:shows=TURN_RIGHT expect:shows=RAISE expect:shows=SE_113 back expect:screen=satellite-passes expect:mode=dmr back wait:3000 expect:pos=3 expect:shows=DMR_CH3_A expect:writes=0" },
+	{ "a satellite before it rises, and past its highest point", "sats:3 satgps wait:900 long:9 wait:1000 ok wait:200 expect:shows=START_HERE "
+	  "expect:shows=0\x83_LEVEL expect:shows=HORIZON satpass:2 wait:1200 expect:shows=TURN_LEFT expect:shows=LOWER" },
 	{ "a satellite leaves FM's own frequency alone", "sats:3 satgps menu+ menu+ wait:900 4 3 3 5 ok wait:900 long:9 wait:1000 down ok wait:3000 "
 	  "expect:freq=436802230 expect:shows=RISES_1:23:45 long:ok expect:toast=SENDING_THE_74.4_TONE back back wait:3000 expect:freq=433500000 "
 	  "menu+ wait:1500 menu- wait:1500 expect:freq=433500000" },

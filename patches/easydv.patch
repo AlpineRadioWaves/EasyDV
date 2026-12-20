@@ -514,10 +514,20 @@ index d5f0f23..a47821d 100644
  // The same for a DMR report (LRRP), with the ambiguity setting applied; err_m the error estimate in meters, the blur
  // included
 diff --git a/core/radio/radio.h b/core/radio/radio.h
-index 32e27ca..38819ce 100644
+index 32e27ca..4ea40ff 100644
 --- a/core/radio/radio.h
 +++ b/core/radio/radio.h
-@@ -497,6 +497,9 @@ typedef struct {
+@@ -38,6 +38,9 @@ typedef struct {
+ 	uint32_t aos_in_s, los_in_s;
+ 	uint16_t maximum_elevation_tenths;
+ 	int16_t elevation_tenths;
++#if CONFIG_SIDE_MENU
++	uint32_t maximum_in_s;	// until the highest point, 0 from then on
++#endif
+ } radio_satellite_view_t;
+ #endif
+ #include "radio/radio_p25.h"
+@@ -497,6 +500,9 @@ typedef struct {
  	uint8_t squelch;	// 0 = open .. 9 = tight
  	bool monitor;		// squelch held open by the user
  	bool talkaround;	// transmit on the RX frequency for this conventional channel or VFO
@@ -527,7 +537,7 @@ index 32e27ca..38819ce 100644
  #if CONFIG_MONITOR_SCAN
  	radio_monitor_view_t monitor_scan;
  #endif
-@@ -622,9 +625,23 @@ typedef struct {
+@@ -622,9 +628,23 @@ typedef struct {
  // The frequency actually used for channel transmit. The VFO and codeplug keep their programmed split.
  static inline uint32_t radio_tx_frequency(const radio_view_t *v)
  {
@@ -551,7 +561,7 @@ index 32e27ca..38819ce 100644
  // view.temp bits
  #define RADIO_TEMP_POWER	0x01u
  #define RADIO_TEMP_SQUELCH	0x02u
-@@ -683,8 +700,16 @@ void radio_req_channel_step(int8_t dir);	// next / previous channel in the zone,
+@@ -683,8 +703,16 @@ void radio_req_channel_step(int8_t dir);	// next / previous channel in the zone,
  void radio_req_zone_pos(uint16_t pos);		// jump to a position in the zone
  void radio_req_zone(uint16_t index);
  void radio_req_vfo(bool on);
@@ -568,7 +578,7 @@ index 32e27ca..38819ce 100644
  void radio_req_bcast_toggle(void);		// listen to broadcast FM, then return to the channel or VFO
  #endif
  void radio_req_vfo_set(uint32_t hz);		// RX frequency; TX keeps a split's offset where it can transmit, else = RX
-@@ -727,6 +752,9 @@ void radio_req_monitor_scan(uint8_t cmd);
+@@ -727,6 +755,9 @@ void radio_req_monitor_scan(uint8_t cmd);
  void radio_req_monitor_held_up(void);
  void radio_req_power(int8_t dir);		// temporary change of power level, wraps
  void radio_req_squelch(int8_t dir);
@@ -578,7 +588,7 @@ index 32e27ca..38819ce 100644
  void radio_req_talkaround(bool on);		// temporary simplex on a split FM or DMR channel
  void radio_req_clear_temporary(void);		// BACK on Home: revert temporary changes
  void radio_req_retune(void);			// tune again now, or after the transmission (the reference trim changed)
-@@ -773,6 +801,10 @@ void radio_req_nxdn_settings(const radio_nxdn_settings_t *s);
+@@ -773,6 +804,10 @@ void radio_req_nxdn_settings(const radio_nxdn_settings_t *s);
  // A stored channel's RAN and/or talk group for now (mask RADIO_NXDN_QUICK_*): the same
  void radio_req_nxdn_quick(const radio_nxdn_settings_t *s, uint8_t mask);
  #endif
@@ -947,7 +957,7 @@ index 7f1c006..a31b7f5 100644
  #endif
  	bool have_channels;		// some zone holds a readable channel
 diff --git a/core/radio/radio_task.c b/core/radio/radio_task.c
-index f893f7a..1544f5e 100644
+index f893f7a..54aee9c 100644
 --- a/core/radio/radio_task.c
 +++ b/core/radio/radio_task.c
 @@ -102,6 +102,9 @@ __attribute__((section(YSF_WX_SECTION)))
@@ -960,7 +970,17 @@ index f893f7a..1544f5e 100644
  #if CONFIG_AIR_RAW
  static volatile bool bench_held, bench_keyed;	// published sm.air_bench, sm.bench_keyed
  static volatile uint8_t bench_ack;		// published sm.bench_seq
-@@ -358,6 +361,15 @@ static void radio_task(void *arg)
+@@ -215,6 +218,9 @@ static void publish(void)
+ 	shared_satellite_view.aos_in_s = satellite_live.aos_in_s;
+ 	shared_satellite_view.los_in_s = satellite_live.los_in_s;
+ 	shared_satellite_view.maximum_elevation_tenths = satellite_live.maximum_elevation_tenths;
++#if CONFIG_SIDE_MENU
++	shared_satellite_view.maximum_in_s = satellite_live.maximum_in_s;
++#endif
+ 	shared_satellite_view.elevation_tenths = satellite_live.elevation_tenths;
+ #endif
+ 	dtmf_ready = sm.view.dtmf_ready;
+@@ -358,6 +364,15 @@ static void radio_task(void *arg)
  						radio_nxdn_set_settings(&n);
  					radio_sm_request(&sm, &req, hal_millis());
  #endif
@@ -976,7 +996,7 @@ index f893f7a..1544f5e 100644
  #if CONFIG_YSF
  				} else if (req.type == RREQ_YSF_SET) {
  					radio_ysf_settings_t y;
-@@ -760,6 +772,9 @@ void radio_req_channel_step(int8_t dir) { post(RREQ_CH_STEP, dir, 0); }
+@@ -760,6 +775,9 @@ void radio_req_channel_step(int8_t dir) { post(RREQ_CH_STEP, dir, 0); }
  void radio_req_zone_pos(uint16_t pos) { post(RREQ_ZONE_POS, pos, 0); }
  void radio_req_zone(uint16_t index) { post(RREQ_ZONE, index, 0); }
  void radio_req_vfo(bool on) { post(RREQ_VFO, on, 0); }
@@ -986,7 +1006,7 @@ index f893f7a..1544f5e 100644
  void radio_req_vfo_step(int8_t dir) { post(RREQ_VFO_STEP, dir, 0); }
  void radio_req_vfo_copy(void) { post(RREQ_VFO_COPY, 0, 0); }
  #if CONFIG_SATELLITE_TLE
-@@ -896,6 +911,9 @@ void radio_req_squelch(int8_t dir) { post(RREQ_SQUELCH, dir, 0); }
+@@ -896,6 +914,9 @@ void radio_req_squelch(int8_t dir) { post(RREQ_SQUELCH, dir, 0); }
  void radio_req_volume(uint8_t step) { post(RREQ_VOLUME, step, pdMS_TO_TICKS(50)); }
  void radio_req_volume_override(int8_t step) { post(RREQ_VOLUME_OVERRIDE, step, pdMS_TO_TICKS(50)); }
  void radio_req_volume_hold(bool hold) { post(RREQ_VOLUME_HOLD, hold, pdMS_TO_TICKS(50)); }
@@ -996,7 +1016,7 @@ index f893f7a..1544f5e 100644
  void radio_req_talkaround(bool on) { post(RREQ_TALKAROUND, on, 0); }
  void radio_req_clear_temporary(void) { post(RREQ_CLEAR_TEMP, 0, 0); }
  void radio_req_retune(void) { post(RREQ_RETUNE, 0, pdMS_TO_TICKS(50)); }
-@@ -937,6 +955,10 @@ static void post_pair(uint8_t type, int32_t arg, uint32_t arg2, TickType_t wait)
+@@ -937,6 +958,10 @@ static void post_pair(uint8_t type, int32_t arg, uint32_t arg2, TickType_t wait)
  	send(&req, wait);
  }
  
@@ -1007,7 +1027,7 @@ index f893f7a..1544f5e 100644
  #if CONFIG_DMR || CONFIG_P25 || CONFIG_NXDN || CONFIG_YSF
  void radio_req_mode(uint8_t mode) { post(RREQ_MODE, mode, 0); }
  void radio_req_vfo_mode(uint8_t mode, uint8_t variant) { post_pair(RREQ_MODE, mode, variant, 0); }
-@@ -978,6 +1000,18 @@ static void nxdn_post(const radio_nxdn_settings_t *s, uint8_t quick)
+@@ -978,6 +1003,18 @@ static void nxdn_post(const radio_nxdn_settings_t *s, uint8_t quick)
  void radio_req_nxdn_settings(const radio_nxdn_settings_t *s) { nxdn_post(s, 0); }
  void radio_req_nxdn_quick(const radio_nxdn_settings_t *s, uint8_t mask) { nxdn_post(s, mask); }
  #endif
@@ -1056,7 +1076,7 @@ index 55168d4..893d62e 100644
  typedef enum {
  	SATELLITE_PASS_PENDING,
 diff --git a/core/satellite/service.c b/core/satellite/service.c
-index c4fbcff..088a444 100644
+index c4fbcff..79da70a 100644
 --- a/core/satellite/service.c
 +++ b/core/satellite/service.c
 @@ -202,6 +202,22 @@ static void satellite_scan_finish(satellite_service_t *service, uint32_t now_ms)
@@ -1096,6 +1116,31 @@ index c4fbcff..088a444 100644
  	if (satellite_pass_cache_fresh(service->scan_cache_valid, now_ms, service->scan_completed_ms) ||
  	    service->scan_status == SATELLITE_SERVICE_SCAN_RUNNING) {
  		unlock();
+@@ -445,6 +468,10 @@ void satellite_service_live_view(const satellite_service_t *service, satellite_s
+ 			tracking->last_utc_s >= next_pass->aos_s &&
+ 			(next_pass->los_s == 0 || tracking->last_utc_s <= next_pass->los_s);
+ 		view->maximum_elevation_tenths = next_pass->maximum_elevation_tenths_deg;
++#if CONFIG_SIDE_MENU
++		if (next_pass->maximum_elevation_s > tracking->last_utc_s)
++			view->maximum_in_s = (uint32_t)(next_pass->maximum_elevation_s - tracking->last_utc_s);
++#endif
+ 	}
+ 	view->elevation_tenths = tracking->enabled ? tracking->observation.elevation_tenths_deg : 0;
+ }
+diff --git a/core/satellite/service.h b/core/satellite/service.h
+index d6647b1..0b4231a 100644
+--- a/core/satellite/service.h
++++ b/core/satellite/service.h
+@@ -47,6 +47,9 @@ typedef struct {
+ 	uint32_t aos_in_s;
+ 	uint32_t los_in_s;
+ 	uint16_t maximum_elevation_tenths;
++#if CONFIG_SIDE_MENU
++	uint32_t maximum_in_s;	// until the highest point, 0 from then on
++#endif
+ 	int16_t elevation_tenths;
+ 	satellite_path_view_t path;
+ } satellite_service_live_view_t;
 diff --git a/core/satellite/ui.c b/core/satellite/ui.c
 index 046df7a..4eb8838 100644
 --- a/core/satellite/ui.c
@@ -2123,7 +2168,7 @@ index dfa36b8..b9f79e5 100644
  	#if CONFIG_MONITOR_SCAN
  	[SCR_AUTO_SITE] = &auto_site_screen,
 diff --git a/core/ui/ui_nav.h b/core/ui/ui_nav.h
-index ef4b6c0..606ca0b 100644
+index ef4b6c0..fc0441c 100644
 --- a/core/ui/ui_nav.h
 +++ b/core/ui/ui_nav.h
 @@ -54,6 +54,13 @@ typedef enum {
@@ -2140,15 +2185,21 @@ index ef4b6c0..606ca0b 100644
  #if CONFIG_STARTUP_PIN
  	SCR_PIN,
  #endif
-@@ -121,6 +128,7 @@ typedef struct {
+@@ -121,6 +128,13 @@ typedef struct {
  #if CONFIG_SATELLITE_TLE
  void ui_menus_satellite_text(char *target, uint8_t line, void (*done)(void));
  void ui_satellite_passes_tick(void);
 +void ui_satellite_path(int y, const radio_satellite_view_t *pass, const satellite_path_view_t *path);	// the sky, north up
++#if CONFIG_SIDE_MENU
++void path_line(int x0, int y0, int x1, int y1, color_t color);	// ui_satellite.c's, for ui_side_sat.c
++void path_circle(int cx, int cy, int radius, color_t color);
++int path_spline_coordinate(int p0, int p1, int p2, int p3, int step);	// step 0..8 from p1 to p2
++int satellite_isin(int deg);	// times 256
++#endif
  #endif
  
  // A filtered list's raw row and its label (NULL: empty); false stops the pass
-@@ -228,6 +236,7 @@ void ui_dual_ab_key(void);			// the A/B key: the other channel (a toast when the
+@@ -228,6 +242,7 @@ void ui_dual_ab_key(void);			// the A/B key: the other channel (a toast when the
  bool ui_dual_zone_step(int dir);		// the zone keys: the selected channel's zone (false: the watch is off)
  bool ui_dual_zone_home(void);			// the Home zone key: the selected channel to the first zone (same)
  void ui_dual_key(void);				// the Dual watch key: on (the last B, or the picker) / off
@@ -2156,7 +2207,7 @@ index ef4b6c0..606ca0b 100644
  bool ui_dual_home_key(const input_event_t *ev);	// Home's keys while it runs (true: used)
  bool ui_dual_tick(const radio_view_t *v, uint32_t now);	// true: redraw
  const radio_view_t *ui_dual_view(const radio_view_t *v);	// the view with the selected channel's settings
-@@ -270,7 +279,7 @@ void ui_open_dmr_dial(const char *digits);
+@@ -270,7 +285,7 @@ void ui_open_dmr_dial(const char *digits);
  const char *ui_find_query(void);
  
  // Recent (ui_app.c): newest first
@@ -2165,7 +2216,7 @@ index ef4b6c0..606ca0b 100644
  // Memory numbers are below any tunable frequency. Bit 31 separates VFO B from A.
  static inline uint32_t ui_recent_channel(const radio_view_t *v)
  {
-@@ -288,6 +297,10 @@ typedef struct {
+@@ -288,6 +303,10 @@ typedef struct {
  } ui_recent_t;
  uint8_t ui_recent_count(void);
  const ui_recent_t *ui_recent_get(uint8_t i);
@@ -2177,26 +2228,69 @@ index ef4b6c0..606ca0b 100644
  void ui_recent_target(const ui_recent_t *r, ui_target_t *t);
  // Name of a contact by ID from the codeplug ("" if none); talkgroup = a group contact
 diff --git a/core/ui/ui_satellite.c b/core/ui/ui_satellite.c
-index ef01aa8..1cdc3d9 100644
+index ef01aa8..7504018 100644
 --- a/core/ui/ui_satellite.c
 +++ b/core/ui/ui_satellite.c
-@@ -12,6 +12,7 @@
+@@ -12,6 +12,13 @@
  #if CONFIG_SATELLITE_TLE
  #include "satellite/tracking.h"
  
++#if CONFIG_SIDE_MENU
++#define SKY			// ui_side_sat.c draws with these (ui_nav.h)
++#else
++#define SKY static
++#endif
++
 +#if !CONFIG_SIDE_MENU
  static uint8_t selected;
  static satellite_tle_lines_t edit_lines;
  typedef struct {
-@@ -242,6 +243,7 @@ static void satellite_small_countdown_row(int *y, const radio_satellite_view_t *
+@@ -242,7 +249,8 @@ static void satellite_small_countdown_row(int *y, const radio_satellite_view_t *
  	satellite_countdown_pair(y, rise_value, set_value, pass->valid && pass->visible_now, true);
  }
  
+-static void path_line(int x0, int y0, int x1, int y1, color_t color)
 +#endif
- static void path_line(int x0, int y0, int x1, int y1, color_t color)
++SKY void path_line(int x0, int y0, int x1, int y1, color_t color)
  {
  	int dx = x1 > x0 ? x1 - x0 : x0 - x1;
-@@ -354,7 +356,7 @@ static void path_horizon_arc_circle(int cx, int cy, int radius, int mark_x, int
+ 	int sx = x0 < x1 ? 1 : -1;
+@@ -265,7 +273,7 @@ static void path_line(int x0, int y0, int x1, int y1, color_t color)
+ 	}
+ }
+ 
+-static int path_spline_coordinate(int p0, int p1, int p2, int p3, int step)
++SKY int path_spline_coordinate(int p0, int p1, int p2, int p3, int step)
+ {
+ 	int linear = -p0 + p2;
+ 	int quadratic = 2 * p0 - 5 * p1 + 4 * p2 - p3;
+@@ -275,7 +283,7 @@ static int path_spline_coordinate(int p0, int p1, int p2, int p3, int step)
+ 	return numerator / 1024;
+ }
+ 
+-static int satellite_isin(int deg)
++SKY int satellite_isin(int deg)
+ {
+ 	static const uint16_t q[16] = { 0, 27, 53, 79, 104, 128, 150, 171, 190, 207, 222, 234, 243, 250, 255, 256 };
+ 	deg %= 360;
+@@ -290,7 +298,7 @@ static int satellite_isin(int deg)
+ 	return sign * value;
+ }
+ 
+-static void path_circle(int cx, int cy, int radius, color_t color)
++SKY void path_circle(int cx, int cy, int radius, color_t color)
+ {
+ 	int x = radius, y = 0, error = 1 - radius;
+ 	while (x >= y) {
+@@ -308,6 +316,7 @@ static void path_circle(int cx, int cy, int radius, color_t color)
+ 	}
+ }
+ 
++#if !CONFIG_SIDE_MENU	// ui_side_sat.c has its own screens
+ static void path_sky_xy(uint16_t azimuth, uint8_t elevation, int cx, int cy, int radius_x, int radius_y,
+ 			int *x, int *y)
+ {
+@@ -354,7 +363,7 @@ static void path_horizon_arc_circle(int cx, int cy, int radius, int mark_x, int
  	}
  }
  
@@ -2205,15 +2299,7 @@ index ef01aa8..1cdc3d9 100644
  {
  	int width = gfx_width() - 16;
  	int plot_y = y;
-@@ -419,6 +421,7 @@ static void draw_path(int y, const radio_satellite_view_t *pass, const satellite
- 	gfx_text(ui_layout.tiny, cx + 2, cy - radius_y, "N", ui_col.dim);
- }
- 
-+#if !CONFIG_SIDE_MENU	// ui_side_sat.c has its own screens
- static uint16_t satellite_pass_count(void)
- {
- 	uint8_t status, completed, total, passes;
-@@ -656,7 +659,7 @@ static void satellite_draw(void)
+@@ -656,7 +665,7 @@ static void satellite_draw(void)
  				}
  				satellite_countdown_pair(&y, rise_value, set_value, satellite.visible_now, false);
  			}
@@ -2222,7 +2308,7 @@ index ef01aa8..1cdc3d9 100644
  		} else {
  			row(&y, TR(TRACKING_4, "Tracking"), satellite.tracking.tracking ? TR(OTHER_SATELLITE_2, "Other satellite") : TR(VALUE_OFF, "Off"), ui_col.dim);
  		}
-@@ -736,4 +739,5 @@ const ui_scr_def_t ui_satellite_screen = {
+@@ -736,4 +745,5 @@ const ui_scr_def_t ui_satellite_screen = {
  	.name = "satellite", .flags = SF_FIELD, .draw = satellite_draw, .key = satellite_key, .enter = satellite_enter,
  	.leave = satellite_leave,
  };
@@ -3415,7 +3501,7 @@ index 12cf241..5d4d914 100644
  #endif
  
 diff --git a/tests/host/sim/ui_sim.c b/tests/host/sim/ui_sim.c
-index 3a4a09b..3027690 100644
+index 3a4a09b..b9f46d0 100644
 --- a/tests/host/sim/ui_sim.c
 +++ b/tests/host/sim/ui_sim.c
 @@ -64,6 +64,8 @@
@@ -3607,18 +3693,19 @@ index 3a4a09b..3027690 100644
  void radio_req_talkaround(bool on)
  {
  	view.talkaround = on;
-@@ -2997,6 +3079,116 @@ bool ui_svc_emergency(bool on) { emergency_on = on; return true; }
+@@ -2997,6 +3079,118 @@ bool ui_svc_emergency(bool on) { emergency_on = on; return true; }
  bool ui_svc_emergency_active(void) { return emergency_on; }
  bool ui_svc_factory_reset(void) { return true; }
  
 +#if CONFIG_SATELLITE_TLE && CONFIG_SIDE_MENU
-+// Satellites: "sats:3" that many stored, "satgps" the GPS receives (place and time), "satpass" the one tracked is up.
++// Satellites: "sats:3" that many stored, "satgps" the GPS receives (place and time), "satpass" the one tracked is up, "satpass:2" past
++// its highest point and the other way round.
 +// The passes are made up, the place and the time are the ones typed in
 +#include "position/position.h"
 +#include "satellite/tracking.h"
 +static struct {
 +	uint8_t count, scan, track;
-+	bool gps, up, tracking, stored, clock;
++	bool gps, up, late, tracking, stored, clock;
 +	int32_t lat, lon;
 +	int16_t alt;
 +	uint32_t utc_s, utc_ms, scan_ms;
@@ -3706,6 +3793,7 @@ index 3a4a09b..3027690 100644
 +	v->aos_in_s = sat_sim.up ? 0 : 5025;
 +	v->los_in_s = 347;
 +	v->maximum_elevation_tenths = 673;
++	v->maximum_in_s = sat_sim.late ? 0 : sat_sim.up ? 80 : 5280;
 +	v->elevation_tenths = sat_sim.up ? 412 : -300;
 +	return true;
 +}
@@ -3715,7 +3803,7 @@ index 3a4a09b..3027690 100644
 +	static const uint8_t el[] = { 0, 8, 18, 34, 56, 67, 52, 33, 20, 11, 4, 0 };
 +	memset(p, 0, sizeof *p);
 +	for (p->count = 0; p->count < sizeof el; p->count++)
-+		p->points[p->count] = satellite_path_pack(az[p->count], el[p->count]);
++		p->points[sat_sim.late ? sizeof el - 1u - p->count : p->count] = satellite_path_pack(az[p->count], el[p->count]);
 +	p->azimuth_deg = 326;
 +	return true;
 +}
@@ -3724,7 +3812,7 @@ index 3a4a09b..3027690 100644
  // The crash log (ui_svc.h): "crash:on" a record from before this start nobody has seen, "crash:ask" / "crash:auto"
  // the same with the report's mode and the first contact (USA, TG 3100) as its target. A report goes at once;
  // "crashtx:refuse" makes the next sends fail to start (one still going), "crashtx:fail" makes them end failed
-@@ -3132,10 +3324,41 @@ static void step(void)
+@@ -3132,10 +3326,41 @@ static void step(void)
  		tick_hook(now_ms);
  }
  
@@ -3767,7 +3855,7 @@ index 3a4a09b..3027690 100644
  }
  
  void sim_reset(const sim_geom_t *g, sim_map_t map)
-@@ -3158,6 +3381,14 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
+@@ -3158,6 +3383,14 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
  	board.side_keys = maps[map].side;
  	board.side_key_names = maps[map].names;
  	board.side_key_count = maps[map].side_n;
@@ -3782,7 +3870,7 @@ index 3a4a09b..3027690 100644
  	board.caps = maps[map].caps;
  	board.bcast = NULL;
  	board.dmr = NULL;
-@@ -3178,7 +3409,7 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
+@@ -3178,7 +3411,7 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
  	vfo_mode = RADIO_MODE_FM;	// a fresh VFO
  	vfo_cc = vfo_ts = 1;
  	vfo_bw = RADIO_BW_25K;
@@ -3791,7 +3879,7 @@ index 3a4a09b..3027690 100644
  	fm_key_station = 0;
  	vfo_rx_hz = vfo_tx_hz = 146520000;
  	sim_receivers = 1;
-@@ -3191,6 +3422,9 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
+@@ -3191,6 +3424,9 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
  	view.vfo_step_hz = 12500;
  	view.tot_s = 180;
  	view.rssi_dbm = -95;
@@ -3801,7 +3889,7 @@ index 3a4a09b..3027690 100644
  	view.source = CODEPLUG_OPENFW;
  	view.dmr.own_id = 9996543;
  	view.zone_index = 0;
-@@ -3354,6 +3588,10 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
+@@ -3354,6 +3590,10 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
  #endif
  	sim_am_mask = 0;
  	memset(&crash_sim, 0, sizeof crash_sim);
@@ -3812,7 +3900,7 @@ index 3a4a09b..3027690 100644
  	memset(&zs_sim, 0, sizeof zs_sim);
  	ptt_blocked = false;
  	ui_app_init();
-@@ -3382,6 +3620,9 @@ static const struct { const char *name; uint8_t action; } keys[] = {
+@@ -3382,6 +3622,9 @@ static const struct { const char *name; uint8_t action; } keys[] = {
  	{ "dgid+", ACT_DGID_UP }, { "dgid-", ACT_DGID_DOWN },	// side keys set to DG-ID up / down
  #endif
  	{ "volkey", ACT_VOLUME },
@@ -3822,7 +3910,7 @@ index 3a4a09b..3027690 100644
  	{ "0", ACT_DIGIT_0 }, { "1", ACT_DIGIT_1 }, { "2", ACT_DIGIT_2 }, { "3", ACT_DIGIT_3 }, { "4", ACT_DIGIT_4 },
  	{ "5", ACT_DIGIT_5 }, { "6", ACT_DIGIT_6 }, { "7", ACT_DIGIT_7 }, { "8", ACT_DIGIT_8 }, { "9", ACT_DIGIT_9 },
  };
-@@ -3390,7 +3631,8 @@ static bool on_map(uint8_t action, bool lng)
+@@ -3390,7 +3633,8 @@ static bool on_map(uint8_t action, bool lng)
  {
  	if ((action >= ACT_POWER && action <= ACT_VOLUME) || action == ACT_VFO_TOGGLE || action == ACT_DUAL_WATCH ||
  	    action == ACT_AB || action == ACT_TALK_TARGET || action == ACT_TALK_LABEL || action == ACT_DMR_REPLAY ||
@@ -3832,7 +3920,7 @@ index 3a4a09b..3027690 100644
  		// any side key can be set to send these; the few-key map has none, but a radio with side keys and no QUICK key
  		// is the case the key lock needs on it
  		return board.side_key_count != 0 || cur_map == SIM_MAP_F;
-@@ -3762,6 +4004,27 @@ static bool run_token(char *t, char *err, size_t len)
+@@ -3762,6 +4006,27 @@ static bool run_token(char *t, char *err, size_t len)
  		advance(100);
  		return true;
  	}
@@ -3860,7 +3948,7 @@ index 3a4a09b..3027690 100644
  #endif
  	if (strcmp(t, "long") == 0)
  		return press(arg, true, err, len);
-@@ -4420,6 +4683,18 @@ static bool run_token(char *t, char *err, size_t len)
+@@ -4420,6 +4685,18 @@ static bool run_token(char *t, char *err, size_t len)
  		return true;
  	}
  	if (strcmp(t, "splash") == 0) {		// the boot screen (last in a script: nothing redraws over it)
@@ -3879,19 +3967,19 @@ index 3a4a09b..3027690 100644
  		if (arg != NULL && strcmp(arg, "loader") == 0) {	// the stub entry's (stub_entry.c show_banner)
  			ui_draw_builtin_splash(board.name, "a1b2c3d4", tr(STUB_ENTRY_LINE1), tr(STUB_ENTRY_LINE2));
  			return true;
-@@ -4553,6 +4828,11 @@ static bool run_token(char *t, char *err, size_t len)
+@@ -4553,6 +4830,11 @@ static bool run_token(char *t, char *err, size_t len)
  		board.radio = &manual_am_radio;
  		return true;
  	}
 +#if CONFIG_SATELLITE_TLE && CONFIG_SIDE_MENU
 +	if (strcmp(t, "sats") == 0 && arg != NULL) { sat_sim.count = (uint8_t)atoi(arg); return true; }
 +	if (strcmp(t, "satgps") == 0) { sat_sim.gps = true; return true; }
-+	if (strcmp(t, "satpass") == 0) { sat_sim.up = true; return true; }
++	if (strcmp(t, "satpass") == 0) { sat_sim.up = true; sat_sim.late = arg != NULL; return true; }
 +#endif
  	if (strcmp(t, "bcast") == 0) {		// this radio has a broadcast FM receiver
  		board.caps |= CAP_BCAST_FM;
  		board.bcast = &fm_broadcast;
-@@ -4726,3 +5006,111 @@ bool sim_run(const char *script, char *err, size_t err_len)
+@@ -4726,3 +5008,111 @@ bool sim_run(const char *script, char *err, size_t err_len)
  	(void)cur_map;
  	return true;
  }

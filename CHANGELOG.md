@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.1
+
+- Tracking a satellite shows where to point the antenna: DIRECTION with the compass point, TILT with the angle, and which
+  way to turn and tilt next. Below them the sky from above with the way still to come, and the antenna from the side.
+- The time to the highest point, and where the satellite rises, is highest and sets.
+
 ## 0.10.0
 
 - FM satellites: hold 9 for the next passes, OK tracks one. The radio goes to FM narrow whatever it was on, with the

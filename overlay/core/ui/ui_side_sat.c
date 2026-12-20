@@ -327,77 +327,333 @@ static void sb_mhz(sbuf_t *b, uint32_t hz)
 	sb_u32(b, hz % 1000000u / 10u, 5);
 }
 
+static void line2(int x0, int y0, int x1, int y1, color_t c)
+{
+	bool steep = (y1 > y0 ? y1 - y0 : y0 - y1) > (x1 > x0 ? x1 - x0 : x0 - x1);
+	path_line(x0, y0, x1, y1, c);
+	path_line(x0 + (steep ? 1 : 0), y0 + (steep ? 0 : 1), x1 + (steep ? 1 : 0), y1 + (steep ? 0 : 1), c);
+}
+
+// A filled arrow head: its point, and where it points (times 256)
+static void head(int x, int y, int ux, int uy, int len, color_t c)
+{
+	for (int dy = -len; dy <= len; dy++)
+		for (int dx = -len; dx <= len; dx++) {
+			int back = -(dx * ux + dy * uy), side = dy * ux - dx * uy;
+			if (back >= 0 && back <= 256 * len && 3 * (side < 0 ? -side : side) <= 2 * back)
+				gfx_pixel(x + dx, y + dy, c);
+		}
+}
+
+// The antenna, held at x, y
+static void yagi(int x, int y, int ux, int uy, int len, color_t c)
+{
+	static const uint8_t at[4] = { 14, 34, 52, 68 }, half[4] = { 8, 7, 6, 5 };	// percent of the boom, pixels
+	int ex = x + ux * len / 256, ey = y + uy * len / 256;
+	line2(x, y, ex, ey, c);
+	for (uint8_t i = 0; i < 4; i++) {
+		int px = x + ux * len * at[i] / 25600, py = y + uy * len * at[i] / 25600, dx = uy * half[i] / 256, dy = ux * half[i] / 256;
+		line2(px - dx, py + dy, px + dx, py - dy, c);
+	}
+	head(ex + ux * 4 / 256, ey + uy * 4 / 256, ux, uy, 8, c);
+}
+
+static const char *point_name(uint16_t az)
+{
+	static const char *const n[8] = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
+	return n[(az * 2u + 45u) / 90u % 8u];
+}
+
+static void sb_heading(sbuf_t *b, uint16_t az)
+{
+	sb_str(b, point_name(az));
+	sb_chr(b, ' ');
+	sb_u32(b, az, 1);
+	sb_str(b, GLYPH_DEGREE);
+}
+
+typedef struct {
+	radio_satellite_view_t p;
+	satellite_path_view_t path;
+	uint16_t az;		// where the antenna points: at the satellite, or at where it will rise
+	uint8_t el, top;	// top: the path's highest point
+	int8_t turn;		// 1 to the right, -1 to the left
+	uint8_t passed;		// eighths of the path's sections it has behind it
+} sky_t;
+
+static void sky_at(uint16_t az, uint8_t el, int r, int *x, int *y)	// from the middle, times 4
+{
+	int d = 4 * r * (90 - el) / 90;
+	*x = d * satellite_isin(az) / 256;
+	*y = -d * satellite_isin(az + 90) / 256;
+}
+
+// Step k (eighths) of the path as a curve through its points
+static void curve(const satellite_path_view_t *path, int k, int r, int *x, int *y)
+{
+	int xs[4], ys[4], i = k / 8, last = path->count - 1;
+	if (i >= last) {
+		i = last > 0 ? last - 1 : 0;
+		k = 8 * i + 8;
+	}
+	for (int j = 0; j < 4; j++) {
+		int n = i + j - 1;
+		n = n < 0 ? 0 : n > last ? last : n;
+		sky_at(satellite_path_azimuth(path->points[n]), satellite_path_elevation(path->points[n]), r, &xs[j], &ys[j]);
+	}
+	*x = path_spline_coordinate(xs[0], xs[1], xs[2], xs[3], k - 8 * i);
+	*y = path_spline_coordinate(ys[0], ys[1], ys[2], ys[3], k - 8 * i);
+}
+
+static void __attribute__((noinline)) sky_read(sky_t *s)
+{
+	const satellite_path_view_t *path = &s->path;
+	for (uint8_t i = 1; i < path->count; i++)
+		if (satellite_path_elevation(path->points[i]) > satellite_path_elevation(path->points[s->top]))
+			s->top = i;
+	if (!s->p.visible_now) {
+		s->az = path->count != 0 ? satellite_path_azimuth(path->points[0]) : 0;
+		return;
+	}
+	s->az = path->azimuth_deg;
+	s->el = (uint8_t)(s->p.elevation_tenths > 0 ? (s->p.elevation_tenths + 5) / 10 : 0);
+	if (path->count < 2)
+		return;
+	int x, y, cx, cy, best = INT32_MAX;
+	sky_at(s->az, s->el, 60, &x, &y);
+	for (int k = 0; k <= 8 * (path->count - 1); k++) {
+		curve(path, k, 60, &cx, &cy);
+		int d = (cx - x) * (cx - x) + (cy - y) * (cy - y);
+		if (d < best) {
+			best = d;
+			s->passed = (uint8_t)k;
+		}
+	}
+	// Where the next of its points lies, half a section ahead or more
+	int n = (s->passed + 12) / 8;
+	n = n < path->count ? n : path->count - 1;
+	int turn = ((int)satellite_path_azimuth(path->points[n]) - s->az + 540) % 360 - 180;
+	s->turn = turn > 1 ? 1 : turn < -1 ? -1 : 0;
+}
+
+// What to do with the antenna: left which way to turn, right how far to tilt it
+static int __attribute__((noinline)) aim_draw(int y, const sky_t *s)
+{
+	const font_t *t = ui_layout.tiny, *f = ui_layout.small;
+	int w = gfx_width(), bw = (w - 2) / 2, h = 2 * t->h + f->h + 5;
+	bool up = s->p.visible_now;
+	for (int i = 0; i < 2; i++) {
+		char txt[16];
+		sbuf_t b;
+		int x = i * (bw + 2), mx = x + bw / 2, arrow = 0;
+		const char *what;
+		gfx_fill(x, y, bw, h, C_PN);
+		gfx_text(t, mx - gfx_text_width(t, i ? "TILT" : "DIRECTION") / 2, y + 1, i ? "TILT" : "DIRECTION", C_GR);
+		sb_init(&b, txt, sizeof txt);
+		if (i == 0) {
+			sb_heading(&b, s->az);
+			what = !up ? "START HERE" : s->turn > 0 ? "TURN RIGHT" : s->turn < 0 ? "TURN LEFT" : "HOLD";
+			arrow = up ? s->turn : 0;
+		} else {
+			sb_u32(&b, s->el, 1);
+			sb_str(&b, GLYPH_DEGREE);
+			sb_str(&b, s->el != 0 ? " UP" : " LEVEL");
+			what = !up ? "HORIZON" : s->p.maximum_in_s != 0 ? "RAISE" : "LOWER";
+			arrow = !up ? 0 : s->p.maximum_in_s != 0 ? 1 : -1;
+		}
+		gfx_text(f, mx - gfx_text_width(f, txt) / 2, y + t->h + 2, txt, C_OR);
+		int tw = gfx_text_width(t, what), tx = mx - (tw + (arrow != 0 ? 12 : 0)) / 2, ty = y + t->h + f->h + 3, ay = ty + t->h / 2;
+		gfx_text(t, tx + (i == 0 && arrow < 0 ? 12 : 0), ty, what, C_WH);
+		if (arrow != 0 && i == 0)
+			head(arrow > 0 ? tx + tw + 11 : tx, ay, 256 * arrow, 0, 8, C_WH);
+		else if (arrow != 0)
+			head(tx + tw + 8, ay - 4 * arrow, 0, -256 * arrow, 8, C_WH);
+	}
+	return y + h;
+}
+
+// The sky from above, north up, and who holds the antenna in its middle
+static void __attribute__((noinline)) above_draw(int cx, int cy, int r, const sky_t *s)
+{
+	const font_t *t = ui_layout.tiny;
+	int x, y, px = 0, py = 0, n = s->path.count > 1 ? 8 * (s->path.count - 1) : 0;
+	path_circle(cx, cy, r, ui_col.line);
+	path_circle(cx, cy, 2 * r / 3, ui_col.line);
+	path_circle(cx, cy, r / 3, ui_col.line);
+	gfx_hline(cx - r, cy, 2 * r + 1, ui_col.line);
+	gfx_vline(cx, cy - r, 2 * r + 1, ui_col.line);
+	gfx_text(t, cx - t->w / 2, cy - r - t->h, "N", C_WH);
+	gfx_text(t, cx - t->w / 2, cy + r + 1, "S", C_GR);
+	gfx_text(t, cx + r + 3, cy - t->h / 2, "E", C_GR);
+	gfx_text(t, cx - r - t->w - 2, cy - t->h / 2, "W", C_GR);
+	for (int k = 0; k <= n && n != 0; k++) {
+		curve(&s->path, k, r, &x, &y);
+		x = cx + (x + (x < 0 ? -2 : 2)) / 4;
+		y = cy + (y + (y < 0 ? -2 : 2)) / 4;
+		if (k > 0)
+			line2(px, py, x, y, k <= s->passed ? ui_col.line : C_GRN);
+		px = x;
+		py = y;
+	}
+	if (n != 0) {		// which way it goes, at its end
+		int bx, by;
+		curve(&s->path, n, r, &x, &y);
+		curve(&s->path, n - 5, r, &bx, &by);
+		int dx = x - bx, dy = y - by, ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy;
+		int len = ax > ay ? ax + 3 * ay / 8 : ay + 3 * ax / 8;	// the length to 7 percent
+		if (len != 0)
+			head(px, py, dx * 256 / len, dy * 256 / len, 9, C_GRN);
+	}
+	yagi(cx, cy, satellite_isin(s->az), -satellite_isin(s->az + 90), r - 9, C_OR);
+	sky_at(s->az, s->el, r, &x, &y);
+	gfx_fill(cx + x / 4 - 3, cy + y / 4 - 3, 7, 7, C_WH);
+}
+
+// The same antenna from the side, over the horizon
+static void __attribute__((noinline)) side_draw(int x0, int y0, int r, const sky_t *s)
+{
+	const font_t *t = ui_layout.tiny;
+	int px = x0 + r, py = y0, top = s->p.maximum_elevation_tenths / 10;
+	for (int d = 3; d <= 90; d += 3) {
+		int x = x0 + r * satellite_isin(d + 90) / 256, y = y0 - r * satellite_isin(d) / 256;
+		path_line(px, py, x, y, ui_col.line);
+		px = x;
+		py = y;
+	}
+	for (int d = 30; d <= 90; d += 30) {
+		int c = satellite_isin(d + 90), n = satellite_isin(d);
+		char txt[6];
+		sbuf_t b;
+		path_line(x0 + (r - 4) * c / 256, y0 - (r - 4) * n / 256, x0 + (r + 2) * c / 256, y0 - (r + 2) * n / 256, C_GR);
+		sb_init(&b, txt, sizeof txt);
+		sb_u32(&b, (uint32_t)d, 1);
+		if (d == 90)
+			gfx_text(t, x0 - t->w, y0 - r - t->h - 3, txt, C_GR);
+		else
+			gfx_text(t, x0 + (r + 4) * c / 256, y0 - (r + 4) * n / 256 - t->h + 3, txt, C_GR);
+	}
+	gfx_hline(x0 - 8, y0, gfx_width() - x0 + 8, C_GR);
+	int x = x0 + r * satellite_isin(top + 90) / 256, y = y0 - r * satellite_isin(top) / 256;
+	gfx_fill(x - 2, y - 3, 5, 7, C_GRN);
+	gfx_fill(x - 3, y - 2, 7, 5, C_GRN);
+	int c = satellite_isin(s->el + 90), n = satellite_isin(s->el);
+	yagi(x0, y0 - 2, c, -n, r - 12, C_OR);
+	gfx_fill(x0 + r * c / 256 - 3, y0 - r * n / 256 - 3, 7, 7, C_WH);
+}
+
+// Where it rises, where it is highest and where it sets
+static void __attribute__((noinline)) pass_draw(int y, const sky_t *s)
+{
+	const font_t *t = ui_layout.tiny;
+	char txt[16];
+	sbuf_t b;
+	int w = gfx_width(), x0, x1;
+	if (s->path.count < 2)
+		return;
+	sb_init(&b, txt, sizeof txt);
+	sb_heading(&b, satellite_path_azimuth(s->path.points[0]));
+	gfx_text(t, 4, y, txt, s->p.visible_now ? C_GR : C_WH);
+	x0 = 4 + gfx_text_width(t, txt);
+	sb_init(&b, txt, sizeof txt);
+	sb_heading(&b, satellite_path_azimuth(s->path.points[s->path.count - 1]));
+	right(t, w - 4, y, txt, C_GR);
+	x1 = w - 4 - gfx_text_width(t, txt);
+	sb_init(&b, txt, sizeof txt);
+	sb_str(&b, point_name(satellite_path_azimuth(s->path.points[s->top])));
+	sb_chr(&b, ' ');
+	sb_u32(&b, s->p.maximum_elevation_tenths / 10u, 1);
+	sb_str(&b, GLYPH_DEGREE " UP");
+	int tw = gfx_text_width(t, txt), x = (x0 + x1 - tw) / 2;
+	gfx_text(t, x, y, txt, C_GRN);
+	head((x0 + x) / 2 + 3, y + t->h / 2, 256, 0, 6, C_GRN);
+	head((x + tw + x1) / 2 + 3, y + t->h / 2, 256, 0, 6, C_GRN);
+}
+
 static void track_draw(void)
 {
 	const font_t *t = ui_layout.tiny, *s = ui_layout.small, *l = ui_layout.large;
 	const radio_view_t *v = ui_view();
-	radio_satellite_view_t p = { 0 };
-	satellite_path_view_t path = { 0 };
+	static sky_t sky;	// the UI task's stack is small
+	const radio_satellite_view_t *p = &sky.p;
 	satellite_record_brief_t rec;
 	char txt[28];
 	sbuf_t b;
 	int w = gfx_width();
-	bool on = ui_svc_satellite_view(&p) && p.tracking.tracking;
-	bool known = on && p.tracking.status != SATELLITE_TRACKING_UNAVAILABLE && p.tracking.status != SATELLITE_TRACKING_OFF;
-	ui_svc_satellite_path(&path);
+	memset(&sky, 0, sizeof sky);
+	bool on = ui_svc_satellite_view(&sky.p) && p->tracking.tracking;
+	bool known = on && p->tracking.status != SATELLITE_TRACKING_UNAVAILABLE && p->tracking.status != SATELLITE_TRACKING_OFF;
+	ui_svc_satellite_path(&sky.path);
 	str_copy(txt, sizeof txt, "FM");
 	if (v->ch.tx_tone.type == TONE_CTCSS) {
 		sb_init(&b, txt, sizeof txt);
-		sb_str(&b, "FM  TONE ");
+		sb_str(&b, "TONE ");
 		sb_tone(&b, &v->ch.tx_tone);
 	}
 	char name[20] = "";
-	if (ui_svc_satellite_pass_summary((uint8_t)ui_frame()->arg, &rec))
+	bool arm = false;
+	if (ui_svc_satellite_pass_summary((uint8_t)ui_frame()->arg, &rec)) {
 		str_copy(name, sizeof name, rec.name);
+		arm = (rec.flags & SATELLITE_RECORD_NEEDS_ARM) != 0;
+	}
 	ui_side_upper(name);
-	int y = top(name, txt, C_GR);
+	int y = top(name, txt, C_GR) - 2;
 	bool tx = v->state == RS_TX;
 	sb_init(&b, txt, sizeof txt);
 	sb_mhz(&b, tx ? v->ch.tx_hz : v->ch.rx_hz);
-	gfx_text(l, 6, y, txt, tx ? C_RED : C_WH);
+	gfx_text(l, 4, y, txt, tx ? C_RED : C_WH);
+	uint32_t other = ((tx ? v->ch.rx_hz : v->ch.tx_hz) + 500u) / 1000u;
+	right(t, w - 4, y + l->h / 2 - t->h, tx ? "RX" : "TX", C_GR);
+	sb_init(&b, txt, sizeof txt);
+	sb_u32(&b, other / 1000u, 1);
+	sb_chr(&b, '.');
+	sb_u32(&b, other % 1000u, 3);
+	right(t, w - 4, y + l->h / 2, txt, C_GR);
 	y += l->h;
-	sb_init(&b, txt, sizeof txt);
-	sb_str(&b, tx ? "RX " : "TX ");
-	sb_mhz(&b, tx ? v->ch.rx_hz : v->ch.tx_hz);
-	gfx_text(t, 6, y, txt, C_GR);
-	sb_init(&b, txt, sizeof txt);
-	sb_str(&b, "SQ ");
-	sb_u32(&b, v->squelch, 1);
-	right(t, w - 5, y, txt, C_GR);
-	y += t->h + 3;
-	gfx_fill(0, y, w, s->h + 4, C_PN);
+	gfx_fill(0, y, w, s->h + 2, C_PN);
 	if (!known) {
-		gfx_text(s, 6, y + 2, on ? "NO POSITION OR TIME" : "NOT TRACKING", C_RED);
+		gfx_text(s, 4, y + 1, on ? "NO POSITION OR TIME" : "NOT TRACKING", C_RED);
 	} else {
-		color_t c = p.visible_now ? C_GRN : C_WH;
 		sb_init(&b, txt, sizeof txt);
-		if (!p.valid) {
+		if (!p->valid) {
 			sb_str(&b, "PREDICTING");
 		} else {
-			sb_str(&b, p.visible_now ? "SETS " : "RISES ");
-			if (p.visible_now && !p.los_known)
+			sb_str(&b, p->visible_now ? "SETS " : "RISES ");
+			if (p->visible_now && !p->los_known)
 				sb_str(&b, "--");
 			else
-				sb_span(&b, p.visible_now ? p.los_in_s : p.aos_in_s);
+				sb_span(&b, p->visible_now ? p->los_in_s : p->aos_in_s);
 		}
-		gfx_text(s, 6, y + 2, txt, c);
-		sb_init(&b, txt, sizeof txt);
-		if (p.visible_now) {
-			sb_str(&b, "AZ ");
-			sb_u32(&b, path.azimuth_deg, 1);
-			sb_str(&b, " EL ");
-			sb_u32(&b, p.elevation_tenths > 0 ? (uint32_t)p.elevation_tenths / 10u : 0u, 1);
-		} else if (p.valid) {
-			sb_str(&b, "MAX ");
-			sb_u32(&b, p.maximum_elevation_tenths / 10u, 1);
+		gfx_text(s, 4, y + 1, txt, p->visible_now ? C_GRN : C_WH);
+		if (p->valid) {
+			sb_init(&b, txt, sizeof txt);
+			sb_str(&b, "TOP ");
+			sb_u32(&b, p->maximum_elevation_tenths / 10u, 1);
 			sb_str(&b, GLYPH_DEGREE);
+			if (p->visible_now && p->maximum_in_s != 0) {
+				sb_chr(&b, ' ');
+				sb_span(&b, p->maximum_in_s);
+			}
+			right(t, w - 4, mid(y, s->h + 2, t), txt, C_GR);
 		}
-		right(t, w - 5, mid(y, s->h + 4, t), txt, c);
 	}
-	y += s->h + 8;
-	if (known && p.valid)
-		ui_satellite_path(y, &p, &path);
-	bottom(rec.name_length != 0 && strncmp(rec.name, "SO-50", 5) == 0 ? "P1/P2 SQUELCH  HOLD OK: ARM" : "P1/P2 SQUELCH  BACK");
+	y += s->h + 4;
+	if (known && p->valid) {
+		sky_read(&sky);
+		y = aim_draw(y, &sky) + 3;
+		int foot = ui_layout.hint_y - t->h - 2, r = (foot - y - 2 * t->h - 1) / 2;
+		r = r > 48 ? 48 : r;
+		int cx = r + t->w + 4, cy = foot - t->h - r - 1, sx = cx + r + t->w + 14, sr = w - sx - t->w - 6;
+		// Below DIRECTION the sky from above, below TILT the antenna from the side
+		sr = cy + r - y - t->h - 3 < sr ? cy + r - y - t->h - 3 : sr;
+		above_draw(cx, cy, r, &sky);
+		side_draw(sx, cy + r, sr, &sky);
+		pass_draw(foot, &sky);
+	}
+	sb_init(&b, txt, sizeof txt);
+	sb_str(&b, arm ? "SQUELCH " : "P1/P2 SQUELCH ");
+	sb_u32(&b, v->squelch, 1);
+	sb_str(&b, arm ? "  HOLD OK: ARM" : "  BACK");
+	bottom(txt);
 }
 
 static bool track_key(const input_event_t *ev)
