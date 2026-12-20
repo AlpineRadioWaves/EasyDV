@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.1
+
+- The radio remembers the volume of 10 stations. P1 and P2 while one is heard make it quieter or louder, in 3 dB steps up
+  to 12 dB, and it is like that every time it is heard: by the ID in DMR, NXDN and P25, by the call sign in DSTAR, M17 and
+  YSF. SET > STATION VOL lists them, OK deletes one.
+- MIC GAIN in SET is a page with a step for every mode, 1 to 9, and works in FM too. Steps of 3 dB, the top two are +12 and
+  +18 dB; 5 is normal. OK tests the microphone without transmitting. A MIC GAIN set before goes to every digital mode.
+
 ## 0.10.1
 
 - Tracking a satellite shows where to point the antenna: DIRECTION with the compass point, TILT with the angle, and which
