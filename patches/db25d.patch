@@ -1859,7 +1859,7 @@ index 7d5d0095d..e0fe3288b 100644
  		return;
  	}
 diff --git a/core/ui/ui_side.c b/core/ui/ui_side.c
-index 871817e30..dc7558e32 100644
+index 871817e30..622107002 100644
 --- a/core/ui/ui_side.c
 +++ b/core/ui/ui_side.c
 @@ -37,7 +37,16 @@
@@ -1879,18 +1879,19 @@ index 871817e30..dc7558e32 100644
  #define HOLD_MS		700u	// after a mode change: the view may still show the old frequency
  #define TAP_MS		1000u	// the same key again within this time types its next letter
  #define STORE_MS	5000u	// quiet this long before the modes' values are written
-@@ -111,6 +120,10 @@ static struct {
+@@ -111,6 +120,11 @@ static struct {
  	int16_t test_level;	// its last reading, hal_radio_t.mic_test's
  	uint32_t test_ms, test_at, loud_ms;	// when it began, was read, was too loud
  	bool pending;		// the radio is not on nav's mode yet
 +	bool wheel;		// the small panel: the menu is over the page, WHEEL_MS after its last step
 +	bool edit;		// the small panel, Setup: the knob changes the row's value
 +	bool sql;		// the small panel: FM's squelch on a page of its own (VOL held)
++	bool zpick;		// the small panel: ZONES opened by the knob's press on Home; OK goes to the zone and Home
 +	uint32_t sql_ms;	// its last use
  	bool typing;
  	bool loaded, changed;
  	uint8_t len;
-@@ -200,7 +213,18 @@ static const char *mode_name(const channel_t *ch)
+@@ -200,7 +214,18 @@ static const char *mode_name(const channel_t *ch)
  
  static const uint8_t *page_fields(const radio_view_t *v)
  {
@@ -1910,7 +1911,7 @@ index 871817e30..dc7558e32 100644
  }
  
  // FM RADIO or AIR BAND: a frequency and the stations, beside the radio's own channel
-@@ -257,6 +281,7 @@ static void close_all(void)
+@@ -257,6 +282,7 @@ static void close_all(void)
  	sd.text[0] = 0;
  	sd.tap = 0;
  	sd.list = LIST_NONE;
@@ -1918,7 +1919,7 @@ index 871817e30..dc7558e32 100644
  }
  
  static void changed(void)
-@@ -575,7 +600,7 @@ static void fm_save(const radio_view_t *v)
+@@ -575,7 +601,7 @@ static void fm_save(const radio_view_t *v)
  		memmove(fm_row((uint8_t)(i + 1u)), fm_row(i), (size_t)(n - i) * fm_row_len());
  		fm_row(i)[0] = (uint8_t)f;
  		fm_row(i)[1] = (uint8_t)(f >> 8);
@@ -1927,7 +1928,15 @@ index 871817e30..dc7558e32 100644
  		fm_table()[1]++;
  		stations_store();
  		if (sd.air) {
-@@ -1138,6 +1163,7 @@ void ui_side_menu_step(int dir)
+@@ -1127,6 +1153,7 @@ static void power_key(const radio_view_t *v)
+ void ui_side_menu_step(int dir)
+ {
+ 	close_all();
++	sd.zpick = false;	// the wheel's ZONES opens the zone's channels
+ 	sd.keys = false;
+ 	sd.page = 0;
+ 	sd.cur = 0;
+@@ -1138,6 +1165,7 @@ void ui_side_menu_step(int dir)
  	}
  	sd.pending = sd.nav < SIDE_MODES;
  	sd.nav_ms = sd.now;
@@ -1935,7 +1944,7 @@ index 871817e30..dc7558e32 100644
  	ui_dirty();
  }
  
-@@ -2206,6 +2232,11 @@ static void list_take(const radio_view_t *v)
+@@ -2206,6 +2234,11 @@ static void list_take(const radio_view_t *v)
  
  // --- keys ---
  
@@ -1947,12 +1956,18 @@ index 871817e30..dc7558e32 100644
  static void select_key(const radio_view_t *v)
  {
  	if (sd.typing) {
-@@ -2216,6 +2247,23 @@ static void select_key(const radio_view_t *v)
+@@ -2216,12 +2249,46 @@ static void select_key(const radio_view_t *v)
  		list_take(v);
  		return;
  	}
-+	if (ui_side_small() && sd.nav < SIDE_MODES && !radio_page(v)) {	// Home, then each value on a page of its own
-+		move(v, 1);
++	if (ui_side_small() && sd.nav < SIDE_MODES && !radio_page(v)) {
++		if (sd.cur == 0 && codeplug_zone_count() != 0) {	// Home: the zones, the knob picks one
++			sd.nav = NAV_ZONES;
++			sd.cur = v->zone_index < codeplug_zone_count() ? v->zone_index : 0;
++			sd.zpick = true;
++		} else {
++			move(v, 1);		// a value's page: the next one, as P3
++		}
 +		return;
 +	}
 +	if (small_setup() && sd.page != 0) {	// MIC GAIN, STATION VOL: OK lets the knob change the row
@@ -1971,7 +1986,25 @@ index 871817e30..dc7558e32 100644
  	if (sd.nav == NAV_ZONES) {
  		if (v->vfo)
  			radio_req_vfo(false);
-@@ -2272,6 +2320,13 @@ static void select_key(const radio_view_t *v)
+ 		zone_enter(sd.cur);
+-		sd.cur = 0;
+ 		sd.src = 0;
++		if (sd.zpick) {		// the knob's zone pick: that zone, and Home
++			char name[CODEPLUG_NAME_LEN + 1];
++			if (codeplug_zone_name(sd.cur, name)) {
++				ui_side_upper(name);
++				toast2("ZONE ", name);
++			}
++			sd.zpick = false;
++			sd.nav = NONE;		// Home of the mode the zone's channel has (small_draw)
++			sd.cur = 0;
++			return;
++		}
++		sd.cur = 0;
+ 		sd.nav = NAV_CHAN;
+ 		return;
+ 	}
+@@ -2272,6 +2339,13 @@ static void select_key(const radio_view_t *v)
  
  static void hold_select(const radio_view_t *v)
  {
@@ -1985,7 +2018,7 @@ index 871817e30..dc7558e32 100644
  	if (sd.nav >= SIDE_MODES || sd.pending)
  		return;
  	if (sd.typing)
-@@ -2306,6 +2361,8 @@ static void back_key(const radio_view_t *v)
+@@ -2306,6 +2380,8 @@ static void back_key(const radio_view_t *v)
  			sd.text[--sd.len] = 0;
  		if (sd.len == 0 || (field() == F_SHIFT && sd.len == 1))
  			close_all();
@@ -1994,7 +2027,15 @@ index 871817e30..dc7558e32 100644
  	} else if (sd.list != LIST_NONE) {
  		sd.list = LIST_NONE;
  	} else if (ui_st.banner.kind != UI_BANNER_NONE) {
-@@ -2343,11 +2400,15 @@ static void move(const radio_view_t *v, int dir)
+@@ -2327,6 +2403,7 @@ static void back_key(const radio_view_t *v)
+ 	} else if (sd.nav >= SIDE_MODES) {
+ 		sd.nav = mode_nav(v->ch.mode);
+ 		sd.cur = 0;
++		sd.zpick = false;
+ 	} else if (radio_page(v)) {
+ 		fm_off(v);
+ 	} else {
+@@ -2343,11 +2420,15 @@ static void move(const radio_view_t *v, int dir)
  	}
  	if (sd.typing)
  		commit(v);
@@ -2010,7 +2051,7 @@ index 871817e30..dc7558e32 100644
  // Holding #: the talk target is the DMR page's
  bool ui_side_talk_page(void)
  {
-@@ -2440,10 +2501,67 @@ bool ui_side_dual_key(const radio_view_t *v, const input_event_t *ev)
+@@ -2440,10 +2521,67 @@ bool ui_side_dual_key(const radio_view_t *v, const input_event_t *ev)
  }
  #endif
  
@@ -2078,7 +2119,7 @@ index 871817e30..dc7558e32 100644
  	if (sd.pending && ev->action != ACT_MENU_UP && ev->action != ACT_MENU_DOWN)
  		settle(v);
  	if (ev->action >= ACT_DIGIT_0 && ev->action <= ACT_DIGIT_9) {
-@@ -2501,7 +2619,7 @@ bool ui_side_key(const radio_view_t *v, const input_event_t *ev)
+@@ -2501,7 +2639,7 @@ bool ui_side_key(const radio_view_t *v, const input_event_t *ev)
  			ui_svc_scan_next();
  			return true;
  		}
@@ -2087,7 +2128,7 @@ index 871817e30..dc7558e32 100644
  			move(v, dir);
  			return true;
  		}
-@@ -2686,6 +2804,10 @@ void ui_side_tick(const radio_view_t *v, uint32_t now_ms)
+@@ -2686,6 +2824,10 @@ void ui_side_tick(const radio_view_t *v, uint32_t now_ms)
  		close_all();
  		ui_dirty();
  	}
@@ -2098,7 +2139,7 @@ index 871817e30..dc7558e32 100644
  	meter_tick(v, now_ms);
  	level_tick(v, now_ms);
  	{
-@@ -2813,7 +2935,7 @@ bool ui_side_on(const radio_view_t *v)
+@@ -2813,7 +2955,7 @@ bool ui_side_on(const radio_view_t *v)
  
  bool ui_side_look(const radio_view_t *v)
  {
@@ -2107,7 +2148,7 @@ index 871817e30..dc7558e32 100644
  }
  
  // --- drawing ---
-@@ -2851,8 +2973,14 @@ static void text_right(const font_t *f, int x1, int y, const char *s, color_t c)
+@@ -2851,8 +2993,14 @@ static void text_right(const font_t *f, int x1, int y, const char *s, color_t c)
  	gfx_text(f, x1 - gfx_text_width(f, s), y, s, c);
  }
  
@@ -2122,7 +2163,7 @@ index 871817e30..dc7558e32 100644
  	const font_t *f = ui_layout.small;
  	int w = gfx_width();
  	bool wait = sd.pending && v->ch.mode != nav_mode[sd.nav < SIDE_MODES ? sd.nav : 0];
-@@ -2991,7 +3119,7 @@ static void draw_freq(const radio_view_t *v, int y, int h)
+@@ -2991,7 +3139,7 @@ static void draw_freq(const radio_view_t *v, int y, int h)
  	if (sd.air) {
  		sb_str(&b, air_wide() ? "# STEP 25 KHZ" : "# STEP 8.33 KHZ");
  	} else if (v->bcast) {
@@ -2131,7 +2172,7 @@ index 871817e30..dc7558e32 100644
  	} else if (v->am) {
  		sb_str(&b, "RECEIVE ONLY");
  	} else {
-@@ -3249,8 +3377,12 @@ static const char *key_fn_text(uint8_t row)
+@@ -3249,8 +3397,12 @@ static const char *key_fn_text(uint8_t row)
  		[KEYFN_SCAN_SKIP] = "SCAN SKIP", [KEYFN_MONITOR_TOGGLE] = "MONITOR", [KEYFN_DGID_UP] = "DG-ID +",
  		[KEYFN_DGID_DOWN] = "DG-ID -", [KEYFN_TALKAROUND] = "TALKAROUND", [KEYFN_BCAST_FM] = "FM RADIO",
  	};
@@ -2144,7 +2185,7 @@ index 871817e30..dc7558e32 100644
  	int32_t fn = ui_svc_setting_get((uint8_t)(UI_SET_KEY_FIRST + row));
  	if (key_fixed(row) || fn == KEYFN_DEFAULT)
  		return row < sizeof def / sizeof def[0] ? def[row] : "DEFAULT";
-@@ -3260,7 +3392,10 @@ static const char *key_fn_text(uint8_t row)
+@@ -3260,7 +3412,10 @@ static const char *key_fn_text(uint8_t row)
  // --- holding 5: what every key does when it is held ---
  
  static const struct { const char *key, *what; } held[] = {
@@ -2156,7 +2197,7 @@ index 871817e30..dc7558e32 100644
  #if CONFIG_MONITOR_SCAN
  	{ "3", "FREQUENCY SCAN" },
  #endif
-@@ -3268,12 +3403,28 @@ static const struct { const char *key, *what; } held[] = {
+@@ -3268,12 +3423,28 @@ static const struct { const char *key, *what; } held[] = {
  #if CONFIG_SATELLITE_TLE
  	{ "9", "SATELLITES" },
  #endif
@@ -2186,7 +2227,7 @@ index 871817e30..dc7558e32 100644
  	const font_t *f = ui_layout.tiny;
  	const radio_view_t *v = ui_view();
  	int w = gfx_width(), n = (int)HELD_ROWS + key_rows() / 2;
-@@ -3306,6 +3457,14 @@ static bool held_key(const input_event_t *ev)
+@@ -3306,6 +3477,14 @@ static bool held_key(const input_event_t *ev)
  {
  	if (ev->gesture == GESTURE_REPEAT)
  		return true;
@@ -2201,7 +2242,7 @@ index 871817e30..dc7558e32 100644
  	if (ev->action >= ACT_DIGIT_0 && ev->action <= ACT_DIGIT_9) {
  		ui_go_home();
  		if (ev->gesture == GESTURE_LONG && ev->action != ACT_DIGIT_5)
-@@ -3685,6 +3844,10 @@ static void draw_toast(int y1, int foot)
+@@ -3685,6 +3864,10 @@ static void draw_toast(int y1, int foot)
  
  void __attribute__((noinline)) ui_side_draw(const radio_view_t *v)
  {
@@ -2212,7 +2253,7 @@ index 871817e30..dc7558e32 100644
  	int h = gfx_height();
  	int top = ui_layout.small->h + 4, foot = ui_layout.tiny->h + 2, y1 = h - foot;
  	gfx_clear(C_BK);
-@@ -3742,12 +3905,20 @@ void __attribute__((noinline)) ui_side_draw(const radio_view_t *v)
+@@ -3742,12 +3925,20 @@ void __attribute__((noinline)) ui_side_draw(const radio_view_t *v)
  // The arrows walk the 3 by 3 tiles; each edge leads to the other side
  void ui_side_quick_move(uint8_t *focus, int dx, int dy)
  {
@@ -2233,7 +2274,7 @@ index 871817e30..dc7558e32 100644
  	const font_t *lf = ui_layout.tiny;
  	int w = gfx_width(), h = gfx_height();
  	int top = ui_layout.small->h + 4, foot = lf->h + 2, y1 = h - foot;
-@@ -3881,6 +4052,48 @@ void ui_side_boot_bar(uint32_t left, uint32_t total)
+@@ -3881,6 +4072,48 @@ void ui_side_boot_bar(uint32_t left, uint32_t total)
  	gfx_clip_off();
  }
  
@@ -2282,7 +2323,7 @@ index 871817e30..dc7558e32 100644
  void __attribute__((noinline)) ui_side_splash(const char *board_name, const char *version, const char *line1, const char *line2)
  {
  	const font_t *f = ui_layout.small, *s = ui_layout.tiny;
-@@ -3889,6 +4102,10 @@ void __attribute__((noinline)) ui_side_splash(const char *board_name, const char
+@@ -3889,6 +4122,10 @@ void __attribute__((noinline)) ui_side_splash(const char *board_name, const char
  	int w = gfx_width(), h = gfx_height(), x0 = (w - 220) / 2;
  	bool hints = splash_hints;
  	gfx_clear(C_BK);
@@ -9501,10 +9542,10 @@ index 000000000..44efebde3
 +#endif
 diff --git a/tests/host/uiSideDb25dTest.c b/tests/host/uiSideDb25dTest.c
 new file mode 100644
-index 000000000..e01c940df
+index 000000000..4d91b1d46
 --- /dev/null
 +++ b/tests/host/uiSideDb25dTest.c
-@@ -0,0 +1,166 @@
+@@ -0,0 +1,170 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// Copyright (c) 2026 OE4JHW (EasyDV)
 +// The side menu Home on the DB25-D's 160x128 panel, worked with the knob, the front keys and the hand mic, which has no
@@ -9533,18 +9574,18 @@ index 000000000..e01c940df
 +	  "expect:vfo=0" },
 +	{ "type a frequency on the mic", "menu+ menu+ wait:1500 4 3 8 9 5 ok wait:100 expect:freq=438950000 expect:txfreq=431350000 "
 +	  "wait:4000 expect:shows=431.35000" },
-+	{ "OK goes from value to value and home", "expect:shows=TG_3100 ok expect:shows=SHIFT ok expect:shows=TIMESLOT ok expect:shows=TALKGROUP ok "
++	{ "P3, then OK, go from value to value and home", "expect:shows=TG_3100 down expect:shows=SHIFT ok expect:shows=TIMESLOT ok expect:shows=TALKGROUP ok "
 +	  "expect:shows=COLOR_CODE ok expect:shows=LISTEN ok expect:shows=A_CH3" },
 +	{ "P3 does the same, Back goes home", "down down expect:shows=TIMESLOT back expect:shows=A_CH3" },
-+	{ "the knob changes the value shown", "ok ok enc+ wait:100 expect:ts=2 expect:shows=TS_2" },
-+	{ "a talkgroup typed", "ok ok ok 2 3 2 ok wait:100 expect:talk=232 expect:shows=TALKGROUP" },
-+	{ "the knob steps the shift", "menu+ menu+ wait:1500 4 4 2 1 ok ok enc+ enc+ wait:100 expect:shows=-5.000 expect:shows=TX_437.10000 "
++	{ "the knob changes the value shown", "down ok enc+ wait:100 expect:ts=2 expect:shows=TS_2" },
++	{ "a talkgroup typed", "down ok ok 2 3 2 ok wait:100 expect:talk=232 expect:shows=TALKGROUP" },
++	{ "the knob steps the shift", "menu+ menu+ wait:1500 4 4 2 1 ok down enc+ enc+ wait:100 expect:shows=-5.000 expect:shows=TX_437.10000 "
 +	  "long:ctx wait:100 expect:shows=+5.000 expect:txfreq=447100000" },
 +	{ "holding * opens quick settings, no lock", "long:quick wait:100 expect:shows=QUICK expect:shows=2_TIMESLOT" },
 +	{ "quick settings with the knob", "quick 9 wait:100 expect:hides=SETTINGS wait:100 back back wait:100 expect:hides=OK_SETS" },
 +	{ "holding # on FM: reverse", "menu+ menu+ wait:1500 4 3 8 9 5 ok wait:100 long:ctx expect:toast=REVERSE_ON" },
 +	{ "holding # on DMR: whom to call", "long:ctx wait:200 expect:shows=TALK_TO" },
-+	{ "holding * on the NAC: A to F", "menu- menu- menu- menu- menu- wait:1500 expect:mode=p25 ok ok 2 9 "
++	{ "holding * on the NAC: A to F", "menu- menu- menu- menu- menu- wait:1500 expect:mode=p25 down ok 2 9 "
 +	  "long:quick long:quick long:quick ok expect:aircode=29C" },
 +	{ "the held keys scroll", "long:5 wait:100 expect:shows=RECENT_CALLS expect:hides=TONE enc+ enc+ enc+ enc+ enc+ enc+ enc+ enc+ enc+ "
 +	  "wait:100 expect:shows=TONE expect:hides=RECENT_CALLS back wait:100 expect:shows=A_CH3" },
@@ -9554,7 +9595,7 @@ index 000000000..e01c940df
 +	{ "A and B", "menu+ menu+ wait:1500 4 3 3 5 ok wait:900 long:8 wait:900 expect:shows=VFO_B long:8 wait:900 expect:shows=VFO_A "
 +	  "expect:freq=433500000" },
 +	{ "a digital call fills the screen", "rx:9991234,91,g wait:300 expect:shows=TG_91 expect:hides=A_CH3" },
-+	{ "not over a value that is open", "ok ok rx:9991234,91,g wait:300 expect:shows=TIMESLOT" },
++	{ "not over a value that is open", "down ok rx:9991234,91,g wait:300 expect:shows=TIMESLOT" },
 +	{ "how strong FM comes in", "menu+ menu+ wait:1500 level:-75 wait:300 expect:shows=S9+18" },
 +	{ "the needle", "wait:900 long:6 level:-78 wait:2000 expect:shows=S9+15" },
 +	{ "setup: the knob walks, OK opens, the knob changes", "menu- wait:1500 enc+ enc+ enc+ enc+ enc+ ok expect:shows=LIGHT enc- wait:100 "
@@ -9562,6 +9603,10 @@ index 000000000..e01c940df
 +	{ "setup: a number typed", "menu- wait:1500 enc+ 2 3 2 expect:shows=232 expect:shows=OK:_DONE" },
 +	{ "the keys page", "menu- wait:1500 enc+ enc+ enc+ enc+ ok expect:shows=P1_HOLD ok expect:toast=FIXED:_SIDE_MENU enc+ ok enc+ wait:100 "
 +	  "expect:shows=P1_HOLD back back back wait:100 expect:shows=A_CH3" },
++	{ "the knob's press on Home: the zones", "ok wait:100 expect:shows=ZONES expect:shows=1/3 enc+ ok wait:900 expect:zone=1 "
++	  "expect:toast=ZONE_SIMPLEX expect:hides=ZONES" },
++	{ "back leaves the zones as they were", "ok enc+ back wait:300 expect:zone=0 expect:hides=ZONES" },
++	{ "the wheel's ZONES still opens the channels", "ok back menu- menu- wait:1500 ok wait:100 expect:shows=BASE_REPEATER" },
 +	{ "dual watch", "menu+ menu+ wait:1500 4 3 3 5 ok wait:900 long:back wait:900 quick 7 wait:400 expect:shows=DUAL" },
 +};
 +
@@ -9644,7 +9689,7 @@ index 000000000..e01c940df
 +		{ "SAVE IN ZONE", "4 3 8 9 5 ok wait:4000 long:ok ok" }, { "LIGHT", "theme:light" }, { "SETTINGS", "quick 0" },
 +		{ "TALK TO", "long:ctx" }, { "HOLD KEY", "long:5" }, { "METER", "wait:900 long:6 level:-60 wait:4000" },
 +		{ "QUICK", "quick" }, { "QUICK FM", "menu+ menu+ wait:1500 quick" }, { "KEYS", "menu- wait:1500 down down down down ok" },
-+		{ "WHEEL", "menu-" }, { "SHIFT", "ok" }, { "TALKGROUP", "ok ok ok" }, { "TYPING", "ok ok ok 1 2 3 4 5 6 7 8" },
++		{ "WHEEL", "menu-" }, { "SHIFT", "down" }, { "TALKGROUP", "down ok ok" }, { "TYPING", "down ok ok 1 2 3 4 5 6 7 8" }, { "ZONE PICK", "ok" },
 +		{ "CALL", "rx:9991234,91,g wait:300" }, { "CALLSIGN", "menu- wait:1500 ok" }, { "RECENT", "rx:9991234,91,g wait:300 long:0" },
 +		{ "DISPLAY", "quick 0 2" }, { "VOLUME", "volkey" },
 +		{ "DUAL", "menu+ menu+ wait:1500 4 3 3 5 ok wait:900 long:back wait:900 quick 7 wait:4000" },

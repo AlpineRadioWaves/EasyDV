@@ -18,6 +18,8 @@ RadioFoundry's installer the first time, then Update in this site's web flasher 
   VOL are lists, OK lets the knob change a row, holding OK deletes a station. The knob on Home sets the volume of the
   station heard (by ID or call sign), the call screen shows it. Under PTT the knob sets the mic gain of the mode on the
   air (`core/ui/ui_app.c`), with no beep
+- The knob's press on Home opens ZONES: turn to a zone, press to go there and back to Home (Back leaves it); on a
+  value's page the press is the next value, as P3
 - VOL held opens FM's squelch on a page of its own (the knob or a digit sets it, OK, B/E or VOL closes it, 6 s
   without a turn too); SQUELCH is no longer among the values P3 walks on the small panel
 - FM's mic gain on the BK4819 main chip: register 0x7D bits 4:0, 0.5 dB a step around the stock 10
