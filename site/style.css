@@ -166,3 +166,11 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--or2); outline-o
 .fl .c7-top .rt-pic { --rt-h: 210px; max-width: 190px; }
 .fl .c7-top .rt-caption { font-size: 12px; }
 @media (max-width: 760px) { .fl .c7-top { grid-template-columns: 1fr; } .fl .c7-top .radio-top { max-width: 200px; margin: 0 auto; } }
+/* the DB25-D's landscape screens */
+.shots.shots-wide img { width: 210px; height: auto; max-width: none; aspect-ratio: 5 / 4; }
+@media (max-width: 700px) { .shots.shots-wide img { width: 30%; } }
+.gallery.gallery-wide { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+.gallery.gallery-wide img, .steps-wide img { width: 100%; max-width: 320px; height: auto; aspect-ratio: 5 / 4; }
+.keys3 td:first-child { white-space: nowrap; }
+.keys3 .kt-h th { text-align: left; color: var(--or); padding-top: 14px; font-size: 14px; }
+.keys3 td:nth-child(3) { color: var(--mut); }

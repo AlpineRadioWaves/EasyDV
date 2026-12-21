@@ -6,7 +6,7 @@
 <title>EasyDV</title>
 <meta name="description" content="EasyDV: multimode firmware for the Baofeng DM-32UV and the Radioddity DB25-D PRO. DMR, D-STAR, FM, M17, NXDN, P25 and YSF without programming. With web flasher.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%226%22 fill=%22%23ff8a0a%22/%3E%3Ctext x=%2216%22 y=%2222%22 font-family=%22Arial%22 font-weight=%22bold%22 font-size=%2215%22 text-anchor=%22middle%22%3EDV%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="site/style.css?v=10">
+<link rel="stylesheet" href="site/style.css?v=11">
 <link rel="stylesheet" href="site/codeplug.css?v=2">
 <link rel="stylesheet" href="flasher/css/flasher.css?v=2">
 </head>
@@ -30,7 +30,16 @@
 </header>
 
 <!-- ======================================================== overview -->
-<section id="t-home" class="tab narrow">
+<section id="t-home" class="tab mid fl-wide">
+ <div class="fl-layout">
+  <aside class="fl-radios" data-side data-note="side_note">
+    <div class="fl-radios-h" data-t="fl_side"></div>
+    <div class="fl-radio-list"></div>
+    <p class="fl-radios-note" data-t="side_note"></p>
+  </aside>
+  <div class="fl-main">
+  <div data-radio="dm32">
+
   <div class="hero">
     <div>
       <h2>EasyDV</h2>
@@ -68,6 +77,46 @@
       <ul><li data-t="l1"></li><li data-t="l2"></li><li data-t="l3"></li></ul>
     </div>
   </div>
+  </div>
+  <div data-radio="db25d" hidden>
+  <div class="hero">
+    <div>
+      <h2>EasyDV <span class="mut">Radioddity DB25-D PRO</span></h2>
+      <p data-t="db_intro"></p>
+      <p class="buttons">
+        <a class="btn" href="#flasher" data-t="tab_flash"></a>
+        <a class="btn ghost" id="dl-db25d" href="firmware/easydv-db25d-0.3.0.bin" download data-t="dl"></a>
+      </p>
+      <p class="mut" id="version-db25d"></p>
+    </div>
+    <div class="shots shots-wide">
+      <img src="docs/images/db25d/home.png?v=1" alt="EasyDV, DMR" width="480" height="384">
+      <img src="docs/images/db25d/wheel.png?v=1" alt="EasyDV, menu" width="480" height="384">
+      <img src="docs/images/db25d/call.png?v=1" alt="EasyDV, call" width="480" height="384">
+    </div>
+  </div>
+  <div class="card warn">
+    <h2 data-t="warn_h"></h2>
+    <p data-t="warn"></p>
+  </div>
+  <div class="card">
+    <h2 data-t="feat_h"></h2>
+    <ul class="feat">
+      <li data-t="db_f1"></li><li data-t="db_f2"></li><li data-t="db_f3"></li>
+      <li data-t="db_f4"></li><li data-t="db_f5"></li><li data-t="db_f6"></li>
+    </ul>
+  </div>
+  <div class="grid2">
+    <div class="card">
+      <h2 data-t="start_h"></h2>
+      <ol><li data-t="db_s1"></li><li data-t="db_s2"></li><li data-t="db_s3"></li><li data-t="db_s4"></li></ol>
+    </div>
+    <div class="card">
+      <h2 data-t="limits_h"></h2>
+      <ul><li data-t="db_l1"></li><li data-t="db_l2"></li><li data-t="db_l3"></li></ul>
+    </div>
+  </div>
+  </div>
   <div class="card">
     <h2 data-t="more_h"></h2>
     <ul class="links">
@@ -77,10 +126,21 @@
       <li><a href="https://youtube.com/@AH6UN_OE4JHW">YouTube: @AH6UN_OE4JHW</a></li>
     </ul>
   </div>
+  </div>
+ </div>
 </section>
 
 <!-- ======================================================== operation -->
-<section id="t-use" class="tab narrow" hidden>
+<section id="t-use" class="tab mid fl-wide" hidden>
+ <div class="fl-layout">
+  <aside class="fl-radios" data-side data-note="side_note">
+    <div class="fl-radios-h" data-t="fl_side"></div>
+    <div class="fl-radio-list"></div>
+    <p class="fl-radios-note" data-t="side_note"></p>
+  </aside>
+  <div class="fl-main">
+  <div data-radio="dm32">
+
   <div class="card">
     <h2 data-t="modes_h"></h2>
     <p data-t="modes"></p>
@@ -165,14 +225,65 @@
       <figure><img src="docs/images/save-zone.png?v=18" alt="" loading="lazy" width="440" height="620"><figcaption data-t="save_3"></figcaption></figure>
     </div>
   </div>
+  </div>
+  <div data-radio="db25d" hidden>
+  <div class="card">
+    <h2 data-t="modes_h"></h2>
+    <p data-t="dbu_modes"></p>
+    <div class="gallery gallery-wide">
+      <figure><img src="docs/images/db25d/home.png?v=1" alt="" loading="lazy" width="480" height="384"><figcaption>DMR</figcaption></figure><figure><img src="docs/images/db25d/dstar.png?v=1" alt="" loading="lazy" width="480" height="384"><figcaption>DSTAR</figcaption></figure><figure><img src="docs/images/db25d/fm.png?v=1" alt="" loading="lazy" width="480" height="384"><figcaption>FM</figcaption></figure><figure><img src="docs/images/db25d/m17.png?v=1" alt="" loading="lazy" width="480" height="384"><figcaption>M17</figcaption></figure><figure><img src="docs/images/db25d/nxdn.png?v=1" alt="" loading="lazy" width="480" height="384"><figcaption>NXDN</figcaption></figure><figure><img src="docs/images/db25d/p25.png?v=1" alt="" loading="lazy" width="480" height="384"><figcaption>P25</figcaption></figure><figure><img src="docs/images/db25d/ysf.png?v=1" alt="" loading="lazy" width="480" height="384"><figcaption>YSF</figcaption></figure><figure><img src="docs/images/db25d/wheel.png?v=1" alt="" loading="lazy" width="480" height="384"><figcaption>MENU (P1 / P2)</figcaption></figure><figure><img src="docs/images/db25d/value.png?v=1" alt="" loading="lazy" width="480" height="384"><figcaption>VALUE (OK)</figcaption></figure><figure><img src="docs/images/db25d/chan.png?v=1" alt="" loading="lazy" width="480" height="384"><figcaption>CHANNELS</figcaption></figure><figure><img src="docs/images/db25d/zones.png?v=1" alt="" loading="lazy" width="480" height="384"><figcaption>ZONES</figcaption></figure><figure><img src="docs/images/db25d/setup.png?v=1" alt="" loading="lazy" width="480" height="384"><figcaption>SETUP</figcaption></figure><figure><img src="docs/images/db25d/quick.png?v=1" alt="" loading="lazy" width="480" height="384"><figcaption>QUICK (TONE)</figcaption></figure><figure><img src="docs/images/db25d/call.png?v=1" alt="" loading="lazy" width="480" height="384"><figcaption>CALL</figcaption></figure><figure><img src="docs/images/db25d/meter.png?v=1" alt="" loading="lazy" width="480" height="384"><figcaption>S METER (6 hold)</figcaption></figure><figure><img src="docs/images/db25d/recent.png?v=1" alt="" loading="lazy" width="480" height="384"><figcaption>RECENT (0 hold)</figcaption></figure>
+    </div>
+  </div>
+  <div class="card">
+    <h2 data-t="keys_h"></h2>
+    <table class="keys keys3">
+      <tr class="kt-h"><th data-t="kt_front"></th><th data-t="kt_short"></th><th data-t="kt_long"></th></tr>
+      <tr><td>P1 / P2</td><td data-t="dk_p12"></td><td data-t="dk_p12h"></td></tr>
+      <tr><td>P3</td><td data-t="dk_p3"></td><td data-t="dk_p3h"></td></tr>
+      <tr><td>TONE</td><td data-t="dk_tone"></td><td data-t="dk_toneh"></td></tr>
+      <tr><td data-t="kl_knob"></td><td data-t="dk_knob"></td><td></td></tr>
+      <tr><td data-t="kl_push"></td><td data-t="dk_push"></td><td data-t="dk_pushh"></td></tr>
+      <tr><td>B/E</td><td data-t="dk_be"></td><td data-t="dk_beh"></td></tr>
+      <tr><td>VOL</td><td data-t="dk_vol"></td><td></td></tr>
+      <tr class="kt-h"><th data-t="kt_mic"></th><th data-t="kt_short"></th><th data-t="kt_long"></th></tr>
+      <tr><td>0–9</td><td data-t="dk_num"></td><td data-t="dk_numh"></td></tr>
+      <tr><td>* / #</td><td data-t="dk_sh"></td><td data-t="dk_shh"></td></tr>
+      <tr><td>P4 / P5</td><td data-t="dk_p45"></td><td data-t="dk_p45h"></td></tr>
+      <tr><td>P6 / P7</td><td data-t="dk_p12"></td><td data-t="dk_p12h"></td></tr>
+    </table>
+  </div>
+  <div class="card">
+    <h2 data-t="vol_h"></h2>
+    <p data-t="dbu_vol"></p>
+    <div class="steps3 steps-wide">
+      <figure><img src="docs/images/db25d/station.png?v=1" alt="" loading="lazy" width="480" height="384"><figcaption data-t="dbu_vol_1"></figcaption></figure><figure><img src="docs/images/db25d/stations.png?v=1" alt="" loading="lazy" width="480" height="384"><figcaption data-t="dbu_vol_2"></figcaption></figure>
+    </div>
+  </div>
+  <div class="card">
+    <h2 data-t="mg_h"></h2>
+    <p data-t="dbu_mg"></p>
+    <div class="steps3 steps-wide">
+      <figure><img src="docs/images/db25d/txmic.png?v=1" alt="" loading="lazy" width="480" height="384"><figcaption data-t="dbu_mg_2"></figcaption></figure><figure><img src="docs/images/db25d/micgain.png?v=1" alt="" loading="lazy" width="480" height="384"><figcaption data-t="dbu_mg_1"></figcaption></figure>
+    </div>
+  </div>
+  <div class="card">
+    <h2 data-t="save_h"></h2>
+    <p data-t="dbu_save"></p>
+    <div class="steps3 steps-wide">
+      <figure><img src="docs/images/db25d/typing.png?v=1" alt="" loading="lazy" width="480" height="384"><figcaption data-t="save_1"></figcaption></figure><figure><img src="docs/images/db25d/save.png?v=1" alt="" loading="lazy" width="480" height="384"><figcaption data-t="save_2"></figcaption></figure><figure><img src="docs/images/db25d/savezone.png?v=1" alt="" loading="lazy" width="480" height="384"><figcaption data-t="save_3"></figcaption></figure>
+    </div>
+  </div>
+  </div>
+  </div>
+ </div>
 </section>
 
 <!-- ======================================================== web flasher -->
 <section id="t-flasher" class="tab mid fl-wide" hidden>
  <div class="fl-layout">
-  <aside class="fl-radios" id="fl-radios">
+  <aside class="fl-radios" data-side>
     <div class="fl-radios-h" data-t="fl_side"></div>
-    <div id="fl-radio-list"></div>
+    <div class="fl-radio-list"></div>
     <p class="fl-radios-note" data-t="fl_side_note"></p>
   </aside>
   <div class="fl-main">
@@ -367,7 +478,7 @@
   <a href="#credits" data-t="tab_credits"></a>
 </footer>
 
-<script src="site/i18n.js?v=27"></script>
-<script src="site/main.js?v=18"></script>
+<script src="site/i18n.js?v=28"></script>
+<script src="site/main.js?v=19"></script>
 </body>
 </html>

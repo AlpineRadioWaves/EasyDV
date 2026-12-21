@@ -22,8 +22,7 @@ let radio = (() => {
 window.easydvRadio = () => radio;
 
 function drawRadios() {
-  const list = $("fl-radio-list");
-  list.replaceChildren(...RADIOS.map(r => {
+  for (const list of document.querySelectorAll("[data-side] .fl-radio-list")) list.replaceChildren(...RADIOS.map(r => {
     const rel = releases.find(x => x.board === r.id);
     const b = document.createElement("button");
     b.type = "button";
@@ -48,6 +47,7 @@ function drawRadios() {
     };
     return b;
   }));
+  for (const e of document.querySelectorAll("[data-radio]")) e.hidden = e.dataset.radio !== radio;
   const db = radio === "db25d";
   $("fl-lead").dataset.t = db ? "fl_lead_db25d" : "fl_lead";
   $("fl-warn").dataset.t = db ? "fl_warn_db25d" : "fl_warn";
@@ -67,6 +67,8 @@ function applyLang() {
   $("fl-english").hidden = FLASHER_LANGS.includes(lang);
   drawRadios();
   if (release) $("version").textContent = `EasyDV ${release.version} · ${Math.round(release.size / 1024)} KB · Baofeng DM-32UV`;
+  const db = releases.find(x => x.board === "db25d");
+  if (db) $("version-db25d").textContent = `EasyDV ${db.version} · ${Math.round(db.size / 1024)} KB · Radioddity DB25-D PRO`;
 }
 
 // The flasher reads its texts once, when it starts
@@ -142,6 +144,8 @@ fetch("flasher/data/releases.json", {cache: "no-cache"}).then(r => r.json()).the
   releases = j.releases;
   release = j.releases.find(x => x.board === "dm32") || j.releases[0];
   $("dl").href = "flasher/" + release.image;
+  const db = releases.find(x => x.board === "db25d");
+  if (db) $("dl-db25d").href = "flasher/" + db.image;
   applyLang();
 }).catch(() => {});
 applyLang();
