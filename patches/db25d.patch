@@ -13,7 +13,7 @@ index 442f5e28c..5b287cf30 100644
  APP_DIRS := $(CORE_DIRS) $(PLATFORM_DIRS) $(BOARD_DIRS)
  # Sorted: the link order steers LTO's code, and $(wildcard)'s order depends on the make (gotchas 13.10)
 diff --git a/boards/db25d/board.c b/boards/db25d/board.c
-index b51166ef2..4c49d61c0 100644
+index b51166ef2..48c8be6ec 100644
 --- a/boards/db25d/board.c
 +++ b/boards/db25d/board.c
 @@ -7,6 +7,7 @@
@@ -24,7 +24,7 @@ index b51166ef2..4c49d61c0 100644
  #if CONFIG_NET_PPP
  #include "hostlink/hostlink_ppp.h"
  #endif
-@@ -36,10 +37,19 @@ static const char *const power_names[] = { "L--", "L-", "L", "M", "H" };
+@@ -36,11 +37,24 @@ static const char *const power_names[] = { "L--", "L-", "L", "M", "H" };
  static const keymap_entry_t keymap[] = {
  	{ KEY_ENC_PUSH, ACT_SELECT, ACT_SELECT, false, false, 0 },
  	{ KEY_BE, ACT_BACK, ACT_BACK, false, false, 0 },
@@ -41,10 +41,15 @@ index b51166ef2..4c49d61c0 100644
  	{ KEY_P3, ACT_MONITOR, ACT_MONITOR, true, false, 0 },
  	{ KEY_TONE, ACT_AB, ACT_USER_2, false, false, 0 },
 +#endif
++#if CONFIG_SIDE_MENU
++	{ KEY_VOL, ACT_VOLUME, ACT_USER_3, false, false, 0 },	// EasyDV: held, FM's squelch (ui_side.c)
++#else
  	{ KEY_VOL, ACT_VOLUME, ACT_VOLUME, false, false, 0 },
++#endif
  	{ KEY_MIC_0, ACT_DIGIT_0, ACT_DIGIT_0, false, false, 0 },
  	{ KEY_MIC_1, ACT_DIGIT_1, ACT_DIGIT_1, false, false, 0 },
-@@ -51,12 +61,19 @@ static const keymap_entry_t keymap[] = {
+ 	{ KEY_MIC_2, ACT_DIGIT_2, ACT_DIGIT_2, false, false, 0 },
+@@ -51,12 +65,19 @@ static const keymap_entry_t keymap[] = {
  	{ KEY_MIC_7, ACT_DIGIT_7, ACT_DIGIT_7, false, false, 0 },
  	{ KEY_MIC_8, ACT_DIGIT_8, ACT_DIGIT_8, false, false, 0 },
  	{ KEY_MIC_9, ACT_DIGIT_9, ACT_DIGIT_9, false, false, 0 },
@@ -68,7 +73,7 @@ index b51166ef2..4c49d61c0 100644
  	{ KEY_PTT, ACT_PTT, ACT_PTT, true, false, 0 },
  };
  
-@@ -76,8 +93,14 @@ static const hal_cps_t cps = {
+@@ -76,8 +97,14 @@ static const hal_cps_t cps = {
  #endif
  
  // Reassignable in Settings > Keys and the codeplug (core/input/keyassign.h): the keys with a function of their own. P1, P2 and the mic's P6, P7 are QUICK and CONTEXT, which the menus need
@@ -83,7 +88,7 @@ index b51166ef2..4c49d61c0 100644
  
  const board_t board = {
  	.name = "DB25-D",
-@@ -98,7 +121,9 @@ const board_t board = {
+@@ -98,7 +125,9 @@ const board_t board = {
  	.side_keys = side_keys,
  	.side_key_names = side_key_names,
  	.side_key_count = sizeof(side_keys),
@@ -93,7 +98,7 @@ index b51166ef2..4c49d61c0 100644
  	.power = &db25d_power,
  #if CONFIG_GPS
  	.gps = &hrc_gps,	// CAP_GPS: the module is fitted, but say so only once it has been heard
-@@ -124,7 +149,8 @@ const board_t board = {
+@@ -124,7 +153,8 @@ const board_t board = {
  #endif
  	.system = &hrc_system,
  #if CONFIG_NAND_STORAGE
@@ -103,7 +108,7 @@ index b51166ef2..4c49d61c0 100644
  #endif
  #if CONFIG_CPS_OPENFW
  	.cps = &cps,
-@@ -135,17 +161,28 @@ const board_t board = {
+@@ -135,17 +165,28 @@ const board_t board = {
  // application never touches the JTAG bits either, 7). Bit = 1 makes a pin a GPIO, 0 gives it to its peripheral
  #define DIPLEX0_UART1		((1u << 9) | (1u << 10))	// UART1 RXD / TXD
  #define DIPLEX1_SPK_GPIO	((1u << 11) | (1u << 12))	// the speaker route pins as GPIOs, as the stock firmware
@@ -135,7 +140,7 @@ index b51166ef2..4c49d61c0 100644
  
  	// Outputs at their safe levels: transmitter off, receiver paths off, speaker muted, chip selects high
  	hrc_pin_out(PIN_NAND_CS, true);
-@@ -175,6 +212,7 @@ static void io_init(void)
+@@ -175,6 +216,7 @@ static void io_init(void)
  
  	hrc_pin_in(PIN_RF_DATA);
  	hrc_pin_in(PIN_POWER_KEY);
@@ -143,7 +148,7 @@ index b51166ef2..4c49d61c0 100644
  }
  
  #if CONFIG_GPS
-@@ -217,10 +255,10 @@ void board_init(void)
+@@ -217,10 +259,10 @@ void board_init(void)
  #endif
  	// Both calibration copies, the higher save counter wins (hardware-db25d.md 6.1). Without the NAND, the flash copy
  	bool nand = db25d_nand_init();
@@ -1694,7 +1699,7 @@ index 6d1dcc878..c4fb2cf52 100644
  
  void storage_get_stats(storage_stats_t *s);
 diff --git a/core/ui/ui_app.c b/core/ui/ui_app.c
-index 0891015af..c36a1efd6 100644
+index 0891015af..859f5b517 100644
 --- a/core/ui/ui_app.c
 +++ b/core/ui/ui_app.c
 @@ -3246,6 +3246,23 @@ bool ui_key_is_injected(void) { return injected_action; }
@@ -1742,6 +1747,22 @@ index 0891015af..c36a1efd6 100644
  		return;
  	}
  #endif
+@@ -3395,6 +3417,15 @@ void ui_app_key(const input_event_t *ev)
+ 				 TR(TALK_WHY_DMR_CHANNELS_ONLY, "Talk target: DMR channels only"));
+ 		return;
+ 	}
++#if CONFIG_SIDE_MENU
++	// The DB25-D's VOL held: FM's squelch on the small panel's Home
++	if (ev->action == ACT_USER_3 && ev->gesture == GESTURE_LONG && sp == 0 && ui_side_on(view) && ui_side_small()) {
++		ui_side_key(view, ev);
++		return;
++	}
++	if (ev->action == ACT_VOLUME && ev->gesture == GESTURE_PRESS && ui_side_sql_end())
++		return;		// VOL closes the squelch page
++#endif
+ 	// A reassigned side key (core/input/keyassign.h): the same on a press and a long press, on any screen
+ 	if (ev->gesture == GESTURE_PRESS || ev->gesture == GESTURE_LONG) {
+ 		switch (ev->action) {
 diff --git a/core/ui/ui_nav.h b/core/ui/ui_nav.h
 index fc0441cf9..8c1227c84 100644
 --- a/core/ui/ui_nav.h
@@ -1838,7 +1859,7 @@ index 7d5d0095d..e0fe3288b 100644
  		return;
  	}
 diff --git a/core/ui/ui_side.c b/core/ui/ui_side.c
-index 871817e30..93b53f5a2 100644
+index 871817e30..dc7558e32 100644
 --- a/core/ui/ui_side.c
 +++ b/core/ui/ui_side.c
 @@ -37,7 +37,16 @@
@@ -1858,16 +1879,38 @@ index 871817e30..93b53f5a2 100644
  #define HOLD_MS		700u	// after a mode change: the view may still show the old frequency
  #define TAP_MS		1000u	// the same key again within this time types its next letter
  #define STORE_MS	5000u	// quiet this long before the modes' values are written
-@@ -111,6 +120,8 @@ static struct {
+@@ -111,6 +120,10 @@ static struct {
  	int16_t test_level;	// its last reading, hal_radio_t.mic_test's
  	uint32_t test_ms, test_at, loud_ms;	// when it began, was read, was too loud
  	bool pending;		// the radio is not on nav's mode yet
 +	bool wheel;		// the small panel: the menu is over the page, WHEEL_MS after its last step
 +	bool edit;		// the small panel, Setup: the knob changes the row's value
++	bool sql;		// the small panel: FM's squelch on a page of its own (VOL held)
++	uint32_t sql_ms;	// its last use
  	bool typing;
  	bool loaded, changed;
  	uint8_t len;
-@@ -257,6 +268,7 @@ static void close_all(void)
+@@ -200,7 +213,18 @@ static const char *mode_name(const channel_t *ch)
+ 
+ static const uint8_t *page_fields(const radio_view_t *v)
+ {
+-	return v->am && sd.nav == mode_nav(RADIO_MODE_FM) ? am_fields : fields[sd.nav];
++	const uint8_t *f = v->am && sd.nav == mode_nav(RADIO_MODE_FM) ? am_fields : fields[sd.nav];
++	if (!ui_side_small())
++		return f;
++	// The small panel: the squelch is VOL held, not a value P3 walks through
++	static uint8_t no_sql[FIELDS_MAX];
++	uint8_t n = 0;
++	for (uint8_t i = 0; i < FIELDS_MAX; i++)
++		if (f[i] != F_SQUELCH)
++			no_sql[n++] = f[i];
++	while (n < FIELDS_MAX)
++		no_sql[n++] = F_NONE;
++	return no_sql;
+ }
+ 
+ // FM RADIO or AIR BAND: a frequency and the stations, beside the radio's own channel
+@@ -257,6 +281,7 @@ static void close_all(void)
  	sd.text[0] = 0;
  	sd.tap = 0;
  	sd.list = LIST_NONE;
@@ -1875,7 +1918,7 @@ index 871817e30..93b53f5a2 100644
  }
  
  static void changed(void)
-@@ -575,7 +587,7 @@ static void fm_save(const radio_view_t *v)
+@@ -575,7 +600,7 @@ static void fm_save(const radio_view_t *v)
  		memmove(fm_row((uint8_t)(i + 1u)), fm_row(i), (size_t)(n - i) * fm_row_len());
  		fm_row(i)[0] = (uint8_t)f;
  		fm_row(i)[1] = (uint8_t)(f >> 8);
@@ -1884,7 +1927,7 @@ index 871817e30..93b53f5a2 100644
  		fm_table()[1]++;
  		stations_store();
  		if (sd.air) {
-@@ -1138,6 +1150,7 @@ void ui_side_menu_step(int dir)
+@@ -1138,6 +1163,7 @@ void ui_side_menu_step(int dir)
  	}
  	sd.pending = sd.nav < SIDE_MODES;
  	sd.nav_ms = sd.now;
@@ -1892,7 +1935,7 @@ index 871817e30..93b53f5a2 100644
  	ui_dirty();
  }
  
-@@ -2206,6 +2219,11 @@ static void list_take(const radio_view_t *v)
+@@ -2206,6 +2232,11 @@ static void list_take(const radio_view_t *v)
  
  // --- keys ---
  
@@ -1904,7 +1947,7 @@ index 871817e30..93b53f5a2 100644
  static void select_key(const radio_view_t *v)
  {
  	if (sd.typing) {
-@@ -2216,6 +2234,23 @@ static void select_key(const radio_view_t *v)
+@@ -2216,6 +2247,23 @@ static void select_key(const radio_view_t *v)
  		list_take(v);
  		return;
  	}
@@ -1928,7 +1971,7 @@ index 871817e30..93b53f5a2 100644
  	if (sd.nav == NAV_ZONES) {
  		if (v->vfo)
  			radio_req_vfo(false);
-@@ -2272,6 +2307,13 @@ static void select_key(const radio_view_t *v)
+@@ -2272,6 +2320,13 @@ static void select_key(const radio_view_t *v)
  
  static void hold_select(const radio_view_t *v)
  {
@@ -1942,7 +1985,7 @@ index 871817e30..93b53f5a2 100644
  	if (sd.nav >= SIDE_MODES || sd.pending)
  		return;
  	if (sd.typing)
-@@ -2306,6 +2348,8 @@ static void back_key(const radio_view_t *v)
+@@ -2306,6 +2361,8 @@ static void back_key(const radio_view_t *v)
  			sd.text[--sd.len] = 0;
  		if (sd.len == 0 || (field() == F_SHIFT && sd.len == 1))
  			close_all();
@@ -1951,7 +1994,7 @@ index 871817e30..93b53f5a2 100644
  	} else if (sd.list != LIST_NONE) {
  		sd.list = LIST_NONE;
  	} else if (ui_st.banner.kind != UI_BANNER_NONE) {
-@@ -2343,11 +2387,15 @@ static void move(const radio_view_t *v, int dir)
+@@ -2343,11 +2400,15 @@ static void move(const radio_view_t *v, int dir)
  	}
  	if (sd.typing)
  		commit(v);
@@ -1967,16 +2010,75 @@ index 871817e30..93b53f5a2 100644
  // Holding #: the talk target is the DMR page's
  bool ui_side_talk_page(void)
  {
-@@ -2444,6 +2492,8 @@ bool ui_side_key(const radio_view_t *v, const input_event_t *ev)
+@@ -2440,10 +2501,67 @@ bool ui_side_dual_key(const radio_view_t *v, const input_event_t *ev)
+ }
+ #endif
+ 
++// The small panel's squelch page: VOL held opens it in FM, the knob or a digit sets it, OK, B/E or VOL closes it
++static void sql_set(const radio_view_t *v, int to)
++{
++	to = to < 0 ? 0 : to > 9 ? 9 : to;
++	if (to != v->squelch)
++		radio_req_squelch((int8_t)(to - v->squelch));
++	sd.sql_ms = sd.now | 1u;
++}
++
++bool ui_side_sql_end(void)
++{
++	bool was = sd.sql;
++	sd.sql = false;
++	if (was)
++		ui_dirty();
++	return was;
++}
++
++static bool sql_key(const radio_view_t *v, const input_event_t *ev)
++{
++	bool press = ev->gesture == GESTURE_PRESS || ev->gesture == GESTURE_REPEAT;
++	if (ev->action == ACT_USER_3 && ev->gesture == GESTURE_LONG) {
++		if (sd.sql) {
++			sd.sql = false;
++		} else if (v->ch.mode != RADIO_MODE_FM || v->state == RS_TX || radio_page(v)) {
++			ui_toast("SQUELCH: FM ONLY");
++		} else {
++			close_all();
++			sd.wheel = false;
++			sd.sql = true;
++			sd.sql_ms = sd.now | 1u;
++		}
++		return true;
++	}
++	if (!sd.sql)
++		return false;
++	if (ev->action == ACT_ENC_STEP) {
++		sql_set(v, v->squelch + (ev->value < 0 ? -1 : 1));
++		return true;
++	}
++	if (ev->action >= ACT_DIGIT_0 && ev->action <= ACT_DIGIT_9) {
++		if (ev->gesture == GESTURE_PRESS)
++			sql_set(v, ev->action - ACT_DIGIT_0);
++		return true;
++	}
++	if ((ev->action == ACT_SELECT || ev->action == ACT_BACK || ev->action == ACT_VOLUME) && press) {
++		sd.sql = false;
++		return true;
++	}
++	sd.sql = false;		// any other key goes on to what it does
++	return false;
++}
++
+ bool ui_side_key(const radio_view_t *v, const input_event_t *ev)
  {
  	bool press = ev->gesture == GESTURE_PRESS || ev->gesture == GESTURE_REPEAT;
  	ui_dirty();
++	if (ui_side_small() && sql_key(v, ev))
++		return true;
 +	if (ev->action != ACT_MENU_UP && ev->action != ACT_MENU_DOWN)
 +		sd.wheel = false;
  	if (sd.pending && ev->action != ACT_MENU_UP && ev->action != ACT_MENU_DOWN)
  		settle(v);
  	if (ev->action >= ACT_DIGIT_0 && ev->action <= ACT_DIGIT_9) {
-@@ -2501,7 +2551,7 @@ bool ui_side_key(const radio_view_t *v, const input_event_t *ev)
+@@ -2501,7 +2619,7 @@ bool ui_side_key(const radio_view_t *v, const input_event_t *ev)
  			ui_svc_scan_next();
  			return true;
  		}
@@ -1985,7 +2087,7 @@ index 871817e30..93b53f5a2 100644
  			move(v, dir);
  			return true;
  		}
-@@ -2686,6 +2736,10 @@ void ui_side_tick(const radio_view_t *v, uint32_t now_ms)
+@@ -2686,6 +2804,10 @@ void ui_side_tick(const radio_view_t *v, uint32_t now_ms)
  		close_all();
  		ui_dirty();
  	}
@@ -1996,7 +2098,7 @@ index 871817e30..93b53f5a2 100644
  	meter_tick(v, now_ms);
  	level_tick(v, now_ms);
  	{
-@@ -2813,7 +2867,7 @@ bool ui_side_on(const radio_view_t *v)
+@@ -2813,7 +2935,7 @@ bool ui_side_on(const radio_view_t *v)
  
  bool ui_side_look(const radio_view_t *v)
  {
@@ -2005,7 +2107,7 @@ index 871817e30..93b53f5a2 100644
  }
  
  // --- drawing ---
-@@ -2851,8 +2905,14 @@ static void text_right(const font_t *f, int x1, int y, const char *s, color_t c)
+@@ -2851,8 +2973,14 @@ static void text_right(const font_t *f, int x1, int y, const char *s, color_t c)
  	gfx_text(f, x1 - gfx_text_width(f, s), y, s, c);
  }
  
@@ -2020,7 +2122,7 @@ index 871817e30..93b53f5a2 100644
  	const font_t *f = ui_layout.small;
  	int w = gfx_width();
  	bool wait = sd.pending && v->ch.mode != nav_mode[sd.nav < SIDE_MODES ? sd.nav : 0];
-@@ -2991,7 +3051,7 @@ static void draw_freq(const radio_view_t *v, int y, int h)
+@@ -2991,7 +3119,7 @@ static void draw_freq(const radio_view_t *v, int y, int h)
  	if (sd.air) {
  		sb_str(&b, air_wide() ? "# STEP 25 KHZ" : "# STEP 8.33 KHZ");
  	} else if (v->bcast) {
@@ -2029,7 +2131,7 @@ index 871817e30..93b53f5a2 100644
  	} else if (v->am) {
  		sb_str(&b, "RECEIVE ONLY");
  	} else {
-@@ -3249,8 +3309,12 @@ static const char *key_fn_text(uint8_t row)
+@@ -3249,8 +3377,12 @@ static const char *key_fn_text(uint8_t row)
  		[KEYFN_SCAN_SKIP] = "SCAN SKIP", [KEYFN_MONITOR_TOGGLE] = "MONITOR", [KEYFN_DGID_UP] = "DG-ID +",
  		[KEYFN_DGID_DOWN] = "DG-ID -", [KEYFN_TALKAROUND] = "TALKAROUND", [KEYFN_BCAST_FM] = "FM RADIO",
  	};
@@ -2042,7 +2144,7 @@ index 871817e30..93b53f5a2 100644
  	int32_t fn = ui_svc_setting_get((uint8_t)(UI_SET_KEY_FIRST + row));
  	if (key_fixed(row) || fn == KEYFN_DEFAULT)
  		return row < sizeof def / sizeof def[0] ? def[row] : "DEFAULT";
-@@ -3260,7 +3324,10 @@ static const char *key_fn_text(uint8_t row)
+@@ -3260,7 +3392,10 @@ static const char *key_fn_text(uint8_t row)
  // --- holding 5: what every key does when it is held ---
  
  static const struct { const char *key, *what; } held[] = {
@@ -2054,7 +2156,7 @@ index 871817e30..93b53f5a2 100644
  #if CONFIG_MONITOR_SCAN
  	{ "3", "FREQUENCY SCAN" },
  #endif
-@@ -3268,12 +3335,25 @@ static const struct { const char *key, *what; } held[] = {
+@@ -3268,12 +3403,28 @@ static const struct { const char *key, *what; } held[] = {
  #if CONFIG_SATELLITE_TLE
  	{ "9", "SATELLITES" },
  #endif
@@ -2065,6 +2167,9 @@ index 871817e30..93b53f5a2 100644
 +	{ "*", "LOCK KEYS" },
 +#endif
 +	{ "#", "DMR TG / FM REVERSE" }, { RFOUNDRY_NO_KEY_LOCK ? "OK" : "MENU", "SAVE CHANNEL" }, { "BACK", "VFO / MEMORY" },
++#if RFOUNDRY_NO_KEY_LOCK
++	{ "VOL", "FM SQUELCH" },
++#endif
  };
  #define HELD_ROWS	(sizeof held / sizeof held[0])
  
@@ -2081,7 +2186,7 @@ index 871817e30..93b53f5a2 100644
  	const font_t *f = ui_layout.tiny;
  	const radio_view_t *v = ui_view();
  	int w = gfx_width(), n = (int)HELD_ROWS + key_rows() / 2;
-@@ -3306,6 +3386,14 @@ static bool held_key(const input_event_t *ev)
+@@ -3306,6 +3457,14 @@ static bool held_key(const input_event_t *ev)
  {
  	if (ev->gesture == GESTURE_REPEAT)
  		return true;
@@ -2096,7 +2201,7 @@ index 871817e30..93b53f5a2 100644
  	if (ev->action >= ACT_DIGIT_0 && ev->action <= ACT_DIGIT_9) {
  		ui_go_home();
  		if (ev->gesture == GESTURE_LONG && ev->action != ACT_DIGIT_5)
-@@ -3685,6 +3773,10 @@ static void draw_toast(int y1, int foot)
+@@ -3685,6 +3844,10 @@ static void draw_toast(int y1, int foot)
  
  void __attribute__((noinline)) ui_side_draw(const radio_view_t *v)
  {
@@ -2107,7 +2212,7 @@ index 871817e30..93b53f5a2 100644
  	int h = gfx_height();
  	int top = ui_layout.small->h + 4, foot = ui_layout.tiny->h + 2, y1 = h - foot;
  	gfx_clear(C_BK);
-@@ -3742,12 +3834,20 @@ void __attribute__((noinline)) ui_side_draw(const radio_view_t *v)
+@@ -3742,12 +3905,20 @@ void __attribute__((noinline)) ui_side_draw(const radio_view_t *v)
  // The arrows walk the 3 by 3 tiles; each edge leads to the other side
  void ui_side_quick_move(uint8_t *focus, int dx, int dy)
  {
@@ -2128,7 +2233,7 @@ index 871817e30..93b53f5a2 100644
  	const font_t *lf = ui_layout.tiny;
  	int w = gfx_width(), h = gfx_height();
  	int top = ui_layout.small->h + 4, foot = lf->h + 2, y1 = h - foot;
-@@ -3881,6 +3981,48 @@ void ui_side_boot_bar(uint32_t left, uint32_t total)
+@@ -3881,6 +4052,48 @@ void ui_side_boot_bar(uint32_t left, uint32_t total)
  	gfx_clip_off();
  }
  
@@ -2177,7 +2282,7 @@ index 871817e30..93b53f5a2 100644
  void __attribute__((noinline)) ui_side_splash(const char *board_name, const char *version, const char *line1, const char *line2)
  {
  	const font_t *f = ui_layout.small, *s = ui_layout.tiny;
-@@ -3889,6 +4031,10 @@ void __attribute__((noinline)) ui_side_splash(const char *board_name, const char
+@@ -3889,6 +4102,10 @@ void __attribute__((noinline)) ui_side_splash(const char *board_name, const char
  	int w = gfx_width(), h = gfx_height(), x0 = (w - 220) / 2;
  	bool hints = splash_hints;
  	gfx_clear(C_BK);
@@ -2189,7 +2294,7 @@ index 871817e30..93b53f5a2 100644
  		for (int x = 0; x < 220; x++) {
  			int c = alpine(x, y);
 diff --git a/core/ui/ui_side.h b/core/ui/ui_side.h
-index ca6d965bc..b39fe6145 100644
+index ca6d965bc..7bb3bc3f2 100644
 --- a/core/ui/ui_side.h
 +++ b/core/ui/ui_side.h
 @@ -51,6 +51,12 @@ void ui_side_theme(uint8_t theme);	// UI_THEME_DARK orange, UI_THEME_HIGH_CONTRA
@@ -2213,12 +2318,20 @@ index ca6d965bc..b39fe6145 100644
  bool ui_side_reverse(const radio_view_t *v);	// holding # in FM. false: not this key's page
  void ui_side_vfo_toggle(const radio_view_t *v);
  #if CONFIG_DUAL_WATCH
+@@ -83,6 +90,7 @@ void ui_side_boot_bar(uint32_t left, uint32_t total);
+ void ui_side_boot_end(void);
+ void ui_side_menu_step(int dir);		// SK1 (-1) and SK2 (+1)
+ void ui_side_tx_mic(const radio_view_t *v, int dir);	// P1 (-1) and P2 (+1) while PTT transmits
++bool ui_side_sql_end(void);	// the small panel's squelch page (VOL held) closed; false: it wasn't open
+ 
+ // --- ui_svc_storage.c ---
+ #define SIDE_ZONE_NEW	0xFFFFu
 diff --git a/core/ui/ui_side_small.inc b/core/ui/ui_side_small.inc
 new file mode 100644
-index 000000000..b6f122d9b
+index 000000000..aa9a953de
 --- /dev/null
 +++ b/core/ui/ui_side_small.inc
-@@ -0,0 +1,679 @@
+@@ -0,0 +1,694 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// Copyright (c) 2026 OE4JHW (EasyDV)
 +// The side menu on the small panel of the mobiles (160x128, the DB25-D): part of ui_side.c, with its state and helpers.
@@ -2827,12 +2940,27 @@ index 000000000..b6f122d9b
 +	return true;
 +}
 +
++// FM's squelch, VOL held: 0 is open, 9 the tightest
++#define SQL_MS	6000u
++static void small_sql(const radio_view_t *v)
++{
++	char val[8];
++	sbuf_t b;
++	sb_init(&b, val, sizeof val);
++	sb_u32(&b, v->squelch, 1);
++	small_value("FM", "SQUELCH", val, v->squelch == 0 ? "ALWAYS OPEN" : v->state == RS_RX ? "OPEN NOW" : "CLOSED NOW", v->squelch, 10);
++}
++
 +static void __attribute__((noinline)) small_draw(const radio_view_t *v)
 +{
 +	gfx_clear(C_BK);
 +	if (sd.nav == NONE)
 +		sd.nav = mode_nav(v->ch.mode);
-+	if (sd.wheel)
++	if (sd.sql && (v->ch.mode != RADIO_MODE_FM || v->state == RS_TX || sd.now - sd.sql_ms > SQL_MS))
++		sd.sql = false;		// a while without a turn, or the radio left FM
++	if (sd.sql)
++		small_sql(v);
++	else if (sd.wheel)
 +		small_wheel();
 +	else if (sd.list != LIST_NONE)
 +		small_list(v);
@@ -9373,10 +9501,10 @@ index 000000000..44efebde3
 +#endif
 diff --git a/tests/host/uiSideDb25dTest.c b/tests/host/uiSideDb25dTest.c
 new file mode 100644
-index 000000000..53f796b25
+index 000000000..e01c940df
 --- /dev/null
 +++ b/tests/host/uiSideDb25dTest.c
-@@ -0,0 +1,150 @@
+@@ -0,0 +1,166 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// Copyright (c) 2026 OE4JHW (EasyDV)
 +// The side menu Home on the DB25-D's 160x128 panel, worked with the knob, the front keys and the hand mic, which has no
@@ -9437,11 +9565,14 @@ index 000000000..53f796b25
 +	{ "dual watch", "menu+ menu+ wait:1500 4 3 3 5 ok wait:900 long:back wait:900 quick 7 wait:400 expect:shows=DUAL" },
 +};
 +
++// The DM-1701 key map has no key that holds to ACT_USER_3, the DB25-D's VOL held: the GD-77 map's SK3 does
++static sim_map_t map = SIM_MAP_K;
++
 +static bool start(const char *name, const char *script)
 +{
 +	char err[256];
 +	runs++;
-+	sim_reset(sim_geom_find("160x128"), SIM_MAP_K);
++	sim_reset(sim_geom_find("160x128"), map);
 +	if (sim_run(script, err, sizeof err))
 +		return true;
 +	fail(name, err);
@@ -9494,6 +9625,19 @@ index 000000000..53f796b25
 +	if (start("holding OK deletes", JOE "enc+ " GAP SET_VOL "long:ok wait:100 expect:shows=NO_STATION_YET.") &&
 +	    station_count() != 0)
 +		fail("holding OK deletes", "still there");
++
++	// FM's squelch: VOL held, not among the values P3 walks
++	map = SIM_MAP_M;
++	#define FM_ON "menu+ menu+ wait:1500 4 3 8 9 5 ok wait:900 "
++	(void)start("P3 on FM: no squelch", FM_ON "down down down down down down down wait:100 expect:hides=SQUELCH");
++	(void)start("VOL held: the squelch", FM_ON "long:user3 wait:100 expect:shows=SQUELCH expect:shows=5 enc+ enc+ wait:100 "
++		    "expect:shows=7 ok wait:100 expect:hides=SQUELCH");
++	(void)start("a digit sets it, VOL closes", FM_ON "long:user3 2 wait:100 expect:shows=2 volkey wait:100 expect:hides=SQUELCH");
++	(void)start("it closes by itself", FM_ON "long:user3 wait:7000 expect:hides=SQUELCH");
++	(void)start("not on DMR", "wait:900 long:user3 expect:toast=SQUELCH:_FM_ONLY");
++	layout("SQUELCH", FM_ON "long:user3");
++	layout("SQUELCH worst", "worst " FM_ON "long:user3");
++	map = SIM_MAP_K;
 +
 +	static const char *const pages[] = { "DMR", "D-STAR", "FM", "M17", "NXDN", "P25", "YSF", "CHAN", "ZONES", "SETUP" };
 +	static const struct { const char *name, *script; } more[] = {
