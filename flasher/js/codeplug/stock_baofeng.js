@@ -4,8 +4,8 @@
 // with the logical block it holds. Builds the logical image from a data flash read, recognizes a codeplug in it,
 // reads its records, and fills the editing model (model.js) from it as stock_tyt.js does, with the same note codes.
 
-import { getFreq } from "./fields.js?v=c16ffd9bbf-3";
-import { DMR_PRIV, LIMITS, POWER_NAMES } from "./records.js?v=4a6f63fa1c-3";
+import { getFreq } from "./fields.js?v=c16ffd9bbf-4";
+import { DMR_PRIV, LIMITS, POWER_NAMES } from "./records.js?v=4a6f63fa1c-4";
 
 export const DM32_STOCK = "baofeng-dm32";
 

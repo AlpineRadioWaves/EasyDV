@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "flasher"
 FLASHER_PIN = "5735525"
 REPO = "https://github.com/AlpineRadioWaves/EasyDV"
-EDITION = 3             # goes up when EDITS change: browsers fetch the modules again
+EDITION = 4             # goes up when EDITS change: browsers fetch the modules again
 LANGS = ("en", "es", "ru", "ja", "ko")
 BOARDS = ("dm32", "db25d")
 SCREEN_SUFFIX = {"dm32": "", "db25d": "-db25d"}       # docs/images/flasher-boot*.png, flasher-loader*.png
@@ -162,6 +162,12 @@ EDITS = {
         ('			checks, prog.el, stopRead, status), top.el)));', '			checks, stopRead, status), top.el)));'),
         ('		el: h("div", {}, h("div", { class: "c7-map", role: "img", "aria-label": t("flash.c7.write.map_label") }, cells),',
          '		el: h("details", { class: "small" }, h("summary", {}, t("flash.c7.write.map_label")), h("div", { class: "c7-map", "aria-hidden": "true" }, cells),'),
+        # EasyDV: a DM-32UV that doesn't answer in update mode: without power, then into update mode again, then install
+        ('export function restartView() {\n	return connectPanel(() => {}, { restart: true });\n}',
+         'export function restartView() {\n	const el = connectPanel(() => {}, { restart: true });\n'
+         '	if (S().radio?.id !== "dm32") return el;\n'
+         '	return h("div", {}, el, h("div", { class: "notice info" }, h("p", {}, h("b", {}, t("flash.restart.stuck_h"))),\n'
+         '		h("ol", {}, ["stuck_1", "stuck_2", "stuck_3"].map((k) => h("li", {}, t(`flash.restart.${k}`))))));\n}'),
     ],
     # only this site's catalog, never another project's image
     "js/flasher/releases.js": [(
@@ -223,7 +229,9 @@ EDITS = {
         ('	const choice = (task, icon) => h("button", { class: "choice", type: "button", onclick: () => { S.task = task; S.step = 0; render(); } },\n'
          '		h("strong", {}, `${icon} ${t(`flash.task.${task}`)}`), h("span", { class: "small muted" }, t(`flash.task.${task}.text`)));',
          '	const text = (task) => (db25d ? tOr(`flash.task.${task}.text_db25d`, t(`flash.task.${task}.text`)) : t(`flash.task.${task}.text`));\n'
-         '	const choice = (task, icon) => h("button", { class: "choice", type: "button", onclick: () => { S.task = task; S.step = 0; render(); } },\n'
+         '	// a task that starts by asking for the radio takes the sidebar\'s\n'
+         '	const go = (task) => { S.task = task; S.step = 0; if (STEPS[task]?.[0] === "radio") { selectRadio(sideRadioData()); if (stepsFor()[0] === "radio") S.step = 1; } render(); };\n'
+         '	const choice = (task, icon) => h("button", { class: "choice", type: "button", onclick: () => go(task) },\n'
          '		h("strong", {}, `${icon} ${t(`flash.task.${task}`)}`), h("span", { class: "small muted" }, text(task)));\n'
          '	const rfInstall = h("a", { class: "choice", href: RF_DB25D, target: "_blank", rel: "noopener noreferrer" },\n'
          '		h("strong", {}, `⤓ ${t("flash.task.install")}`), h("span", { class: "small muted" }, t("flash.task.install.text_db25d")));'),

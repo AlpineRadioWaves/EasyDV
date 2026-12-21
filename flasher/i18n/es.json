@@ -1164,5 +1164,9 @@
 "flash.task.update.text_db25d": "Instala EasyDV en un DB25-D PRO que ya tiene EasyDV o RadioFoundry. Conserva los canales, la calibración y el códec AMBE.",
 "flash.task.install.text_db25d": "La primera vez: instala RadioFoundry con su propio instalador (guarda la calibración de fábrica y prepara el códec) y vuelve aquí para Actualizar.",
 "flash.task.file.text_db25d": "Tu propio archivo de firmware: una versión anterior de EasyDV para el DB25-D PRO.",
+"flash.restart.stuck_h": "¿El DM-32UV se queda en modo de actualización y no responde?",
+"flash.restart.stuck_1": "Quita la batería unos segundos para que la radio quede sin alimentación.",
+"flash.restart.stuck_2": "Vuelve a poner la batería, mantén PTT y SK1 y enciende la radio: vuelve a estar en modo de actualización (LED verde).",
+"flash.restart.stuck_3": "Empieza de nuevo y elige Instalar: la nueva instalación vuelve a poner EasyDV.",
 "flash.progress.label": "Progreso"
 }
