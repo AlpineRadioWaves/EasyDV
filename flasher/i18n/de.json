@@ -430,5 +430,9 @@
 "flash.step.file": "Firmware aus Datei",
 "flash.task.update.text_db25d": "EasyDV auf ein DB25-D PRO spielen, auf dem schon EasyDV oder RadioFoundry läuft. Kanäle, Kalibrierung und AMBE-Codec bleiben.",
 "flash.task.install.text_db25d": "Beim ersten Mal: RadioFoundry mit dessen eigenem Installer aufspielen (er sichert die Werkskalibrierung und richtet den Codec ein), dann hier mit Update weiter.",
-"flash.task.file.text_db25d": "Eigene Firmwaredatei: eine ältere EasyDV-Version für das DB25-D PRO."
+"flash.task.file.text_db25d": "Eigene Firmwaredatei: eine ältere EasyDV-Version für das DB25-D PRO.",
+"flash.restart.stuck_h": "Das DM-32UV bleibt im Update-Modus hängen und antwortet nicht?",
+"flash.restart.stuck_1": "Den Akku für ein paar Sekunden abnehmen, damit das Gerät stromlos ist.",
+"flash.restart.stuck_2": "Akku wieder einsetzen, PTT und SK1 halten und das Gerät einschalten: Es ist wieder im Update-Modus (grüne LED).",
+"flash.restart.stuck_3": "Von vorne beginnen und „Installieren“ wählen: Die Neuinstallation spielt EasyDV wieder auf."
 }

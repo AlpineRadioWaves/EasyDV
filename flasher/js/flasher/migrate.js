@@ -8,14 +8,14 @@
 // RadioFoundry's codeplug (codeplug/stock_baofeng.js): the install converts the read its check step took and writes it
 // through the codeplug interface (writeConverted).
 
-import { CODEPLUG_SPAN } from "./backup.js?v=45dbaf244e-3";
-import { codeplugSectors } from "./restore.js?v=45dbaf244e-3";
-import { classify } from "../codeplug/detect.js?v=d2dd5fb3ba-3";
-import { STOCK, detectStock, importStock } from "../codeplug/stock_tyt.js?v=a41dac85a2-3";
-import { empty, encode, decode } from "../codeplug/model.js?v=1fd60e66a2-3";
-import { CodeplugImage } from "../codeplug/image.js?v=c16ffd9bbf-3";
-import { writeRanges, VFOS } from "../codeplug/transport.js?v=c646c8ea83-3";
-import { DM32_STOCK, detectStock as detectPaged, importStock as importPaged } from "../codeplug/stock_baofeng.js?v=99ce1efd14-3";
+import { CODEPLUG_SPAN } from "./backup.js?v=45dbaf244e-4";
+import { codeplugSectors } from "./restore.js?v=45dbaf244e-4";
+import { classify } from "../codeplug/detect.js?v=d2dd5fb3ba-4";
+import { STOCK, detectStock, importStock } from "../codeplug/stock_tyt.js?v=a41dac85a2-4";
+import { empty, encode, decode } from "../codeplug/model.js?v=1fd60e66a2-4";
+import { CodeplugImage } from "../codeplug/image.js?v=c16ffd9bbf-4";
+import { writeRanges, VFOS } from "../codeplug/transport.js?v=c646c8ea83-4";
+import { DM32_STOCK, detectStock as detectPaged, importStock as importPaged } from "../codeplug/stock_baofeng.js?v=99ce1efd14-4";
 
 // The stock family a memory chip read holds, or null (a RadioFoundry codeplug, a blank one, or one not read here)
 export function stockLayoutOf(bytes) {

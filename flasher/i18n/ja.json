@@ -1164,5 +1164,9 @@
 "flash.task.update.text_db25d": "EasyDV または RadioFoundry が入った DB25-D PRO に EasyDV を書き込みます。チャンネル、校正データ、AMBE コーデックは残ります。",
 "flash.task.install.text_db25d": "初回は RadioFoundry 専用のインストーラーで RadioFoundry を入れてください（工場校正を保存し、コーデックを準備します）。その後ここで更新します。",
 "flash.task.file.text_db25d": "お手持ちのファームウェアファイル：DB25-D PRO 用の以前の EasyDV。",
+"flash.restart.stuck_h": "DM-32UV が更新モードのまま応答しない場合",
+"flash.restart.stuck_1": "バッテリーを数秒外して、無線機の電源を完全に切ります。",
+"flash.restart.stuck_2": "バッテリーを戻し、PTT と SK1 を押しながら電源を入れると、再び更新モードになります（緑の LED）。",
+"flash.restart.stuck_3": "最初からやり直して「インストール」を選ぶと、EasyDV がもう一度書き込まれます。",
 "flash.progress.label": "進行状況"
 }

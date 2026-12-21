@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-import { languages, validLanguageImage } from "./languages.js?v=033f32d810-3";
+import { languages, validLanguageImage } from "./languages.js?v=033f32d810-4";
 
 const SYNCED_RELEASE_ROOT = "https://raw.githubusercontent.com/donttellmeimcute/dm32-web-cps-flasher/main/";
 

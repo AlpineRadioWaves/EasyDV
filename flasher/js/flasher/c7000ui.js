@@ -16,28 +16,28 @@
 // it is written, and a second pass checks them all; a failed or interrupted install is resumed by running it again
 // (only what still differs is written).
 
-import { h, t, notice, button, panel, progressBar, logBox, download, filePicker, localTime, partNames } from "./dom.js?v=c16ffd9bbf-3";
-import { hex, sha256, sleep } from "./bytes.js?v=c16ffd9bbf-3";
-import { SerialStream, Link, CableError, probe, serialSupported, serialApi, knownRadioPort, grantedPorts } from "./link.js?v=7d53ac3c88-3";
-import { Stub, stubImages, univForBoard, StubError, DONE_LED, MEM, ROM_REPEAT, hasRomFlag } from "./stub.js?v=45dbaf244e-3";
-import * as c7 from "./c7000.js?v=45dbaf244e-3";
-import { openVendorFile, describe as describeVendorFile, analysisCandidate, whyNot } from "./vendorfile.js?v=45dbaf244e-3";
-import { pickProblem } from "./explain.js?v=c16ffd9bbf-3";
-import { upgradeSlot } from "./c7000v1.js?v=45dbaf244e-3";
-import { radioTop, hasNoScreen } from "./radiotop.js?v=c16ffd9bbf-3";
-import { putBlob, getBlob } from "./codecsave.js?v=c16ffd9bbf-3";
-import { makeBundle, describeFirmware, bundleName } from "./backup.js?v=45dbaf244e-3";
-import { register } from "./backends.js?v=c16ffd9bbf-3";
-import { makeStockRoutes, variantVerdict, noCodecNotice } from "./iapui.js?v=45dbaf244e-3";
-import { confirmNoCodec } from "./nocodec.js?v=c16ffd9bbf-3";
-import { versionText, writable } from "./variant.js?v=c16ffd9bbf-3";
-import { Usmart, stockVersion, stockName } from "./usmart.js?v=45dbaf244e-3";
-import { Iap, checkInstallImage } from "./iap.js?v=c16ffd9bbf-3";
-import { BfLoader } from "./bfloader.js?v=c16ffd9bbf-3";
-import { errorNotice, reportLine, reportButton } from "../report.js?v=c16ffd9bbf-3";
-import * as diag from "../diag.js?v=c16ffd9bbf-3";
-import { CABLES, fromSerialInfo, isCh340 } from "./adapter.js?v=9e66d8c399-3";
-import * as crumbs from "./trail.js?v=45dbaf244e-3";
+import { h, t, notice, button, panel, progressBar, logBox, download, filePicker, localTime, partNames } from "./dom.js?v=c16ffd9bbf-4";
+import { hex, sha256, sleep } from "./bytes.js?v=c16ffd9bbf-4";
+import { SerialStream, Link, CableError, probe, serialSupported, serialApi, knownRadioPort, grantedPorts } from "./link.js?v=7d53ac3c88-4";
+import { Stub, stubImages, univForBoard, StubError, DONE_LED, MEM, ROM_REPEAT, hasRomFlag } from "./stub.js?v=45dbaf244e-4";
+import * as c7 from "./c7000.js?v=45dbaf244e-4";
+import { openVendorFile, describe as describeVendorFile, analysisCandidate, whyNot } from "./vendorfile.js?v=45dbaf244e-4";
+import { pickProblem } from "./explain.js?v=c16ffd9bbf-4";
+import { upgradeSlot } from "./c7000v1.js?v=45dbaf244e-4";
+import { radioTop, hasNoScreen } from "./radiotop.js?v=c16ffd9bbf-4";
+import { putBlob, getBlob } from "./codecsave.js?v=c16ffd9bbf-4";
+import { makeBundle, describeFirmware, bundleName } from "./backup.js?v=45dbaf244e-4";
+import { register } from "./backends.js?v=c16ffd9bbf-4";
+import { makeStockRoutes, variantVerdict, noCodecNotice } from "./iapui.js?v=45dbaf244e-4";
+import { confirmNoCodec } from "./nocodec.js?v=c16ffd9bbf-4";
+import { versionText, writable } from "./variant.js?v=c16ffd9bbf-4";
+import { Usmart, stockVersion, stockName } from "./usmart.js?v=45dbaf244e-4";
+import { Iap, checkInstallImage } from "./iap.js?v=c16ffd9bbf-4";
+import { BfLoader } from "./bfloader.js?v=c16ffd9bbf-4";
+import { errorNotice, reportLine, reportButton } from "../report.js?v=c16ffd9bbf-4";
+import * as diag from "../diag.js?v=c16ffd9bbf-4";
+import { CABLES, fromSerialInfo, isCh340 } from "./adapter.js?v=9e66d8c399-4";
+import * as crumbs from "./trail.js?v=45dbaf244e-4";
 
 const CH340 = 0x1A86;
 const ROM_WAIT = 180000;		// how long the page listens for the boot ROM per try
@@ -655,7 +655,10 @@ function leaveLoaderButton(label = t("flash.c7.leave"), after = null) {
 
 // The Restart task: a radio left in loader mode goes back to normal operation, with no backup or install
 export function restartView() {
-	return connectPanel(() => {}, { restart: true });
+	const el = connectPanel(() => {}, { restart: true });
+	if (S().radio?.id !== "dm32") return el;
+	return h("div", {}, el, h("div", { class: "notice info" }, h("p", {}, h("b", {}, t("flash.restart.stuck_h"))),
+		h("ol", {}, ["stuck_1", "stuck_2", "stuck_3"].map((k) => h("li", {}, t(`flash.restart.${k}`))))));
 }
 
 export function connectView() {
@@ -1408,8 +1411,8 @@ async function bringChannels(c, status, left) {
 	let m, tr, conv;
 	const from = c.calArea ? "backup" : "radio";
 	try {
-		m = await import("./migrate.js?v=45dbaf244e-3");
-		const { CpsSerial } = await import("../codeplug/transport.js?v=c646c8ea83-3");
+		m = await import("./migrate.js?v=45dbaf244e-4");
+		const { CpsSerial } = await import("../codeplug/transport.js?v=c646c8ea83-4");
 		tr = new CpsSerial(c.stream, { cable: true });
 		let stock = c.calArea;
 		if (!stock) {

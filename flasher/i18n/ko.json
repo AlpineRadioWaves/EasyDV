@@ -1164,5 +1164,9 @@
 "flash.task.update.text_db25d": "이미 EasyDV나 RadioFoundry를 쓰는 DB25-D PRO에 EasyDV를 설치합니다. 채널, 보정 데이터, AMBE 코덱은 유지됩니다.",
 "flash.task.install.text_db25d": "처음에는 RadioFoundry 전용 설치 프로그램으로 RadioFoundry를 설치하십시오(공장 보정을 저장하고 코덱을 준비합니다). 그다음 여기서 업데이트합니다.",
 "flash.task.file.text_db25d": "직접 가진 펌웨어 파일: DB25-D PRO용 이전 EasyDV.",
+"flash.restart.stuck_h": "DM-32UV가 업데이트 모드에 머물고 응답하지 않습니까?",
+"flash.restart.stuck_1": "배터리를 몇 초 동안 빼서 무전기 전원을 완전히 끊습니다.",
+"flash.restart.stuck_2": "배터리를 다시 끼우고 PTT와 SK1을 누른 채 전원을 켜면 다시 업데이트 모드가 됩니다(녹색 LED).",
+"flash.restart.stuck_3": "처음부터 다시 시작해 설치를 선택하면 EasyDV가 다시 설치됩니다.",
 "flash.progress.label": "진행률"
 }
