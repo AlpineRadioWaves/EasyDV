@@ -28,7 +28,7 @@ fi
 [ "${1:-}" = prepare ] && exit 0
 if [ "${1:-}" = test ]; then
 	cd "$tree/tests/host"
-	tests="uiSideDb25dTest uiSideTest keyassignTest settingsTest codeplugTest nandSectorsTest nandBlocksTest nandStoreTest
+	tests="uiSideDb25dTest uiSideTest modeLevelTest keyassignTest settingsTest codeplugTest nandSectorsTest nandBlocksTest nandStoreTest
 		sharedPttTest plugPttTest sqlRssiTest bk4819Test db25dCalTest bootDb25dTest"
 	make -j"$jobs" $tests
 	for t in $tests; do

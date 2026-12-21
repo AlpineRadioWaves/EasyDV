@@ -1,6 +1,7 @@
 # EasyDV for the Radioddity DB25-D PRO
 
-Test version. 0.1.0 runs on a radio, with every mode reported working; 0.2.0, the new screens, has run on the PC only. The same source tree as the DM-32UV's, with `patches/db25d.patch` on a copy of it
+Test version. 0.1.0 runs on a radio, with every mode reported working; 0.2.0 and 0.3.0 have run on the PC only. 0.3.0 is
+on EasyDV 0.12.2 (the DM-32UV's). The same source tree as the DM-32UV's, with `patches/db25d.patch` on a copy of it
 (`tools/build_db25d.sh`), so the DM-32UV's image doesn't change.
 
 ![The screens](db25d.png)
@@ -13,11 +14,18 @@ Test version. 0.1.0 runs on a radio, with every mode reported working; 0.2.0, th
 - From the current RadioFoundry: the NAND store that takes the size of the fitted chip (1 or 2 Gbit) and the ID database's
   16 MB range, PTT only from an idle high line, the squelch from the calibration page, the DMR receive level, the power
   levels, the RF pins' mux, and the BK4819 driver
+- Each mode's mic gain and the volume of each station (EasyDV 0.11.1) on the small panel: SET > MIC GAIN and SET > STATION
+  VOL are lists, OK lets the knob change a row, holding OK deletes a station. The knob on Home sets the volume of the
+  station heard (by ID or call sign), the call screen shows it. Under PTT the knob sets the mic gain of the mode on the
+  air (`core/ui/ui_app.c`), with no beep
+- FM's mic gain on the BK4819 main chip: register 0x7D bits 4:0, 0.5 dB a step around the stock 10
+  (`boards/db25d/rfchip_db25d.c`), so -5 to +10.5 dB of the menu's -12 to +18; changed on the air at the next status poll.
+  Not measured on the radio. The digital modes scale the samples as on the DM-32UV. No microphone test (no `mic_test`)
 - D-STAR transmit through the 4FSK path (`CONFIG_DSTAR_TX_GMSK=n`): the Gaussian one is fitted to the DM-32UV's transmitter
 
 ## Not there yet
 
-Broadcast FM, satellites, the audio waterfall, APRS and MDC-1200 tones on FM, the hand mic's speaker. Deviation and spectrum of P25, NXDN, M17 and
+Broadcast FM, satellites, the frequency scan (hold 3), the audio waterfall, APRS and MDC-1200 tones on FM, the hand mic's speaker. Deviation and spectrum of P25, NXDN, M17 and
 D-STAR have not been measured on this radio; D-STAR's transmitted shape is only close to GMSK. The older batches with an FD6818 (D64, D66, D6T) are not supported.
 
 ## Build and test
