@@ -1,5 +1,12 @@
 # Changelog
 
+## Website, 2026-12-21
+
+- Codeplug editor: a Radio tab with the call signs and IDs, the start lines, the DMR hang times, the signaling tones and
+  each mode's mic gain. YSF channels are YSF DN, YSF VW or YSF V/D-1 (new ones DN).
+- Web flasher: the radios in a sidebar, the DB25-D PRO beside the DM-32UV. Overview and Operation follow the radio chosen.
+- Web flasher: what to do when a DM-32UV stays in update mode (battery off, PTT + SK1, install again).
+
 ## Radioddity DB25-D PRO 0.3.1
 
 - A short press of the knob on Home opens the zones: turn to one, press to go there. P3 alone goes through the values.
