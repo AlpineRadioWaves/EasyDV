@@ -79,30 +79,32 @@ index 1805681..15462d4 100644
  // Smaller digital-mode sets can use larger task frames after LTO.
  // Add space for those stacks while keeping the same heap headroom.
 diff --git a/boards/dm32/radio_dm32.c b/boards/dm32/radio_dm32.c
-index 10f24c5..384cb32 100644
+index 10f24c5..0c1e9f3 100644
 --- a/boards/dm32/radio_dm32.c
 +++ b/boards/dm32/radio_dm32.c
-@@ -157,6 +157,9 @@ static void fm_signal_mic_route(void)
+@@ -157,6 +157,10 @@ static void fm_signal_mic_route(void)
  #endif
  
  static void speaker_source(void);
 +#if CONFIG_SIDE_MENU
 +static volatile int8_t fm_mic_db;	// fm_mic_gain
++static int8_t fm_mic_on;		// what the transmission that runs has
 +#endif
  static void rx_gate(void);
  static void ring_play(void);
  static void amp(uint8_t who, bool on);
-@@ -740,6 +743,9 @@ static bool tx(uint32_t hz, radio_bw_t bw, uint8_t power, const subtone_t *tone)
+@@ -740,6 +744,10 @@ static bool tx(uint32_t hz, radio_bw_t bw, uint8_t power, const subtone_t *tone)
  		tx_wide = bw == RADIO_BW_25K;
  		hrc7000_set_subtone(&modem, true, c7_tone(tone != NULL ? tone->type : TONE_NONE),
  			tone != NULL ? tone->value : 0);	// before FM_PTT: the modem takes the DCS code then
 +#if CONFIG_SIDE_MENU
-+		hrc7000_set_mic_gain(&modem, hrc7000_mic_db(MIC_GAIN_DB, fm_mic_db));	// tx_end puts it back
++		fm_mic_on = fm_mic_db;
++		hrc7000_set_mic_gain(&modem, hrc7000_mic_db(MIC_GAIN_DB, fm_mic_on));	// tx_end puts it back
 +#endif
  		hrc7000_fm_tx(&modem, tx_wide);
  		hrc_pin_write(PIN_MIC_PATH, true);
  		fd6818_set_bandwidth(&fd, fm_bw_reg(bw));
-@@ -771,6 +777,9 @@ static void tx_end(bool keep)
+@@ -771,6 +779,9 @@ static void tx_end(bool keep)
  #endif
  	if (mode == RADIO_MODE_FM) {
  		hrc7000_fm_idle(&modem);
@@ -112,7 +114,20 @@ index 10f24c5..384cb32 100644
  #if CONFIG_DTMF
  		if (dtmf_mic_muted) {
  			dtmf_mic_muted = false;
-@@ -932,6 +941,31 @@ uint8_t dm32_vox_level(void)
+@@ -889,6 +900,12 @@ static void status(radio_status_t *st)
+ 	// The RSSI and noise registers describe reception. Keep periodic RF bus reads out of the keyed interval.
+ 	// The FD6818 still returns to RX between DMR bursts, where normal sampling resumes.
+ 	if (fd.state == FD6818_STATE_TX) {
++#if CONFIG_SIDE_MENU
++		if (transmitting && mode == RADIO_MODE_FM && fm_mic_on != fm_mic_db) {	// changed on the air (P1/P2)
++			fm_mic_on = fm_mic_db;
++			hrc7000_set_mic_gain(&modem, hrc7000_mic_db(MIC_GAIN_DB, fm_mic_on));
++		}
++#endif
+ 		*st = last_rx_status;
+ 		return;
+ 	}
+@@ -932,6 +949,31 @@ uint8_t dm32_vox_level(void)
  }
  #endif
  
@@ -144,7 +159,7 @@ index 10f24c5..384cb32 100644
  static void speaker_source(void)
  {
  	// The FD6818's output is squelched noise while the squelch is closed: the speaker listens to it only while it is open
-@@ -1176,6 +1210,12 @@ const hal_radio_t dm32_radio = {
+@@ -1176,6 +1218,12 @@ const hal_radio_t dm32_radio = {
  #endif
  	.status = status,
  	.audio = audio,
@@ -1682,7 +1697,7 @@ index e22b688..f2cd37d 100644
  			radio_get_view(&view);
  		}
 diff --git a/core/ui/ui_app.c b/core/ui/ui_app.c
-index da7f0f2..1b60b5c 100644
+index da7f0f2..0891015 100644
 --- a/core/ui/ui_app.c
 +++ b/core/ui/ui_app.c
 @@ -20,6 +20,7 @@
@@ -1894,7 +1909,23 @@ index da7f0f2..1b60b5c 100644
  		if (home_ev.action == ACT_NONE)
  			return;
  		ev = &home_ev;
-@@ -3234,12 +3353,25 @@ void ui_app_key(const input_event_t *ev)
+@@ -3193,6 +3312,15 @@ void ui_app_key(const input_event_t *ev)
+ 	// may be typing a frequency or a filter
+ 	if (ptt_held && view->state == RS_TX && ev->action >= ACT_DIGIT_0 && ev->action <= ACT_DIGIT_9)
+ 		return;
++#if CONFIG_SIDE_MENU
++	// P1 / P2 under the PTT: the mode's mic gain, quietly (a key beep would go on the air)
++	if (ptt_held && view->state == RS_TX && (ev->action == ACT_NAV_LEFT || ev->action == ACT_NAV_RIGHT) &&
++	    ui_side_on(view)) {
++		if (ev->gesture == GESTURE_PRESS || ev->gesture == GESTURE_REPEAT)
++			ui_side_tx_mic(view, ev->action == ACT_NAV_RIGHT ? 1 : -1);
++		return;
++	}
++#endif
+ 	if ((ev->gesture == GESTURE_PRESS || ev->gesture == GESTURE_LONG)
+ #if CONFIG_CW
+ 	    // The confirmation keys share audio with the FM transmitter. A key beep here blocks the send request.
+@@ -3234,12 +3362,25 @@ void ui_app_key(const input_event_t *ev)
  #endif
  	// Long BACK opens the configured VFO on Home. Long CONTEXT opens the talk target picker.
  	if (ev->action == ACT_BACK && ev->gesture == GESTURE_LONG) {
@@ -1921,7 +1952,7 @@ index da7f0f2..1b60b5c 100644
  		if (!CONFIG_DMR || view->ch.mode != RADIO_MODE_DMR)
  			ui_toast(TR(TALK_WHY_DMR_CHANNELS_ONLY, "Talk target: DMR channels only"));
  		else if (stack[sp].scr != SCR_PICKER && stack[sp].scr != SCR_DMR_DIAL)
-@@ -3250,12 +3382,26 @@ void ui_app_key(const input_event_t *ev)
+@@ -3250,12 +3391,26 @@ void ui_app_key(const input_event_t *ev)
  		if (CONFIG_DMR && view->ch.mode == RADIO_MODE_DMR)
  			ui_push(SCR_PICKER, 0);
  		else
@@ -1949,7 +1980,7 @@ index da7f0f2..1b60b5c 100644
  		case ACT_POWER:
  			radio_req_power(1);
  			return;
-@@ -3580,6 +3726,9 @@ bool ui_app_tick(const radio_view_t *v, uint32_t now_ms)
+@@ -3580,6 +3735,9 @@ bool ui_app_tick(const radio_view_t *v, uint32_t now_ms)
  #endif
  	ui_svc_poll();
  	ui_svc_keys_poll();
@@ -1959,7 +1990,7 @@ index da7f0f2..1b60b5c 100644
  #if CONFIG_ZONE_EDIT
  	ui_svc_zone_poll();
  #endif
-@@ -3679,6 +3828,9 @@ bool ui_app_tick(const radio_view_t *v, uint32_t now_ms)
+@@ -3679,6 +3837,9 @@ bool ui_app_tick(const radio_view_t *v, uint32_t now_ms)
  #if CONFIG_P25 || CONFIG_NXDN
  	recent_air_update(v);
  #endif

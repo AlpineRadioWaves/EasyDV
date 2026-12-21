@@ -82,6 +82,7 @@ bool ui_side_boot_drawn(void);
 void ui_side_boot_bar(uint32_t left, uint32_t total);
 void ui_side_boot_end(void);
 void ui_side_menu_step(int dir);		// SK1 (-1) and SK2 (+1)
+void ui_side_tx_mic(const radio_view_t *v, int dir);	// P1 (-1) and P2 (+1) while PTT transmits
 
 // --- ui_svc_storage.c ---
 #define SIDE_ZONE_NEW	0xFFFFu

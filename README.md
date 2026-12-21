@@ -31,6 +31,7 @@ screen. The radio part, the modems and all the other menus are theirs.
 | Up / Down | next value on the page |
 | P1 / P2 | change the value; on a stored channel's frequency: previous / next channel of the zone, and the menu follows to its mode |
 | P1 / P2 held | previous / next zone |
+| P1 / P2 while PTT transmits | mic gain of the mode on the air, quieter / louder, kept as its SET > MIC GAIN |
 | 0-9 | type the value. `4 3 8 9 5` and Menu is 438.950 MHz; call signs are typed as on a phone |
 | Menu | open a list, confirm |
 | Menu held | save |

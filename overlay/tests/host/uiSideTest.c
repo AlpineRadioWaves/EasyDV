@@ -359,6 +359,15 @@ int main(void)
 		fail("opens on FM", "another mode");
 	if (start("back goes to its row", SET_MIC "back ok 4 wait:100") && LV(DMR) != 4)
 		fail("back goes to its row", "another row");
+	// On the air: P1/P2 set the mic gain of the mode that transmits, it is stored once the transmission is over
+	if (start("P2 on the air", "wait:900 pttdown wait:300 right right wait:100 expect:shows=MIC_GAIN_DMR_7 "
+		  "wait:3000 expect:shows=P1/P2_MIC_GAIN") && (LV(DMR) != 7 || LV(FM) != 5 || sim_rec.level_stores != 0))
+		fail("P2 on the air", "steps");
+	if (start("P1 on the air, stored after it", "wait:900 pttdown wait:300 left wait:100 pttup wait:1500") &&
+	    (LV(DMR) != 4 || sim_rec.level_stores != 1))
+		fail("P1 on the air, stored after it", "not stored");
+	if (start("P1/P2 off the air: as before", "wait:900 right wait:100") && LV(DMR) != 5)
+		fail("P1/P2 off the air: as before", "mic gain changed");
 	if (start("no test on this radio", SET_MIC "ok wait:200") && sim_rec.mic_test)
 		fail("no test on this radio", "it runs");
 	if (start("mic test", "mic:60 " SET_MIC "ok wait:200") && !sim_rec.mic_test)

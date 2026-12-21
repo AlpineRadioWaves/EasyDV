@@ -619,16 +619,34 @@ static void level_load(void)
 	sd.level[0] = 1;
 }
 
-static void level_set(int step)
+static void level_set_at(uint8_t k, int step)
 {
-	uint8_t *p = level_of((uint8_t)sd.cur);
+	uint8_t *p = level_of(k);
 	step = step < (int)MODE_LEVEL_MIN ? (int)MODE_LEVEL_MIN : step > (int)MODE_LEVEL_MAX ? (int)MODE_LEVEL_MAX : step;
 	if (*p == step)
 		return;
 	*p = (uint8_t)step;
-	mode_level_set(nav_mode[sd.cur], *p);
+	mode_level_set(nav_mode[k], *p);
 	sd.level_changed = true;
 	sd.level_ms = sd.now;
+}
+
+static void level_set(int step) { level_set_at((uint8_t)sd.cur, step); }
+
+// P1/P2 on the air: the mic gain of the mode that transmits, from now on and for the next time
+void ui_side_tx_mic(const radio_view_t *v, int dir)
+{
+	uint8_t k = mode_nav(v->ch.mode);
+	if (k >= SIDE_MODES)
+		return;
+	level_set_at(k, *level_of(k) + dir);
+	sbuf_t b;
+	sb_init(&b, msg, sizeof msg);
+	sb_str(&b, "MIC GAIN ");
+	sb_str(&b, nav_name[k]);
+	sb_chr(&b, ' ');
+	sb_u32(&b, *level_of(k), 1);
+	ui_toast(msg);
 }
 
 // --- the volume of the station that is heard (ui_side_station.h) ---
@@ -3600,7 +3618,7 @@ static void draw_hint(const radio_view_t *v, int y, int h)
 	field_t fl = field();
 	if (v->state == RS_TX) {
 		l = "ON AIR";
-		r = "";
+		r = mode_nav(v->ch.mode) < SIDE_MODES ? "P1/P2 MIC GAIN" : "";
 	} else if (ui_st.locked) {
 		l = "LOCKED";
 		r = "HOLD * OPENS";

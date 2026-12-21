@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.12.2
+
+- While PTT transmits, P1 and P2 set the mic gain of the mode on the air, one step each (P1 quieter, P2 louder). It
+  takes effect at once, also in FM, and is kept as that mode's MIC GAIN. No key beep goes on the air.
+
 ## 0.12.1
 
 - YSF: the line under the values says which data type the call heard came with, HEARING VW and after it HEARD VW. The
