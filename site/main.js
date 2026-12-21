@@ -100,7 +100,7 @@ async function startCodeplug() {
   editor = lang;
   const box = document.querySelector("#t-codeplug .ced");
   box.textContent = "…";
-  try { await import("./codeplug.js?v=4"); } catch (e) { editor = null; box.textContent = t("cp_fail", e.message); }
+  try { await import("./codeplug.js?v=5"); } catch (e) { editor = null; box.textContent = t("cp_fail", e.message); }
 }
 
 LANGS.forEach(l => {

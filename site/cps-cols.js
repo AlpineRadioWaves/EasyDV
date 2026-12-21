@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 OE4JHW; from the DM-32UV WaveX Codeplug Editor
 import { tr, ascii, clamp, LIMITS, ALL_ID, inBand, inAir, fmtMHz, trimNum, parseMHz, DCS, DCS_SET, toneTxt, toneParse, MODES, CODE_NAME, isOther, isFM, isAM, isDMR,
-	hasTG, hasList, hasCode, hasTo, parseCode, parseTo, parseRpt, newCh, switchMode } from "./cps-model.js?v=4";
+	hasTG, hasList, hasCode, hasTo, parseCode, parseTo, parseRpt, newCh, switchMode } from "./cps-model.js?v=5";
 import { NOTE, parseDelimited } from "./cps-grid.js?v=4";
 
 export const ctx = { lists: () => [], tgs: () => new Map(), use: () => [], tgUse: () => new Map() };	// what the cells need from the project
@@ -53,7 +53,7 @@ function pick(opts, s, alias, what) {
 const MODE_OPTS = MODES.map(m => [m[0], m[0]]);
 const MODE_ALIAS = { "": "FM", fm: "FM", nfm: "FM", wfm: "FM", analog: "FM", analogue: "FM", a: "FM", am: "AM", dmr: "DMR", digital: "DMR", d: "DMR", tdma: "DMR",
 	nxdn: "NXDN 4800", nxdn48: "NXDN 4800", nxdn4800: "NXDN 4800", nxdn96: "NXDN 9600", nxdn9600: "NXDN 9600", p25: "P25", apco25: "P25",
-	ysf: "YSF", dn: "YSF", c4fm: "YSF", fusion: "YSF", m17: "M17", dstar: "DSTAR", dv: "DSTAR" };
+	ysf: "YSF DN", dn: "YSF DN", ysfdn: "YSF DN", c4fm: "YSF DN", fusion: "YSF DN", vw: "YSF VW", ysfvw: "YSF VW", "ysfv/d1": "YSF V/D-1", ysfvd1: "YSF V/D-1", "v/d1": "YSF V/D-1", vd1: "YSF V/D-1", m17: "M17", dstar: "DSTAR", dv: "DSTAR" };
 export function setMode(c, s) {
 	const t = String(s ?? "").trim().toLowerCase().replace(/[\s_-]+/g, ""), a = MODE_ALIAS[t];
 	if (!a) throw new Error(tr(`Betriebsart „${s}“ gibt es hier nicht`, `Mode "${s}" is not available here`));
@@ -309,7 +309,7 @@ const CHIRP_HEAD = ["Location", "Name", "Frequency", "Duplex", "Offset", "Tone",
 export function exportChirp(list) {
 	const L = [csvLine(CHIRP_HEAD)]; let n = 0, skipped = 0;
 	for (const c of list) {
-		const mode = { AM: "AM", DSTAR: "DV", YSF: "DN", DMR: "DMR", P25: "P25", FM: c.wide ? "FM" : "NFM" }[c.mode];
+		const mode = { AM: "AM", DSTAR: "DV", "YSF DN": "DN", "YSF VW": "DN", "YSF V/D-1": "DN", DMR: "DMR", P25: "P25", FM: c.wide ? "FM" : "NFM" }[c.mode];
 		if (!mode) { skipped++; continue; }
 		let dup = "", off = "0.000000";
 		if (!c.tx) dup = "off";

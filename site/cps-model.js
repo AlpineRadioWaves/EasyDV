@@ -62,21 +62,26 @@ export function toneParse(s) {
 
 // ---- modes ----
 // the table's mode, the channel kind (modes.js; 0: a plain FM or DMR record)
-export const MODES = [["FM", 0], ["AM", 5], ["DMR", 0], ["DSTAR", 9], ["M17", 7], ["NXDN 4800", 4], ["NXDN 9600", 4], ["P25", 2], ["YSF", 6]];
+export const MODES = [["FM", 0], ["AM", 5], ["DMR", 0], ["DSTAR", 9], ["M17", 7], ["NXDN 4800", 4], ["NXDN 9600", 4], ["P25", 2], ["YSF DN", 6], ["YSF VW", 6], ["YSF V/D-1", 6]];
+// YSF's data type, sent: DN is V/D mode 2, VW voice full rate, V/D-1 V/D mode 1 (mode_ysf.js DT_*)
+const YSF_DT = { "YSF DN": 2, "YSF VW": 3, "YSF V/D-1": 0 };
+const ysfMode = dt => dt === 3 ? "YSF VW" : dt === 0 ? "YSF V/D-1" : "YSF DN";
 const KIND = new Map(MODES);
 export const isOther = c => !KIND.has(c.mode);	// a trunked or scrambled channel: kept, not edited here
 export const isFM = c => c.mode === "FM";
 export const isAM = c => c.mode === "AM";
 export const isDMR = c => c.mode === "DMR";
 export const isNXDN = c => c.mode.startsWith("NXDN ");
+export const isYSF = c => c.mode.startsWith("YSF ");
 export const hasTG = c => isDMR(c) || isNXDN(c) || c.mode === "P25";
 export const hasList = c => isDMR(c) || c.mode === "P25";
-export const hasCode = c => ["P25", "YSF", "M17"].includes(c.mode) || isNXDN(c);
-export const hasTo = c => ["DSTAR", "YSF", "M17"].includes(c.mode);
+export const hasCode = c => ["P25", "M17"].includes(c.mode) || isNXDN(c) || isYSF(c);
+export const hasTo = c => ["DSTAR", "M17"].includes(c.mode) || isYSF(c);
 export const CODE_NAME = { P25: "NAC", YSF: "DG-ID", M17: "CAN", "NXDN 4800": "RAN", "NXDN 9600": "RAN" };
 const CODE0 = { P25: "293", YSF: "0", M17: "0", "NXDN 4800": "0", "NXDN 9600": "0" };
 const TO0 = { YSF: "ALL", M17: "ALL" };
 export const TO_MAX = { DSTAR: 8, YSF: 10, M17: 9 };
+for (const m of Object.keys(YSF_DT)) { CODE_NAME[m] = "DG-ID"; CODE0[m] = "0"; TO0[m] = "ALL"; TO_MAX[m] = 10; }
 // M17 and YSF: an empty destination is everybody; DSTAR: an empty URCALL is CQCQCQ
 export function parseTo(mode, s) {
 	const t = ascii(s).toUpperCase();
@@ -155,6 +160,7 @@ const params = c => c.params ?? {};
 
 function modeOf(c) {
 	if (c.kind === 4) return params(c).rate9600 ? "NXDN 9600" : "NXDN 4800";
+	if (c.kind === 6) return ysfMode(params(c).dt);
 	if (c.kind) return MODES.find(m => m[1] === c.kind)?.[0] ?? `*${kindName(c.kind)}`;
 	return c.mode === "dmr" ? "DMR" : "FM";
 }
@@ -206,6 +212,7 @@ function putRow(m, c, row, res) {
 		if (kind !== undefined) {
 			setKind(m, c, kind, isDMR(row) ? "dmr" : "fm");
 			if (isNXDN(row)) p().rate9600 = row.mode === "NXDN 9600";
+			if (isYSF(row)) p().dt = YSF_DT[row.mode];
 		}
 	}
 	const at = toRow(c), diff = k => row[k] !== at[k];
@@ -372,6 +379,7 @@ function sanCh(c) {
 	if (c.x && typeof c.x === "object" && !Array.isArray(c.x)) d.x = clone(c.x);
 	d.name = ascii(d.name, LIMITS.name);
 	const other = /^\*/.test(d.mode) && d.x?.kind && KINDS.some(k => k.id === d.x.kind);
+	if (d.mode === "YSF") d.mode = "YSF DN";	// saved before the data type had its own modes
 	if (!KIND.has(d.mode) && !other) d.mode = "FM";
 	d.rx = clamp(Math.round(d.rx), 0, 999999990); d.tx = clamp(Math.round(d.tx), 0, 999999990);
 	d.rt &= 0xFFFF; d.tt &= 0xFFFF; d.tg = clamp(Math.round(d.tg), 0, ALL_ID);
@@ -404,7 +412,7 @@ export function sanitize(j) {
 }
 // a project of the WaveX editor: the mode names it has and this one has not
 export function fromWavex(j) {
-	const names = { "D-STAR": "DSTAR", NXDN: "NXDN 4800" }, out = clone(j);
+	const names = { "D-STAR": "DSTAR", NXDN: "NXDN 4800", YSF: "YSF DN" }, out = clone(j);
 	let left = 0;
 	for (const z of out.zones ?? []) z.ch = (z.ch ?? []).filter(c => {
 		c.mode = names[c.mode] ?? c.mode;
