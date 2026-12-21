@@ -1,45 +1,118 @@
 # EasyDV for the Radioddity DB25-D PRO
 
-Released with 0.3.0, which runs on the radio with every mode. 0.3.0 is on EasyDV 0.12.2 (the DM-32UV's). Install:
-RadioFoundry's installer the first time, then Update in this site's web flasher (choose the DB25-D PRO at the left). The same source tree as the DM-32UV's, with `patches/db25d.patch` on a copy of it
-(`tools/build_db25d.sh`), so the DM-32UV's image doesn't change.
+EasyDV 0.3.1 for the DB25-D PRO: DMR, D-STAR, FM, M17, NXDN, P25 and YSF without programming, laid out for the radio's
+160 × 128 screen and worked with the knob. It runs on the radio with every mode. The firmware is EasyDV 0.12.2 (the
+DM-32UV's) with `patches/db25d.patch`.
 
-![The screens](db25d.png)
+![Home, the menu wheel and a call](images/db25d/home.png) ![](images/db25d/wheel.png) ![](images/db25d/call.png)
 
-## What the patch holds
+> **Before you flash:** only the PRO with two BK4819 chips (from 2024; in the original menu the version starts with
+> `909E.DBB`). The older D64, D66 and D6T batches are not supported. Make the first transmission at low power into a
+> dummy load. You use this firmware at your own risk and within your license.
 
-- Home for the 160x128 panel (`core/ui/ui_side_small.inc`): the whole width for the frequency, the menu as a wheel while P1 and
-  P2 turn it, a page for each value, a screen for a digital call; the keys of the front and the hand mic
-  (`boards/db25d/board.c`), and no key lock: the mic's held `*` is QUICK (`board.no_key_lock`)
-- From the current RadioFoundry: the NAND store that takes the size of the fitted chip (1 or 2 Gbit) and the ID database's
-  16 MB range, PTT only from an idle high line, the squelch from the calibration page, the DMR receive level, the power
-  levels, the RF pins' mux, and the BK4819 driver
-- Each mode's mic gain and the volume of each station (EasyDV 0.11.1) on the small panel: SET > MIC GAIN and SET > STATION
-  VOL are lists, OK lets the knob change a row, holding OK deletes a station. The knob on Home sets the volume of the
-  station heard (by ID or call sign), the call screen shows it. Under PTT the knob sets the mic gain of the mode on the
-  air (`core/ui/ui_app.c`), with no beep
-- The knob's press on Home opens ZONES: turn to a zone, press to go there and back to Home (Back leaves it); on a
-  value's page the press is the next value, as P3
-- VOL held: in FM the squelch on a page of its own (the knob or a digit sets it, OK, B/E or VOL closes it, 6 s without
-  a turn too; SQUELCH is no longer among the values P3 walks on the small panel), in NXDN 4800 / 9600, in YSF V/D-1, DN
-  and VW in turn, in D-STAR URCALL back to CQCQCQ; DMR, M17 and P25: NOT IN USE
-- A key while the display is dark or dimmed only wakes it, also the rest of that key's gesture (`core/ui/ui_wake.h`)
-- FM's mic gain on the BK4819 main chip: register 0x7D bits 4:0, 0.5 dB a step around the stock 10
-  (`boards/db25d/rfchip_db25d.c`), so -5 to +10.5 dB of the menu's -12 to +18; changed on the air at the next status poll.
-  Not measured on the radio. The digital modes scale the samples as on the DM-32UV. No microphone test (no `mic_test`)
-- D-STAR transmit through the 4FSK path (`CONFIG_DSTAR_TX_GMSK=n`): the Gaussian one is fitted to the DM-32UV's transmitter
+## Install and update
+
+1. **First time:** install RadioFoundry with its own web installer, <https://radiofoundry.org/flash/index.html#radio=db25d>.
+   Save the backup it offers: it holds the factory calibration. The installer also sets up the AMBE codec, which
+   EasyDV leaves as it is. Check that FM and DMR work.
+2. **EasyDV:** open the [web flasher](https://alpineradiowaves.github.io/EasyDV/#flasher), choose the DB25-D PRO at the
+   left, then **Update**. Channels, calibration and the codec stay.
+3. Enter your call sign and DMR ID in SETUP.
+
+Later versions always come through **Update**. A file of your own (an older EasyDV): **Firmware from a file**.
+Without the web flasher: `stubtool.py PORT --rfoundry-enter --board db25d --write-app easydv-db25d-0.3.1.bin` from
+RadioFoundry's `stub/`.
+
+## Home and the menu
+
+- **P1 / P2** turn the menu: DMR, DSTAR, FM, M17, NXDN, P25, YSF, then CHANNELS, ZONES and SETUP. It shows large over
+  Home and goes again after about a second; the radio changes to the mode chosen.
+- **Knob, turning:** the next channel or frequency. While a digital station is heard: its volume (below).
+- **Knob, pressing:** the zones. Turn to one, press to go there; B/E leaves them as they were.
+- **P3** goes through the values of the mode, each on a page of its own (shift, timeslot, talkgroup, color code, tones,
+  NAC, RAN, DG-ID, ...). Turn the knob to change one, or type it on the hand mic. On a value's page the knob's press is
+  the next value too. B/E goes back to Home.
+- **Typing:** the hand mic's digits. `4 3 8 9 5` and OK is 438.950 MHz.
+- **A dark display:** while the display is off or dimmed, a key only wakes it. The next key does what it does. PTT
+  always transmits.
+
+![A value](images/db25d/value.png) ![The zones](images/db25d/zones.png) ![SETUP](images/db25d/setup.png)
+
+## Keys
+
+| Front | press | hold |
+|---|---|---|
+| P1 / P2 | previous / next mode | monitor / scan |
+| P3 | next value | next zone |
+| TONE | QUICK (quick settings) | talkgroup (DMR), reverse (FM), sign of the shift |
+| Knob, turn | channel or frequency; a station heard: its volume; PTT held: the mic gain | |
+| Knob, press | Home: the zones; a value's page: next value | save the channel |
+| B/E | back | VFO / MEMORY |
+| VOL | volume, then turn the knob | FM: squelch · NXDN: 4800 / 9600 · YSF: V/D-1, DN, VW · D-STAR: URCALL to CQCQCQ |
+
+| Hand mic | press | hold |
+|---|---|---|
+| 0–9 | type a value | 0 RECENT, 5 the held keys, 6 S meter, 7 power, 8 A / B |
+| `*` / `#` | next / previous value | QUICK / as TONE held |
+| P4 / P5 | OK / back | save / VFO-MEMORY |
+| P6 / P7 | previous / next mode | monitor / scan |
+
+## VOL held
+
+| Mode | What it does |
+|---|---|
+| FM | The squelch on a page of its own: the knob or a digit sets 0–9 (0 always open), OK, B/E or VOL closes it, and so do 6 s without a turn. The line under it says whether the squelch is open now. |
+| NXDN | 4800 and 9600 in turn |
+| YSF | the data type sent: V/D-1, DN, VW in turn. The radio receives every one. |
+| D-STAR | URCALL back to CQCQCQ |
+| DMR, M17, P25 | NOT IN USE |
+
+On a stored channel the radio takes the channel into the VFO for the change, as with P3; the stored channel stays as it
+is.
+
+![The squelch](images/db25d/squelch.png)
+
+## Volume of each station, mic gain of each mode
+
+- **A station too loud or too quiet:** while it is heard, turn the knob on Home: quieter or louder in 3 dB steps up to
+  12 dB. It stays like that every time it is heard again: by its ID in DMR, NXDN and P25, by its call sign in D-STAR,
+  M17 and YSF. The call screen shows `VOL +6 dB`. The radio keeps 10 stations; SETUP > STATION VOL lists them, press
+  and turn to change one, hold the knob to delete it. FM has no ID, so not there.
+- **Mic gain:** hold PTT and turn the knob. The mic gain of the mode on the air changes at once, without a beep, and is
+  kept. SETUP > MIC GAIN has a step from 1 to 9 for every mode (5 is normal, 3 dB a step, the top two +12 and +18 dB).
+  On this radio FM goes from -5 to +10.5 dB; the page says `FM LIMIT` beyond that.
+
+![The station heard](images/db25d/station.png) ![STATION VOL](images/db25d/stations.png) ![On the air](images/db25d/txmic.png) ![MIC GAIN](images/db25d/micgain.png)
+
+## Saving
+
+A change to a stored channel works on a copy. Hold the knob down and choose: save as new, overwrite or undo. A new
+channel asks for its zone.
 
 ## Not there yet
 
-Broadcast FM, satellites, the frequency scan (hold 3), the audio waterfall, APRS and MDC-1200 tones on FM, the hand mic's speaker. Deviation and spectrum of P25, NXDN, M17 and
-D-STAR have not been measured on this radio; D-STAR's transmitted shape is only close to GMSK. The older batches with an FD6818 (D64, D66, D6T) are not supported.
+Broadcast FM, satellites, the frequency scan, the audio waterfall, APRS and MDC-1200 on FM, the hand mic's speaker,
+the microphone test. Deviation and spectrum of P25, NXDN, M17 and D-STAR have not been measured on this radio.
 
-## Build and test
+## For developers
+
+The same source tree as the DM-32UV's, with `patches/db25d.patch` on a copy of it (`tools/build_db25d.sh`), so the
+DM-32UV's image doesn't change.
 
 ```sh
 CROSS=/opt/csky/bin/csky-elf- sh tools/build_db25d.sh     # dist/easydv-db25d-VERSION-install.bin
 sh tools/build_db25d.sh test
 ```
 
-Install over a running RadioFoundry, whose installer has made the backup and put the AMBE codec in its slot:
-`stubtool.py PORT --rfoundry-enter --board db25d --write-app IMAGE` from RadioFoundry's `stub/`.
+What the patch holds:
+
+- Home for the 160x128 panel (`core/ui/ui_side_small.inc`): the menu as a wheel, a page for each value, a screen for a
+  digital call, the zones on the knob's press, the squelch on VOL held; the keys of the front and the hand mic
+  (`boards/db25d/board.c`), no key lock (`board.no_key_lock`)
+- From the current RadioFoundry: the NAND store for 1 or 2 Gbit chips and the ID database's 16 MB range, PTT only from
+  an idle high line, the squelch from the calibration page, the DMR receive level, the power levels, the RF pins' mux,
+  the BK4819 driver
+- FM's mic gain on the BK4819 main chip: register 0x7D bits 4:0, 0.5 dB a step around the stock 10
+  (`boards/db25d/rfchip_db25d.c`)
+- A key on a dark or dimmed display only wakes it, with the rest of its gesture (`core/ui/ui_wake.h`, `uiWakeTest`)
+- D-STAR transmit through the 4FSK path (`CONFIG_DSTAR_TX_GMSK=n`)

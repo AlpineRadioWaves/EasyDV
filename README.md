@@ -5,7 +5,7 @@ frequency, talk. By OE4JHW.
 
 **[Website with web flasher](https://alpineradiowaves.github.io/EasyDV/)**
 
-Also for the **Radioddity DB25-D PRO** (EasyDV 0.3.0 for the DB25-D): the same modes and the same idea on its 160x128
+Also for the **Radioddity DB25-D PRO** (EasyDV 0.3.1 for the DB25-D): the same modes and the same idea on its 160x128
 screen, worked with the knob. In the web flasher choose the radio at the left. See [docs/DB25D.md](docs/DB25D.md).
 
 ![The ten pages of the side menu](docs/modes.png)
