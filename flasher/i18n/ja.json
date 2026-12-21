@@ -1125,6 +1125,13 @@
 "flash.c7.check.skip_title_s.other": "読むのを省略して、代わりに標準のファームウェアファイルを使用してください。そうすれば、約 {n} 秒の時間が節約できます。",
 "flash.dm32.clone": "DM-32ラジオ間でのコピー処理",
 "flash.dm32.clone_text": "CPSを開き、「保存」→「DM-32クローンをエクスポート」の下にある「操作設定」または「CodePlug」を選択します。",
+"flash.db25d.boot0": "ラジオの電源を切り、プログラミングケーブルを接続してください。",
+"flash.db25d.boot1": "P1を保持し、電源ボタンを押します。赤いLEDライトが点灯しているものの、ディスプレイには何も表示されません。",
+"flash.multiboard.experimental": "実験版",
+"flash.multiboard.card": "自動車のファームウェア",
+"flash.multiboard.notice": "設置する前に、ラジオのモデルやハードウェアのバリエーションを確認してください。",
+"flash.multiboard.guide": "ソースやハードウェアの制限",
+"flash.multiboard.own_image": "このラジオ用のマニフェストとバイナリファイルを選択してください。",
 "flash.preset.p25-phase2": "P25 Phase 2 · 実験版",
 "flash.dstar.gaussian_tx": "D-STARガウス方式の送信機も含まれています。Icom社による空中でのテストはまだ進行中です。",
 "flash.preset.modes-p25-nxdn-ysf-satellite": "衛星TLE・P25、NXDN、YSF",
@@ -1133,7 +1140,6 @@
 "flash.language.original": "元のリリース",
 "flash.language.missing": "このバージョンは選択した言語で利用できません。別の言語を選ぶか、自分のビルドを読み込んでください。",
 "flash.language.mismatch": "マニフェストと選択した言語が一致しません。",
-"flash.progress.label": "進行状況",
 "flash.task.file": "ファイルから書き込み",
 "flash.task.file.text": "手元のファームウェアファイルを使います。EasyDV の旧バージョン、または純正ファームウェアに戻す場合。",
 "flash.file.lead": "ファイルを選んでください。種類を自動で判別し、適切な手順に進みます。",
@@ -1154,5 +1160,9 @@
 "flash.file.on_stock": "純正ファームウェア",
 "flash.file.on_stock_text": "または無線機が起動しない場合。最初にバックアップを作成します。",
 "flash.file.again": "別のファイルを選ぶ",
-"flash.step.file": "ファイルから書き込み"
+"flash.step.file": "ファイルから書き込み",
+"flash.task.update.text_db25d": "EasyDV または RadioFoundry が入った DB25-D PRO に EasyDV を書き込みます。チャンネル、校正データ、AMBE コーデックは残ります。",
+"flash.task.install.text_db25d": "初回は RadioFoundry 専用のインストーラーで RadioFoundry を入れてください（工場校正を保存し、コーデックを準備します）。その後ここで更新します。",
+"flash.task.file.text_db25d": "お手持ちのファームウェアファイル：DB25-D PRO 用の以前の EasyDV。",
+"flash.progress.label": "進行状況"
 }

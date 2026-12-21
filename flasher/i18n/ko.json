@@ -1125,6 +1125,13 @@
 "flash.c7.check.skip_title_s.other": "읽는 것을 생략하고, 대신 공식적인 펌웨어 파일을 사용하세요. 이렇게 하면 약 {n}초 정도의 시간을 절약할 수 있습니다.",
 "flash.dm32.clone": "DM-32 무선 장치 간에 데이터를 전송하는 방법",
 "flash.dm32.clone_text": "CPS를 열고, “저장 → DM-32 클론 내보내기” 메뉴에서 “운영 설정” 또는 “Codeplug”을 선택합니다.",
+"flash.db25d.boot0": "라디오를 끄고, 프로그램 전송 케이블을 연결해 주세요.",
+"flash.db25d.boot1": "P1을 잡고 전원 버튼을 누릅니다. 그러면 빨간색 LED 불빛이 켜지고, 디스플레이 화면은 아무것도 표시되지 않습니다.",
+"flash.multiboard.experimental": "실험용",
+"flash.multiboard.card": "자동차의 펌웨어",
+"flash.multiboard.notice": "설치하기 전에, 라디오의 모델과 하드웨어 사양을 반드시 확인해 주세요.",
+"flash.multiboard.guide": "소스 및 하드웨어의 제한 사항",
+"flash.multiboard.own_image": "이 라디오 장치에 맞는 매니페스트와 바이너리 파일을 선택하세요.",
 "flash.preset.p25-phase2": "P25 Phase 2 · 실험용",
 "flash.dstar.gaussian_tx": "D-STAR 가우스 TX 기능도 포함되어 있습니다. Icom을 사용한 무선 테스트는 아직 진행 중입니다.",
 "flash.preset.modes-p25-nxdn-ysf-satellite": "위성 TLE · P25, NXDN, YSF",
@@ -1133,7 +1140,6 @@
 "flash.language.original": "기존 배포 버전",
 "flash.language.missing": "선택한 언어로 제공되지 않는 버전입니다. 다른 옵션을 선택하거나 직접 빌드한 파일을 불러오세요.",
 "flash.language.mismatch": "매니페스트의 언어가 선택한 언어와 다릅니다.",
-"flash.progress.label": "진행률",
 "flash.task.file": "파일에서 펌웨어 설치",
 "flash.task.file.text": "직접 가진 펌웨어 파일: 이전 EasyDV 버전 또는 원래 펌웨어로 되돌리기.",
 "flash.file.lead": "파일을 선택하십시오. 종류를 자동으로 알아내어 알맞은 단계로 이동합니다.",
@@ -1154,5 +1160,9 @@
 "flash.file.on_stock": "원래 펌웨어",
 "flash.file.on_stock_text": "또는 무전기가 켜지지 않는 경우. 먼저 백업을 만듭니다.",
 "flash.file.again": "다른 파일 선택",
-"flash.step.file": "파일에서 펌웨어 설치"
+"flash.step.file": "파일에서 펌웨어 설치",
+"flash.task.update.text_db25d": "이미 EasyDV나 RadioFoundry를 쓰는 DB25-D PRO에 EasyDV를 설치합니다. 채널, 보정 데이터, AMBE 코덱은 유지됩니다.",
+"flash.task.install.text_db25d": "처음에는 RadioFoundry 전용 설치 프로그램으로 RadioFoundry를 설치하십시오(공장 보정을 저장하고 코덱을 준비합니다). 그다음 여기서 업데이트합니다.",
+"flash.task.file.text_db25d": "직접 가진 펌웨어 파일: DB25-D PRO용 이전 EasyDV.",
+"flash.progress.label": "진행률"
 }

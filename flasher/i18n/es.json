@@ -1125,6 +1125,13 @@
 "flash.fw.self_text": "También puedes instalar tu propia compilación: elige el .bin sin códec y, si lo tienes, su manifiesto.",
 "flash.dm32.clone": "Copiar entre radios DM-32",
 "flash.dm32.clone_text": "Abre el CPS y elige ajustes o codeplug en Guardar → Exportar clon DM-32.",
+"flash.db25d.boot0": "Apaga el radio y conecta el cable de programación.",
+"flash.db25d.boot1": "Mantén presionada P1 y pulsa encendido. El LED rojo se ilumina y la pantalla permanece apagada.",
+"flash.multiboard.experimental": "Experimental",
+"flash.multiboard.card": "Firmware AUTO",
+"flash.multiboard.notice": "Verifica el modelo y la variante de tu radio antes de instalar.",
+"flash.multiboard.guide": "Código fuente y límites del equipo",
+"flash.multiboard.own_image": "Selecciona el manifiesto y el binario para este radio.",
 "flash.preset.p25-phase2": "P25 Phase 2 · experimental",
 "flash.dstar.gaussian_tx": "Incluye TX gaussiana en D-STAR. Falta la prueba por aire con Icom.",
 "flash.preset.modes-p25-nxdn-ysf-satellite": "Satellite TLE · P25, NXDN, YSF",
@@ -1133,7 +1140,6 @@
 "flash.language.original": "Versión publicada sin modificar",
 "flash.language.missing": "Esta versión aún no está disponible en ese idioma. Elige otra opción o carga tu propia compilación.",
 "flash.language.mismatch": "El idioma del manifiesto no coincide con el seleccionado.",
-"flash.progress.label": "Progreso",
 "flash.task.file": "Firmware desde archivo",
 "flash.task.file.text": "Tu propio archivo de firmware: una versión anterior de EasyDV o volver al firmware original.",
 "flash.file.lead": "Elige el archivo. El flasher reconoce qué es y te lleva al paso adecuado.",
@@ -1154,5 +1160,9 @@
 "flash.file.on_stock": "Firmware original",
 "flash.file.on_stock_text": "O la radio no arranca. El flasher hace primero una copia de seguridad.",
 "flash.file.again": "Elegir otro archivo",
-"flash.step.file": "Firmware desde archivo"
+"flash.step.file": "Firmware desde archivo",
+"flash.task.update.text_db25d": "Instala EasyDV en un DB25-D PRO que ya tiene EasyDV o RadioFoundry. Conserva los canales, la calibración y el códec AMBE.",
+"flash.task.install.text_db25d": "La primera vez: instala RadioFoundry con su propio instalador (guarda la calibración de fábrica y prepara el códec) y vuelve aquí para Actualizar.",
+"flash.task.file.text_db25d": "Tu propio archivo de firmware: una versión anterior de EasyDV para el DB25-D PRO.",
+"flash.progress.label": "Progreso"
 }

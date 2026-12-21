@@ -16,28 +16,28 @@
 // it is written, and a second pass checks them all; a failed or interrupted install is resumed by running it again
 // (only what still differs is written).
 
-import { h, t, notice, button, panel, progressBar, logBox, download, filePicker, localTime, partNames } from "./dom.js?v=c16ffd9bbf-2";
-import { hex, sha256, sleep } from "./bytes.js?v=c16ffd9bbf-2";
-import { SerialStream, Link, CableError, probe, serialSupported, serialApi, knownRadioPort, grantedPorts } from "./link.js?v=7d53ac3c88-2";
-import { Stub, stubImages, univForBoard, StubError, DONE_LED, MEM, ROM_REPEAT, hasRomFlag } from "./stub.js?v=45dbaf244e-2";
-import * as c7 from "./c7000.js?v=45dbaf244e-2";
-import { openVendorFile, describe as describeVendorFile, analysisCandidate, whyNot } from "./vendorfile.js?v=45dbaf244e-2";
-import { pickProblem } from "./explain.js?v=c16ffd9bbf-2";
-import { upgradeSlot } from "./c7000v1.js?v=45dbaf244e-2";
-import { radioTop, hasNoScreen } from "./radiotop.js?v=c16ffd9bbf-2";
-import { putBlob, getBlob } from "./codecsave.js?v=c16ffd9bbf-2";
-import { makeBundle, describeFirmware, bundleName } from "./backup.js?v=45dbaf244e-2";
-import { register } from "./backends.js?v=c16ffd9bbf-2";
-import { makeStockRoutes, variantVerdict, noCodecNotice } from "./iapui.js?v=45dbaf244e-2";
-import { confirmNoCodec } from "./nocodec.js?v=c16ffd9bbf-2";
-import { versionText, writable } from "./variant.js?v=c16ffd9bbf-2";
-import { Usmart, stockVersion, stockName } from "./usmart.js?v=45dbaf244e-2";
-import { Iap, checkInstallImage } from "./iap.js?v=c16ffd9bbf-2";
-import { BfLoader } from "./bfloader.js?v=c16ffd9bbf-2";
-import { errorNotice, reportLine, reportButton } from "../report.js?v=c16ffd9bbf-2";
-import * as diag from "../diag.js?v=c16ffd9bbf-2";
-import { CABLES, fromSerialInfo, isCh340 } from "./adapter.js?v=9e66d8c399-2";
-import * as crumbs from "./trail.js?v=45dbaf244e-2";
+import { h, t, notice, button, panel, progressBar, logBox, download, filePicker, localTime, partNames } from "./dom.js?v=c16ffd9bbf-3";
+import { hex, sha256, sleep } from "./bytes.js?v=c16ffd9bbf-3";
+import { SerialStream, Link, CableError, probe, serialSupported, serialApi, knownRadioPort, grantedPorts } from "./link.js?v=7d53ac3c88-3";
+import { Stub, stubImages, univForBoard, StubError, DONE_LED, MEM, ROM_REPEAT, hasRomFlag } from "./stub.js?v=45dbaf244e-3";
+import * as c7 from "./c7000.js?v=45dbaf244e-3";
+import { openVendorFile, describe as describeVendorFile, analysisCandidate, whyNot } from "./vendorfile.js?v=45dbaf244e-3";
+import { pickProblem } from "./explain.js?v=c16ffd9bbf-3";
+import { upgradeSlot } from "./c7000v1.js?v=45dbaf244e-3";
+import { radioTop, hasNoScreen } from "./radiotop.js?v=c16ffd9bbf-3";
+import { putBlob, getBlob } from "./codecsave.js?v=c16ffd9bbf-3";
+import { makeBundle, describeFirmware, bundleName } from "./backup.js?v=45dbaf244e-3";
+import { register } from "./backends.js?v=c16ffd9bbf-3";
+import { makeStockRoutes, variantVerdict, noCodecNotice } from "./iapui.js?v=45dbaf244e-3";
+import { confirmNoCodec } from "./nocodec.js?v=c16ffd9bbf-3";
+import { versionText, writable } from "./variant.js?v=c16ffd9bbf-3";
+import { Usmart, stockVersion, stockName } from "./usmart.js?v=45dbaf244e-3";
+import { Iap, checkInstallImage } from "./iap.js?v=c16ffd9bbf-3";
+import { BfLoader } from "./bfloader.js?v=c16ffd9bbf-3";
+import { errorNotice, reportLine, reportButton } from "../report.js?v=c16ffd9bbf-3";
+import * as diag from "../diag.js?v=c16ffd9bbf-3";
+import { CABLES, fromSerialInfo, isCh340 } from "./adapter.js?v=9e66d8c399-3";
+import * as crumbs from "./trail.js?v=45dbaf244e-3";
 
 const CH340 = 0x1A86;
 const ROM_WAIT = 180000;		// how long the page listens for the boot ROM per try
@@ -1254,7 +1254,7 @@ export function writeView() {
 		if (d.mode === "none" && !(await confirmNoCodec(() => { S().c7none = false; S().step--; ctx.render(); }))) return;
 		write();
 	}, { primary: true });
-	const box = panel(t("flash.c7.write.title"), prog.el, h("div", { class: "c7-grid" },
+	const box = panel(t("flash.c7.write.title"), h("div", { class: "c7-top" }, prog.el, top.el), h("div", {},
 		h("div", {}, cableBanner(),
 			h("dl", { class: "kv-list" },
 				h("dt", {}, t("flash.c7.write.firmware")), h("dd", {}, `${fw.source} (${Math.round(fw.image.length / 1024)} KB)`),
@@ -1262,8 +1262,7 @@ export function writeView() {
 			d.mode === "none" ? noCodecNotice(c.analysis?.notRead) : null,
 			h("div", { class: "notice" }, h("p", {}, h("b", {}, t("flash.c7.write.careful"))), h("p", {}, t("flash.c7.write.careful_text"))),
 			romEntry(C(), boardId()) !== null ? h("p", { class: "small muted" }, t("flash.c7.write.rom_flag")) : null,
-			status, map.el),
-		top.el), h("details", { class: "small" }, h("summary", {}, t("flash.c7.log")), c.log.el));
+			status)), h("details", { class: "small" }, h("summary", {}, t("flash.c7.log")), c.log.el));
 	S().forward(go);
 	// an update was asked for with its button: it writes at once, once per cable session (a failed write retries by hand)
 	if (S().task === "update" && d.mode === "keep" && !requireFullBackup() && !c.autoWrite) {
@@ -1409,8 +1408,8 @@ async function bringChannels(c, status, left) {
 	let m, tr, conv;
 	const from = c.calArea ? "backup" : "radio";
 	try {
-		m = await import("./migrate.js?v=45dbaf244e-2");
-		const { CpsSerial } = await import("../codeplug/transport.js?v=c646c8ea83-2");
+		m = await import("./migrate.js?v=45dbaf244e-3");
+		const { CpsSerial } = await import("../codeplug/transport.js?v=c646c8ea83-3");
 		tr = new CpsSerial(c.stream, { cable: true });
 		let stock = c.calArea;
 		if (!stock) {
@@ -1680,9 +1679,9 @@ export function restoreView() {
 			await busy(false);
 		}
 	}, { primary: true });
-	out.append(panel(t("flash.c7.restore.title"), h("div", { class: "c7-grid" },
+	out.append(panel(t("flash.c7.restore.title"), h("div", { class: "c7-top" }, prog.el, top.el),
 		h("div", {}, cableBanner(), h("p", {}, romEntry(C(), boardId()) !== null ? t("flash.c7.restore.lead_rom")
-			: vendor ? t("flash.c7.restore.lead_vendor", { file: vendor }) : t("flash.c7.restore.lead")), prog.el, status, map.el), top.el)));
+			: vendor ? t("flash.c7.restore.lead_vendor", { file: vendor }) : t("flash.c7.restore.lead")), status)));
 	S().forward(go);
 	return out;
 }

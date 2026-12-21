@@ -144,3 +144,25 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--or2); outline-o
 .sa-guide { display: grid; grid-template-columns: 1fr auto; gap: 24px; } .sa-guide li { margin-bottom: 8px; }
 .sa-shots { display: grid; gap: 14px; align-content: start; } .sa-shots figure { margin: 0; } .sa-shots img { width: 176px; height: auto; border: 3px solid var(--line); border-radius: 6px; background: #000; display: block; }
 @media (max-width: 700px) { .sa-guide { grid-template-columns: 1fr; } .sa-shots { grid-template-columns: 1fr 1fr; } .sa-shots img { width: 100%; max-width: 176px; } }
+
+/* web flasher: the radios at the left, the tasks of the one chosen at the right */
+.mid.fl-wide { max-width: 1440px; }
+.fl-layout { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 28px; align-items: start; }
+.fl-main { min-width: 0; }
+.fl-radios { position: sticky; top: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 10px; }
+.fl-radios-h { color: var(--mut); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; margin: 2px 10px 8px; }
+.fl-radio { display: flex; gap: 12px; align-items: center; width: 100%; padding: 10px; margin: 4px 0; border: 0;
+  border-left: 4px solid transparent; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.fl-radio:hover { background: var(--card2); }
+.fl-radio.on { background: var(--card2); border-left-color: var(--or); }
+.fl-radio img { width: 54px; height: 40px; object-fit: contain; flex: none; }
+.fl-radio strong { display: block; font-size: 15px; }
+.fl-radio.on strong { color: var(--or2); }
+.fl-radio small { color: var(--mut); font-size: 13px; }
+.fl-radios-note { border-top: 1px solid var(--line); margin: 12px 4px 0; padding: 12px 6px 2px; color: var(--mut); font-size: 12.5px; line-height: 1.45; }
+@media (max-width: 860px) { .fl-layout { grid-template-columns: 1fr; } .fl-radios { position: static; } }
+/* the dial with the radio, smaller, beside it (install and restore) */
+.fl .c7-top { display: grid; grid-template-columns: minmax(0, 1fr) 190px; gap: 24px; align-items: end; margin-bottom: 18px; }
+.fl .c7-top .rt-pic { --rt-h: 210px; max-width: 190px; }
+.fl .c7-top .rt-caption { font-size: 12px; }
+@media (max-width: 760px) { .fl .c7-top { grid-template-columns: 1fr; } .fl .c7-top .radio-top { max-width: 200px; margin: 0 auto; } }

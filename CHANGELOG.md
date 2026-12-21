@@ -1,5 +1,16 @@
 # Changelog
 
+## Radioddity DB25-D PRO 0.3.0
+
+- EasyDV for the DB25-D PRO is released: the whole width for the frequency, the menu as a wheel while P1 and P2 turn
+  it, a page for each value, and the knob. On EasyDV 0.12.2 (the DM-32UV's).
+- Each mode's mic gain and the volume of each station, as on the DM-32UV: the knob while a station is heard on Home sets
+  its volume; under PTT the knob sets the mic gain of the mode on the air. SET > MIC GAIN and SET > STATION VOL are
+  lists, OK lets the knob change a row, holding OK deletes a station. FM's gain goes from -5 to +10.5 dB on this radio.
+- Web flasher: the radios in a sidebar at the left, each with its own tasks. The DB25-D PRO is installed the first
+  time with RadioFoundry's installer, then updated here. The install shows the radio beside the progress, without the
+  map of the program memory.
+
 ## 0.12.2
 
 - While PTT transmits, P1 and P2 set the mic gain of the mode on the air, one step each (P1 quieter, P2 louder). It

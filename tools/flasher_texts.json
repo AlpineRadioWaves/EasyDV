@@ -21,7 +21,10 @@
   "flash.file.on_stock": "Original firmware",
   "flash.file.on_stock_text": "Or the radio does not start. The flasher makes a backup first.",
   "flash.file.again": "Choose another file",
-  "flash.step.file": "Firmware from a file"
+  "flash.step.file": "Firmware from a file",
+  "flash.task.update.text_db25d": "Put EasyDV on a DB25-D PRO that already runs EasyDV or RadioFoundry. Channels, calibration and the AMBE codec stay.",
+  "flash.task.install.text_db25d": "First time: install RadioFoundry with its own installer (it saves the factory calibration and sets up the codec), then come back for Update.",
+  "flash.task.file.text_db25d": "Your own firmware file: an older EasyDV version for the DB25-D PRO."
  },
  "es": {
   "flash.task.file": "Firmware desde archivo",
@@ -45,7 +48,10 @@
   "flash.file.on_stock": "Firmware original",
   "flash.file.on_stock_text": "O la radio no arranca. El flasher hace primero una copia de seguridad.",
   "flash.file.again": "Elegir otro archivo",
-  "flash.step.file": "Firmware desde archivo"
+  "flash.step.file": "Firmware desde archivo",
+  "flash.task.update.text_db25d": "Instala EasyDV en un DB25-D PRO que ya tiene EasyDV o RadioFoundry. Conserva los canales, la calibración y el códec AMBE.",
+  "flash.task.install.text_db25d": "La primera vez: instala RadioFoundry con su propio instalador (guarda la calibración de fábrica y prepara el códec) y vuelve aquí para Actualizar.",
+  "flash.task.file.text_db25d": "Tu propio archivo de firmware: una versión anterior de EasyDV para el DB25-D PRO."
  },
  "ru": {
   "flash.task.file": "Прошивка из файла",
@@ -69,7 +75,10 @@
   "flash.file.on_stock": "Заводская прошивка",
   "flash.file.on_stock_text": "Или рация не запускается. Сначала будет сделана резервная копия.",
   "flash.file.again": "Выбрать другой файл",
-  "flash.step.file": "Прошивка из файла"
+  "flash.step.file": "Прошивка из файла",
+  "flash.task.update.text_db25d": "Установка EasyDV на DB25-D PRO, где уже есть EasyDV или RadioFoundry. Каналы, калибровка и кодек AMBE сохраняются.",
+  "flash.task.install.text_db25d": "В первый раз: установите RadioFoundry его собственным установщиком (он сохранит заводскую калибровку и подготовит кодек), затем вернитесь сюда к обновлению.",
+  "flash.task.file.text_db25d": "Свой файл прошивки: более старая версия EasyDV для DB25-D PRO."
  },
  "ja": {
   "flash.task.file": "ファイルから書き込み",
@@ -93,7 +102,10 @@
   "flash.file.on_stock": "純正ファームウェア",
   "flash.file.on_stock_text": "または無線機が起動しない場合。最初にバックアップを作成します。",
   "flash.file.again": "別のファイルを選ぶ",
-  "flash.step.file": "ファイルから書き込み"
+  "flash.step.file": "ファイルから書き込み",
+  "flash.task.update.text_db25d": "EasyDV または RadioFoundry が入った DB25-D PRO に EasyDV を書き込みます。チャンネル、校正データ、AMBE コーデックは残ります。",
+  "flash.task.install.text_db25d": "初回は RadioFoundry 専用のインストーラーで RadioFoundry を入れてください（工場校正を保存し、コーデックを準備します）。その後ここで更新します。",
+  "flash.task.file.text_db25d": "お手持ちのファームウェアファイル：DB25-D PRO 用の以前の EasyDV。"
  },
  "ko": {
   "flash.task.file": "파일에서 펌웨어 설치",
@@ -117,6 +129,9 @@
   "flash.file.on_stock": "원래 펌웨어",
   "flash.file.on_stock_text": "또는 무전기가 켜지지 않는 경우. 먼저 백업을 만듭니다.",
   "flash.file.again": "다른 파일 선택",
-  "flash.step.file": "파일에서 펌웨어 설치"
+  "flash.step.file": "파일에서 펌웨어 설치",
+  "flash.task.update.text_db25d": "이미 EasyDV나 RadioFoundry를 쓰는 DB25-D PRO에 EasyDV를 설치합니다. 채널, 보정 데이터, AMBE 코덱은 유지됩니다.",
+  "flash.task.install.text_db25d": "처음에는 RadioFoundry 전용 설치 프로그램으로 RadioFoundry를 설치하십시오(공장 보정을 저장하고 코덱을 준비합니다). 그다음 여기서 업데이트합니다.",
+  "flash.task.file.text_db25d": "직접 가진 펌웨어 파일: DB25-D PRO용 이전 EasyDV."
  }
 }

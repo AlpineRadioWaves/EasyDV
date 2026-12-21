@@ -17,8 +17,10 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "flasher"
 FLASHER_PIN = "5735525"
 REPO = "https://github.com/AlpineRadioWaves/EasyDV"
-EDITION = 2             # goes up when EDITS change: browsers fetch the modules again
+EDITION = 3             # goes up when EDITS change: browsers fetch the modules again
 LANGS = ("en", "es", "ru", "ja", "ko")
+BOARDS = ("dm32", "db25d")
+SCREEN_SUFFIX = {"dm32": "", "db25d": "-db25d"}       # docs/images/flasher-boot*.png, flasher-loader*.png
 
 # cut out below: the card's functions, from its address to the next comment
 RT950 = ('const RT950_FLASHER = ROOT + "flash/rt950/?lang=" + LANG;\n'
@@ -81,7 +83,7 @@ OWN_FILE = [
     ('			h("p", { class: "small muted" }, t("flash.fw.codec")),\n			image,\n',
      '			ownFileLine(draw),\n			h("p", { class: "small muted" }, t("flash.fw.codec")),\n			ownFile() ? null : image,\n'),
     ('	const status = h("div");\n	const vendor = S.radio && backend().vendorRestore;\n',
-     '	const status = h("div");\n	if (!S.radio) selectRadio(S.data.radios[0]);	// EasyDV: there is one\n	const vendor = S.radio && backend().vendorRestore;\n'),
+     '	const status = h("div");\n	if (!S.radio) selectRadio(sideRadioData());	// EasyDV: from the sidebar\n	const vendor = S.radio && backend().vendorRestore;\n'),
     ('		const m = manifest || await forDevBuild(S.board, f.data);\n',
      '		const m = manifest || await forDevBuild(S.board, f.data);\n'
      '		if (!manifest) m.version = /easydv-(\\d+\\.\\d+\\.\\d+)/.exec(latin(f.data))?.[1] || m.version;\n'),
@@ -105,11 +107,11 @@ function fileView() {
 	if (ownFile()) {
 		const choice = (key, onclick) => h("button", { class: "choice", type: "button", onclick }, h("strong", {}, t(`flash.file.${key}`)), h("span", { class: "small muted" }, t(`flash.file.${key}_text`)));
 		return panel(t("flash.task.file"), notice(t("flash.file.chosen", { what: ownFileName() }), "ok"), h("p", {}, h("b", {}, t("flash.file.runs"))),
-			h("div", { class: "choice-grid" }, choice("on_easydv", go("update", 0)), choice("on_stock", go("install", 2))),
+			h("div", { class: "choice-grid" }, choice("on_easydv", go("update", 0)), sideRadio() === "db25d" ? null : choice("on_stock", go("install", 2))),
 			h("p", { class: "small muted" }, h("a", { href: "#", onclick: (e) => { e.preventDefault(); S.firmware = null; render(); } }, t("flash.file.again"))));
 	}
 	return panel(t("flash.task.file"), h("p", {}, t("flash.file.lead")),
-		h("ul", {}, ["easydv", "stock", "backup"].map((k) => h("li", {}, h("b", {}, t(`flash.file.is_${k}`)), " ", t(`flash.file.is_${k}_text`)))),
+		h("ul", {}, (sideRadio() === "db25d" ? ["easydv"] : ["easydv", "stock", "backup"]).map((k) => h("li", {}, h("b", {}, t(`flash.file.is_${k}`)), " ", t(`flash.file.is_${k}_text`)))),
 		h("div", { class: "own-file" }, filePicker(t("flash.file.pick"), ".bin,.zip", (f) => takeFile(f, status, render))), status);
 }
 
@@ -118,7 +120,7 @@ async function takeFile(f, status, redraw) {
 	status.replaceChildren(h("p", { class: "muted" }, spinner(), f.name));
 	const restore = () => { S.task = "restore"; S.step = 0; };
 	try {
-		if (!S.radio) selectRadio(S.data.radios[0]);	// EasyDV: there is one
+		if (!S.radio) selectRadio(sideRadioData());	// EasyDV: from the sidebar
 		const files = await unzip(f.data).catch(() => null);
 		if (files && bundleFolder(files) !== null) {
 			S.bundle = await openBundle(f.data);
@@ -146,9 +148,15 @@ EDITS = {
     "js/flasher/dom.js": DOM,
     # the dial over the whole width, the sectors folded away
     "js/flasher/c7000ui.js": [
-        ('	const box = panel(t("flash.c7.write.title"), h("div", { class: "c7-grid" },',
-         '	const box = panel(t("flash.c7.write.title"), prog.el, h("div", { class: "c7-grid" },'),
-        ('			prog.el, status, map.el),\n', '			status, map.el),\n'),
+        ('	const box = panel(t("flash.c7.write.title"), h("div", { class: "c7-grid" },\n		h("div", {}, cableBanner(),',
+         '	const box = panel(t("flash.c7.write.title"), h("div", { class: "c7-top" }, prog.el, top.el), h("div", {},\n		h("div", {}, cableBanner(),'),
+        ('			prog.el, status, map.el),\n		top.el), h("details"', '			status)), h("details"'),
+        ('	out.append(panel(t("flash.c7.restore.title"), h("div", { class: "c7-grid" },\n'
+         '		h("div", {}, cableBanner(), h("p", {}, romEntry(C(), boardId()) !== null ? t("flash.c7.restore.lead_rom")\n'
+         '			: vendor ? t("flash.c7.restore.lead_vendor", { file: vendor }) : t("flash.c7.restore.lead")), prog.el, status, map.el), top.el)));',
+         '	out.append(panel(t("flash.c7.restore.title"), h("div", { class: "c7-top" }, prog.el, top.el),\n'
+         '		h("div", {}, cableBanner(), h("p", {}, romEntry(C(), boardId()) !== null ? t("flash.c7.restore.lead_rom")\n'
+         '			: vendor ? t("flash.c7.restore.lead_vendor", { file: vendor }) : t("flash.c7.restore.lead")), status)));'),
         ('	out.append(panel(t("flash.c7.check.title"), h("div", { class: "c7-grid" },',
          '	out.append(panel(t("flash.c7.check.title"), prog.el, h("div", { class: "c7-grid" },'),
         ('			checks, prog.el, stopRead, status), top.el)));', '			checks, stopRead, status), top.el)));'),
@@ -195,6 +203,7 @@ EDITS = {
         ('	return [link("#sim", t("flash.sim.try")), ...(open ? [" · ", link(`#sim=${open.id}-openfw`, t("flash.sim.try_openfw"))] : []),\n'
          '		...(c7 ? [" · ", link(`#sim=${c7.id}-stock`, t("flash.sim.try_c7000", { name: c7.model })),\n'
          '			" · ", link(`#sim=${c7.id}`, t("flash.sim.try_c7000_rfoundry"))] : [])];',
+         '	if (sideRadio() === "db25d") return [];	// the simulation has no codec of the DB25-D\n'
          '	return [link(`#flasher&sim=${c7.id}-stock`, t("flash.sim.try_c7000", { name: c7.model })),\n'
          '		" · ", link(`#flasher&sim=${c7.id}`, t("flash.sim.try_c7000_rfoundry"))];'),
         # the command line kit isn't part of this site: say which browser works instead
@@ -203,6 +212,25 @@ EDITS = {
         ('	if (S.sim || !S.radio) return null;\n	if (S.radio.id === "dm36")', '	if (S.radio?.id !== "dm36" || S.sim) return null;\n	if (S.radio.id === "dm36")'),
         ('location.hash = ""; location.reload();', 'location.hash = "flasher"; location.reload();'),
         *OWN_FILE,
+        # EasyDV: the radio chosen in the sidebar (site/main.js) says which tasks there are; the DB25-D PRO gets RadioFoundry's
+        # installer for the first install (its backup holds the factory calibration, and it sets up the codec)
+        ('function startView() {\n',
+         'globalThis.addEventListener?.("easydv-radio", () => { if (!S.task) render(); });\n'
+         'const sideRadio = () => globalThis.easydvRadio?.() || "dm32";\n'
+         'const sideRadioData = () => S.data.radios.find((r) => r.id === sideRadio()) || S.data.radios[0];\n'
+         'const RF_DB25D = "https://radiofoundry.org/flash/index.html#radio=db25d";\n\n'
+         'function startView() {\n	const db25d = sideRadio() === "db25d";\n'),
+        ('	const choice = (task, icon) => h("button", { class: "choice", type: "button", onclick: () => { S.task = task; S.step = 0; render(); } },\n'
+         '		h("strong", {}, `${icon} ${t(`flash.task.${task}`)}`), h("span", { class: "small muted" }, t(`flash.task.${task}.text`)));',
+         '	const text = (task) => (db25d ? tOr(`flash.task.${task}.text_db25d`, t(`flash.task.${task}.text`)) : t(`flash.task.${task}.text`));\n'
+         '	const choice = (task, icon) => h("button", { class: "choice", type: "button", onclick: () => { S.task = task; S.step = 0; render(); } },\n'
+         '		h("strong", {}, `${icon} ${t(`flash.task.${task}`)}`), h("span", { class: "small muted" }, text(task)));\n'
+         '	const rfInstall = h("a", { class: "choice", href: RF_DB25D, target: "_blank", rel: "noopener noreferrer" },\n'
+         '		h("strong", {}, `⤓ ${t("flash.task.install")}`), h("span", { class: "small muted" }, t("flash.task.install.text_db25d")));'),
+        ('choice("update", "⟳"), choice("install", "⤓"), choice("file", "▤"), choice("backup", "⎘"), choice("restore", "↺"), choice("restart", "⏻"),\n				choice("help", "?"))),',
+         '...(db25d ? [choice("update", "⟳"), rfInstall, choice("file", "▤"), choice("restart", "⏻")]\n'
+         '				: [choice("update", "⟳"), choice("install", "⤓"), choice("file", "▤"), choice("backup", "⎘"), choice("restore", "↺"), choice("restart", "⏻")]),\n'
+         '				choice("help", "?"))),'),
     ],
 }
 # what is different here (flasher/i18n/de.json is EasyDV's own)
@@ -256,8 +284,8 @@ TEXTS = {
 PROGRESS = {"en": "Progress", "es": "Progreso", "ru": "Ход работы", "ja": "進行状況", "ko": "진행률"}
 # strings of tools and radios that are not here
 DROP = ("editor.", "feature.", "state.", "flash.md9600", "flash.dm1701", "flash.uv390", "flash.rt950",
-        "flash.rt10", "flash.dm36", "flash.db25d", "flash.dm1801pro", "flash.md380", "flash.extended",
-        "flash.phase2", "flash.tle", "flash.multiboard", "flash.module")
+        "flash.rt10", "flash.dm36", "flash.dm1801pro", "flash.md380", "flash.extended",
+        "flash.phase2", "flash.tle", "flash.module")
 
 
 def imports(js, start):
@@ -308,23 +336,31 @@ def flasher(src):
     data.mkdir()
     get = lambda n: json.loads((src / "data" / n).read_text())
     put = lambda n, d: (data / n).write_text(json.dumps(d, ensure_ascii=False, separators=(",", ":")) + "\n")
-    radio = next(r for r in get("radios.json")["radios"] if r["id"] == "dm32")
-    put("radios.json", {"radios": [radio], "planned": []})
-    for pic in [radio.get("frame_image"), "static/img/radios/dm32.svg"] + [f"static/img/screens/{radio['gallery']}/{n}.png" for n in ("boot", "stub_entry")]:
-        if pic and (src / pic).exists():
-            (OUT / pic).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy(src / pic, OUT / pic)
-    # what the radio's screen shows on the flasher's picture of it
-    for own, pic in (("flasher-boot", "boot"), ("flasher-loader", "stub_entry")):
-        shutil.copy(ROOT / f"docs/images/{own}.png", OUT / f"static/img/screens/{radio['gallery']}/{pic}.png")
+    radios = [r for r in get("radios.json")["radios"] if r["id"] in BOARDS]
+    for r in radios:
+        # EasyDV puts the DB25-D PRO on through an update: no install from its stock firmware here (RadioFoundry's
+        # installer does that one), so it is no experiment on this site
+        r["flash"].pop("experimental", None)
+        r["flash"].pop("experiment", None)
+    put("radios.json", {"radios": radios, "planned": []})
+    for radio in radios:
+        g = radio["gallery"]
+        for pic in [radio.get("frame_image"), radio.get("image")] + [f"static/img/screens/{g}/{n}.png" for n in ("boot", "stub_entry")]:
+            if pic and (src / pic).exists():
+                (OUT / pic).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy(src / pic, OUT / pic)
+        # what the radio's screen shows on the flasher's picture of it
+        (OUT / f"static/img/screens/{g}").mkdir(parents=True, exist_ok=True)
+        for own, pic in (("flasher-boot", "boot"), ("flasher-loader", "stub_entry")):
+            shutil.copy(ROOT / f"docs/images/{own}{SCREEN_SUFFIX[radio['id']]}.png", OUT / f"static/img/screens/{g}/{pic}.png")
     fb = get("flash-boards.json")
-    maps = lambda m: {k: v for k, v in m.items() if v.get("board") == "dm32"}
-    fb["boards"] = {"dm32": fb["boards"]["dm32"]}
-    fb["profiles"] = {k: v for k, v in fb["profiles"].items() if v.get("board") == "dm32"}
+    maps = lambda m: {k: v for k, v in m.items() if v.get("board") in BOARDS}
+    fb["boards"] = {b: fb["boards"][b] for b in BOARDS}
+    fb["profiles"] = {k: v for k, v in fb["profiles"].items() if v.get("board") in BOARDS}
     fb["codec_maps"] = maps(fb["codec_maps"])
     c7 = fb["c7000"]
-    c7["boards"] = {"dm32": c7["boards"]["dm32"]}
-    c7["profiles"] = [p for p in c7["profiles"] if p.get("board") == "dm32"]
+    c7["boards"] = {b: c7["boards"][b] for b in BOARDS}
+    c7["profiles"] = [p for p in c7["profiles"] if p.get("board") in BOARDS]
     c7["codec_maps"] = maps(c7["codec_maps"])
     fb["f4stub"]["boards"] = {}
     put("flash-boards.json", fb)
@@ -352,45 +388,64 @@ def flasher(src):
             {k: v for k, v in text.items() if not k.startswith(DROP)}, ensure_ascii=False, indent=0) + "\n")
 
 
-def release():
-    version = (ROOT / "VERSION").read_text().strip()
-    tree = ROOT / ".work/base/build/current"
-    name = f"easydv-{version}-dm32uv"
-    image = (ROOT / f"dist/{name}.bin").read_bytes()
-    git = f"easydv-{version}"       # what the radio reports (GITVERSION in tools/build.sh)
+# Each radio's image: its version file, build script, source tree, file name and board in RadioFoundry's tools
+IMAGES = (
+    ("dm32", "VERSION", "tools/build.sh", ".work/base/build/current", "easydv-{v}-dm32uv", "dist/easydv-{v}-dm32uv.bin"),
+    ("db25d", "VERSION.db25d", "tools/build_db25d.sh", ".work/db25d", "easydv-db25d-{v}", "dist/easydv-db25d-{v}-install.bin"),
+)
+
+
+def image_entry(board, version_file, script, tree, name, dist):
+    version = (ROOT / version_file).read_text().strip()
+    tree = ROOT / tree
+    name = name.format(v=version)
+    image = (ROOT / dist.format(v=version)).read_bytes()
+    git = f"easydv-{version}"       # what the radio reports (GITVERSION in the build script)
     if git.encode() not in image:
-        sys.exit("dist/ holds another version: run tools/build.sh")
-    options = re.findall(r"CONFIG_\w+=[yn]", (ROOT / "tools/build.sh").read_text())
-    config = subprocess.run(["make", "-s", "-C", str(tree), "BOARD=dm32", "RFOUNDRY_PRESET=custom", *options, "print-config"],
+        sys.exit(f"{dist.format(v=version)} holds another version: run {script}")
+    options = re.findall(r"CONFIG_\w+=[yn]", (ROOT / script).read_text())
+    config = subprocess.run(["make", "-s", "-C", str(tree), f"BOARD={board}", "RFOUNDRY_PRESET=custom", *options, "print-config"],
                             capture_output=True, text=True, check=True).stdout
     switches = re.findall(r"^(\w+)=([yn])$", config, re.M)
     if not switches:
         sys.exit("no switches in make print-config:\n" + config[:400])
-    sys.path.insert(0, str(tree / "tools/rfoundry"))
-    from rfoundry import boards, manifest as mf
-    board = boards.BOARDS["dm32"]
+    code = (f"import sys, json; sys.path.insert(0, {str(tree / 'tools/rfoundry')!r}); from rfoundry import boards, manifest as mf; "
+            "a = json.load(sys.stdin); image = open(a['file'], 'rb').read(); "
+            "m = mf.generate(boards.BOARDS[a['board']], image, a['version'], a['git'], a['on'], a['cc'], file_name=a['name']); "
+            "mf.verify({**m}, image, a['board']); print(json.dumps(m))")
     compiler = subprocess.run([os.environ.get("CROSS", str(ROOT / ".work/base/toolchain/bin/csky-elf-")) + "gcc", "--version"],
                               capture_output=True, text=True).stdout.splitlines()[0]
     on = ",".join(n for n, v in switches if v == "y")
-    man = mf.generate(board, image, version, git, on, compiler, file_name=name + ".bin")
+    # each tree's own tools in a process of its own: the two trees' rfoundry packages differ
+    man = json.loads(subprocess.run([sys.executable, "-c", code], input=json.dumps(dict(
+        file=str(ROOT / dist.format(v=version)), board=board, version=version, git=git, on=on, cc=compiler, name=name + ".bin")),
+        capture_output=True, text=True, check=True).stdout)
     man.update(git=git, variant="full", off=",".join(n for n, v in switches if v == "n"),
-               git_time=int(subprocess.run(["git", "-C", str(ROOT), "log", "-1", "--format=%ct", "--", "VERSION"],
+               git_time=int(subprocess.run(["git", "-C", str(ROOT), "log", "-1", "--format=%ct", "--", version_file],
                                            capture_output=True, text=True, check=True).stdout))
-    mf.verify(man, image, "dm32")
+    fw = ROOT / "firmware"
+    (fw / f"{name}.bin").write_bytes(image)
+    (fw / f"{name}.json").write_text(json.dumps(man, indent=2) + "\n")
+    print(f"firmware/{name}.bin, {len(image)} bytes, {len(on.split(','))} switches on")
+    return name, {"board": board, "variant": "full", "version": version, "name": f"EasyDV {version}", "git": git,
+                  "git_time": man["git_time"], "features": man["features"], "off": man["off"],
+                  "image": f"../firmware/{name}.bin", "manifest": f"../firmware/{name}.json", "size": len(image),
+                  "sha256": man["image"]["sha256"]}
+
+
+def release():
     fw = ROOT / "firmware"
     fw.mkdir(exist_ok=True)
     for old in fw.glob("easydv-*"):
         old.unlink()
-    (fw / f"{name}.bin").write_bytes(image)
-    (fw / f"{name}.json").write_text(json.dumps(man, indent=2) + "\n")
+    names, entries = [], []
+    for img in IMAGES:
+        name, entry = image_entry(*img)
+        names.append(name)
+        entries.append(entry)
     (fw / "SHA256SUMS").write_text("".join(f"{hashlib.sha256((fw / n).read_bytes()).hexdigest()}  {n}\n"
-                                           for n in (f"{name}.bin", f"{name}.json")))
-    entry = {"board": "dm32", "variant": "full", "version": version, "name": f"EasyDV {version}", "git": git,
-             "git_time": man["git_time"], "features": man["features"], "off": man["off"],
-             "image": f"../firmware/{name}.bin", "manifest": f"../firmware/{name}.json", "size": len(image),
-             "sha256": man["image"]["sha256"]}
-    (OUT / "data/releases.json").write_text(json.dumps({"releases": [entry]}, separators=(",", ":")) + "\n")
-    print(f"firmware/{name}.bin, {len(image)} bytes, {len(on.split(','))} switches on")
+                                           for name in names for n in (f"{name}.bin", f"{name}.json")))
+    (OUT / "data/releases.json").write_text(json.dumps({"releases": entries}, separators=(",", ":")) + "\n")
 
 
 if __name__ == "__main__":

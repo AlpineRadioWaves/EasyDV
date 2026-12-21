@@ -5,6 +5,57 @@ const $ = id => document.getElementById(id);
 const TABS = ["home", "use", "flasher", "codeplug", "ids", "satellites", "mirror", "credits", "projects"];
 const FLASHER_LANGS = ["de", "en", "es", "ru", "ja", "ko"];
 let release = null, flasher = null;	// flasher: the language it was started in
+let releases = [];
+
+// The web flasher's sidebar: which radio its tasks are for. The flasher asks easydvRadio() and redraws its start page on
+// "easydv-radio"; a task under way keeps its radio
+const RADIOS = [
+  { id: "dm32", name: "Baofeng DM-32UV", pic: "flasher/static/img/radios/dm32.svg" },
+  { id: "db25d", name: "Radioddity DB25-D PRO", pic: "flasher/static/img/radios/db25d.svg" },
+];
+let radio = (() => {
+  const sim = /(?:^#|&)(?:sim|radio)=(\w+?)(?:-\w+)?(?:&|$)/.exec(location.hash);
+  let r = sim && sim[1];
+  if (!r) try { r = localStorage.getItem("easydv-radio"); } catch (e) {}
+  return RADIOS.some(x => x.id === r) ? r : "dm32";
+})();
+window.easydvRadio = () => radio;
+
+function drawRadios() {
+  const list = $("fl-radio-list");
+  list.replaceChildren(...RADIOS.map(r => {
+    const rel = releases.find(x => x.board === r.id);
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "fl-radio" + (r.id === radio ? " on" : "");
+    b.setAttribute("aria-pressed", r.id === radio);
+    const img = document.createElement("img");
+    img.src = r.pic;
+    img.alt = "";
+    const txt = document.createElement("span");
+    const n = document.createElement("strong");
+    n.textContent = r.name;
+    const v = document.createElement("small");
+    v.textContent = rel ? `EasyDV ${rel.version}` : "";
+    txt.append(n, v);
+    b.append(img, txt);
+    b.onclick = () => {
+      if (r.id === radio || document.querySelector(".fl .stepper")) return;	// not in the middle of a task
+      radio = r.id;
+      try { localStorage.setItem("easydv-radio", radio); } catch (e) {}
+      drawRadios();
+      window.dispatchEvent(new Event("easydv-radio"));
+    };
+    return b;
+  }));
+  const db = radio === "db25d";
+  $("fl-lead").dataset.t = db ? "fl_lead_db25d" : "fl_lead";
+  $("fl-warn").dataset.t = db ? "fl_warn_db25d" : "fl_warn";
+  $("fl-lead").textContent = t($("fl-lead").dataset.t);
+  $("fl-warn").textContent = t($("fl-warn").dataset.t);
+  $("fl-channels").hidden = $("fl-codec").hidden = db;
+  $("fl-db25d").hidden = !db;
+}
 
 function applyLang() {
   document.documentElement.lang = lang;
@@ -14,6 +65,7 @@ function applyLang() {
     $("l-" + l).setAttribute("aria-pressed", lang === l);
   });
   $("fl-english").hidden = FLASHER_LANGS.includes(lang);
+  drawRadios();
   if (release) $("version").textContent = `EasyDV ${release.version} · ${Math.round(release.size / 1024)} KB · Baofeng DM-32UV`;
 }
 
@@ -26,14 +78,14 @@ async function startFlasher() {
   const box = $("flasher");
   box.textContent = "…";
   try {
-    const get = l => fetch(`flasher/i18n/${l}.json?v=4`).then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); });
+    const get = l => fetch(`flasher/i18n/${l}.json?v=5`).then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); });
     const [en, own] = await Promise.all([get("en"), flasher === "en" ? {} : get(flasher)]);
     const s = document.createElement("script");
     s.type = "application/json";
     s.id = "i18n";
     s.textContent = JSON.stringify(Object.assign(en, own));
     document.body.append(s);
-    await import("../flasher/js/flasher/app.js?v=6");
+    await import("../flasher/js/flasher/app.js?v=7");
   } catch (e) {
     flasher = null;
     box.textContent = t("fl_fail", e.message);
@@ -87,7 +139,8 @@ window.addEventListener("hashchange", showTab);
 window.addEventListener("popstate", showTab);
 
 fetch("flasher/data/releases.json", {cache: "no-cache"}).then(r => r.json()).then(j => {
-  release = j.releases[0];
+  releases = j.releases;
+  release = j.releases.find(x => x.board === "dm32") || j.releases[0];
   $("dl").href = "flasher/" + release.image;
   applyLang();
 }).catch(() => {});

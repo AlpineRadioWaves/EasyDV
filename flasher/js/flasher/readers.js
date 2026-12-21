@@ -15,7 +15,7 @@
 //   close()                    give the radio back (restart it into RadioFoundry, end the session)
 //   abort()                    the same after a failure, best effort
 
-import { F4Stub, f4Image, MEM_INTERNAL, MEM_SPI } from "./f4stub.js?v=45dbaf244e-2";
+import { F4Stub, f4Image, MEM_INTERNAL, MEM_SPI } from "./f4stub.js?v=45dbaf244e-3";
 
 const CPS_SPI = 1, CPS_MCU = 5, MCU_BASE = 0x08000000;
 

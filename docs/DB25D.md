@@ -1,7 +1,7 @@
 # EasyDV for the Radioddity DB25-D PRO
 
-Test version. 0.1.0 runs on a radio, with every mode reported working; 0.2.0 and 0.3.0 have run on the PC only. 0.3.0 is
-on EasyDV 0.12.2 (the DM-32UV's). The same source tree as the DM-32UV's, with `patches/db25d.patch` on a copy of it
+Released with 0.3.0, which runs on the radio with every mode. 0.3.0 is on EasyDV 0.12.2 (the DM-32UV's). Install:
+RadioFoundry's installer the first time, then Update in this site's web flasher (choose the DB25-D PRO at the left). The same source tree as the DM-32UV's, with `patches/db25d.patch` on a copy of it
 (`tools/build_db25d.sh`), so the DM-32UV's image doesn't change.
 
 ![The screens](db25d.png)
