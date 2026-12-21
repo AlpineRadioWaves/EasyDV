@@ -2,7 +2,7 @@
 "use strict";
 const TXT = {
   de: {
-    site_sub: "Multimode-Firmware für das Baofeng DM-32UV",
+    site_sub: "Multimode-Firmware",
     tab_home: "Übersicht", tab_use: "Bedienung", tab_flash: "Web Flasher", tab_credits: "Credits",
     hm_intro: "Modus wählen, Frequenz eintippen, sprechen: EasyDV macht das Baofeng DM-32UV ohne Codeplug bedienbar. DMR, D-STAR, FM, M17, NXDN, P25 und YSF stehen in einem Menü, das immer sichtbar ist.",
     dl: "Firmware (.bin)",
@@ -148,7 +148,7 @@ const TXT = {
     k_2h: "FM RADIO (UKW-Rundfunk), nochmals 2 lang: AIR BAND (Flugfunk in AM). Je 20 benannte Speicher, Menu lang speichert, Back beendet",
   },
   en: {
-    site_sub: "Multimode firmware for the Baofeng DM-32UV",
+    site_sub: "Multimode firmware",
     tab_home: "Overview", tab_use: "Operation", tab_flash: "Web Flasher", tab_credits: "Credits",
     hm_intro: "Pick a mode, type a frequency, talk: EasyDV lets you use the Baofeng DM-32UV without a codeplug. DMR, D-STAR, FM, M17, NXDN, P25 and YSF share one menu that is always in view.",
     dl: "Firmware (.bin)",
@@ -294,7 +294,7 @@ const TXT = {
     k_2h: "FM RADIO (broadcast), 2 held again: AIR BAND (AM). 20 named memories each, Menu held saves, Back ends it",
   },
   fr: {
-    site_sub: "Firmware multimode pour le Baofeng DM-32UV",
+    site_sub: "Firmware multimode",
     tab_home: "Aperçu", tab_use: "Utilisation", tab_flash: "Web Flasher", tab_credits: "Crédits",
     hm_intro: "Choisir un mode, taper une fréquence, parler : avec EasyDV, le Baofeng DM-32UV s'utilise sans codeplug. DMR, D-STAR, FM, M17, NXDN, P25 et YSF se trouvent dans un menu toujours visible.",
     dl: "Firmware (.bin)",
@@ -440,7 +440,7 @@ const TXT = {
     k_2h: "FM RADIO (radio FM), encore 2 long : AIR BAND (bande aviation en AM). 20 mémoires nommées chacun, Menu long enregistre, Back quitte",
   },
   es: {
-    site_sub: "Firmware multimodo para el Baofeng DM-32UV",
+    site_sub: "Firmware multimodo",
     tab_home: "Resumen", tab_use: "Uso", tab_flash: "Web Flasher", tab_credits: "Créditos",
     hm_intro: "Elige un modo, teclea una frecuencia y habla: con EasyDV, el Baofeng DM-32UV se usa sin codeplug. DMR, D-STAR, FM, M17, NXDN, P25 e YSF están en un menú siempre visible.",
     dl: "Firmware (.bin)",
@@ -586,7 +586,7 @@ const TXT = {
     k_2h: "FM RADIO (radio comercial), otra vez 2 largo: AIR BAND (banda aérea en AM). 20 memorias con nombre en cada una, Menu largo guarda, Back sale",
   },
   pt: {
-    site_sub: "Firmware multimodo para o Baofeng DM-32UV",
+    site_sub: "Firmware multimodo",
     tab_home: "Visão geral", tab_use: "Utilização", tab_flash: "Web Flasher", tab_credits: "Créditos",
     hm_intro: "Escolher um modo, digitar uma frequência, falar: com o EasyDV, o Baofeng DM-32UV funciona sem codeplug. DMR, D-STAR, FM, M17, NXDN, P25 e YSF estão num menu sempre visível.",
     dl: "Firmware (.bin)",
@@ -732,7 +732,7 @@ const TXT = {
     k_2h: "FM RADIO (rádio comercial), 2 longo outra vez: AIR BAND (banda aérea em AM). 20 memórias com nome em cada uma, Menu longo guarda, Back sai",
   },
   ru: {
-    site_sub: "Многорежимная прошивка для Baofeng DM-32UV",
+    site_sub: "Многорежимная прошивка",
     tab_home: "Обзор", tab_use: "Управление", tab_flash: "Web Flasher", tab_credits: "Благодарности",
     hm_intro: "Выбрать режим, набрать частоту, говорить: с EasyDV рация Baofeng DM-32UV работает без кодплага. DMR, D-STAR, FM, M17, NXDN, P25 и YSF собраны в меню, которое всегда на экране.",
     dl: "Прошивка (.bin)",
@@ -878,7 +878,7 @@ const TXT = {
     k_2h: "FM RADIO (вещание), ещё раз 2 долго: AIR BAND (авиадиапазон, AM). По 20 ячеек с именами, Menu долго сохраняет, Back завершает",
   },
   zh: {
-    site_sub: "宝锋 DM-32UV 多模式固件",
+    site_sub: "多模式固件",
     tab_home: "概览", tab_use: "操作", tab_flash: "Web Flasher", tab_credits: "致谢",
     hm_intro: "选择模式，输入频率，开始通话：有了 EasyDV，宝锋 DM-32UV 无需写频即可使用。DMR、D-STAR、FM、M17、NXDN、P25 和 YSF 都在始终可见的菜单中。",
     dl: "固件 (.bin)",
@@ -1024,7 +1024,7 @@ const TXT = {
     k_2h: "FM RADIO（调频广播），再次长按 2：AIR BAND（航空波段 AM）。各有 20 个可命名的存储，长按 Menu 保存，Back 退出",
   },
   ja: {
-    site_sub: "Baofeng DM-32UV 用マルチモードファームウェア",
+    site_sub: "マルチモードファームウェア",
     tab_home: "概要", tab_use: "操作", tab_flash: "Web Flasher", tab_credits: "クレジット",
     hm_intro: "モードを選び、周波数を入力して話すだけ。EasyDV なら Baofeng DM-32UV をコードプラグなしで使えます。DMR、D-STAR、FM、M17、NXDN、P25、YSF が常に見えるメニューに並びます。",
     dl: "ファームウェア (.bin)",
@@ -1170,7 +1170,7 @@ const TXT = {
     k_2h: "FM RADIO（FM 放送）。もう一度 2 長押しで AIR BAND（航空無線、AM）。それぞれ名前付きで 20 局、Menu 長押しで保存、Back で終了",
   },
   ko: {
-    site_sub: "Baofeng DM-32UV용 멀티모드 펌웨어",
+    site_sub: "멀티모드 펌웨어",
     tab_home: "개요", tab_use: "사용법", tab_flash: "Web Flasher", tab_credits: "크레딧",
     hm_intro: "모드를 고르고 주파수를 입력한 뒤 바로 교신하세요. EasyDV를 쓰면 Baofeng DM-32UV를 코드플러그 없이 사용할 수 있습니다. DMR, D-STAR, FM, M17, NXDN, P25, YSF가 항상 보이는 메뉴에 있습니다.",
     dl: "펌웨어 (.bin)",
