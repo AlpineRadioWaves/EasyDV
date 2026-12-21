@@ -6,7 +6,7 @@
 import { decode, encode, newChannel, numberAll, validate } from "../flasher/js/codeplug/model.js";
 import { setKind, modeAreaUse } from "../flasher/js/codeplug/channelmodes.js";
 import { KINDS, kindName } from "../flasher/js/codeplug/modes.js";
-import { decodeArea, getValue } from "../flasher/js/codeplug/kv.js";
+import { decodeArea, getValue, setValue, putArea } from "../flasher/js/codeplug/kv.js";
 import { LIMITS, FM_SQUELCH_OPEN } from "../flasher/js/codeplug/records.js";
 
 export { LIMITS };
@@ -133,7 +133,17 @@ export const newCh = (o = {}) => Object.assign({ name: "", rx: 0, tx: 0, mode: "
 export const newTg = (o = {}) => Object.assign({ name: "", id: 0, call: "G", ts: 0, n: 0 }, o);
 const newList = () => ({ name: "", tg: [] });
 export const ME = { name: "", id: "", nx: "", p25: "", m17: "", ysf: "", l1: "", l2: "" };
-export const emptyState = () => ({ zones: [{ name: "Zone 1", ch: [] }], lists: Array.from({ length: LIMITS.rxLists }, newList), tgs: [], me: { ...ME } });
+// The radio's other settings in the codeplug: DMR hang times (in 0.5 s, 0 the radio's own), the signaling tones, and
+// EasyDV's mic gain of each mode (1-9, the side menu's order: DMR, DSTAR, FM, M17, NXDN, P25, YSF). null: as the radio has it
+export const TONES = ["callEndTone", "totWarnTone", "batteryTone", "txDenyTone"];
+export const MIC_MODES = ["DMR", "DSTAR", "FM", "M17", "NXDN", "P25", "YSF"];
+const MIC_KEY = 0x7E05;
+export const RS = { gh: null, ph: null, callEndTone: null, totWarnTone: null, batteryTone: null, txDenyTone: null, mic: null };
+function micOf(bytes) {
+	const v = bytes ? getValue(decodeArea(bytes).entries, MIC_KEY) : null;
+	return v && v.length >= 8 && v[0] === 1 ? [...v.subarray(1, 8)].map(x => x >= 1 && x <= 9 ? x : 5) : null;
+}
+export const emptyState = () => ({ zones: [{ name: "Zone 1", ch: [] }], lists: Array.from({ length: LIMITS.rxLists }, newList), tgs: [], me: { ...ME }, rs: { ...RS } });
 
 // Another mode: the fields only the old one had go back to what a new channel has
 export function switchMode(c, mode) {
@@ -200,6 +210,8 @@ export function toState(m) {
 	st.tgs = m.contacts.map(c => newTg({ name: c.name, id: c.type === "all" ? ALL_ID : c.id, call: CALL[c.type], ts: c.timeslot || 0, n: c.number }));
 	const g = m.general, s = m.modeSettings, num = v => v ? String(v) : "";
 	st.me = { name: g.radioName, id: num(g.dmrId), nx: num(s[4].unitId), p25: num(s[2].unitId), m17: s[7].src, ysf: s[6].src, l1: g.bootLine1, l2: g.bootLine2 };
+	st.rs = { gh: g.groupHang ?? null, ph: g.privateHang ?? null, mic: micOf(m.base?.bytes) };
+	for (const k of TONES) st.rs[k] = typeof g[k] === "boolean" ? g[k] : null;
 	return st;
 }
 
@@ -276,6 +288,10 @@ export function apply(st, image) {
 	if (+me.nx) set(m.modeSettings[4], "unitId", +me.nx);
 	if (+me.p25) set(m.modeSettings[2], "unitId", +me.p25);
 	set(m.modeSettings[7], "src", me.m17); set(m.modeSettings[6], "src", me.ysf);
+	const rs = st.rs ?? RS;
+	if (rs.gh != null) g.groupHang = rs.gh;
+	if (rs.ph != null) g.privateHang = rs.ph;
+	for (const k of TONES) if (rs[k] != null) g[k] = rs[k];
 
 	// talk groups and other contacts
 	const key = (id, call) => call === "A" ? "A" : `${call}${id}`, byId = new Map(), byNo = new Map();
@@ -335,7 +351,12 @@ export function apply(st, image) {
 	for (const [k, size] of OWN) if (!getValue(area, k)) use.max -= size + 4;	// room for what the radio itself stores there
 	if (use.used > use.max) throw new CodeplugError(tr(`Zu viele digitale Kanäle: Ihre Einstellungen brauchen ${use.used} Bytes, Platz ist für ${use.max}. FM- und DMR-Kanäle zählen hier nicht.`,
 		`Too many digital channels: their settings need ${use.used} bytes, there is room for ${use.max}. FM and DMR channels don't count here.`));
-	return encode(m);
+	const out = encode(m);
+	if (rs.mic && rs.mic.length === 7) {	// EasyDV's own key: the radio reads it at the next start
+		const now = micOf(out.bytes);
+		if (!now || now.some((x, i) => x !== rs.mic[i])) putArea(out.bytes, setValue(decodeArea(out.bytes).entries, MIC_KEY, Uint8Array.from([1, ...rs.mic])));
+	}
+	return out;
 }
 function problemText(p) {
 	const what = p.item?.name || p.record?.name || p.table || "", f = [p.table, p.field, p.code].filter(Boolean).join(" / ");
@@ -408,6 +429,10 @@ export function sanitize(j) {
 	});
 	st.tgs = arr(j.tgs).slice(0, LIMITS.contacts).map(t => newTg({ name: ascii(t?.name, LIMITS.name), id: clamp(Math.round(+t?.id || 0), 0, ALL_ID), call: CALL_OK.has(t?.call) ? t.call : "G", ts: [1, 2].includes(t?.ts) ? t.ts : 0, n: clamp(t?.n | 0, 0, LIMITS.contacts) }));
 	for (const k of Object.keys(ME)) if (typeof j.me?.[k] === "string") st.me[k] = ascii(j.me[k], k === "name" ? LIMITS.radioName : 16);
+	const hang = v => Number.isInteger(v) && v >= 0 && v <= 40 ? v : null;
+	st.rs = { ...RS, gh: hang(j.rs?.gh), ph: hang(j.rs?.ph) };
+	for (const k of TONES) st.rs[k] = typeof j.rs?.[k] === "boolean" ? j.rs[k] : null;
+	if (Array.isArray(j.rs?.mic) && j.rs.mic.length === 7 && j.rs.mic.every(x => Number.isInteger(x) && x >= 1 && x <= 9)) st.rs.mic = [...j.rs.mic];
 	return st;
 }
 // a project of the WaveX editor: the mode names it has and this one has not

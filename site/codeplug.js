@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 OE4JHW; from the DM-32UV WaveX Codeplug Editor, whose look comes from the RadioFoundry editor
 import { tr, clone, clamp, ascii, LIMITS, fmtMHz, toneTxt, newCh, newTg, emptyState, sanitize, fromWavex, toState, apply, addTo, unite,
-	isOther, isFM, isAM, isDMR, hasTG, hasList, hasCode, hasTo, CODE_NAME } from "./cps-model.js?v=5";
+	isOther, isFM, isAM, isDMR, hasTG, hasList, hasCode, hasTo, CODE_NAME, TONES, MIC_MODES } from "./cps-model.js?v=6";
 import { $, $$, h, toast, download, Grid } from "./cps-grid.js?v=4";
 import { ctx, ZCOLS, LCOLS, TCOLS, countIssues, readCSV, exportCSV, exportChirp } from "./cps-cols.js?v=5";
 import { identify, readImage, writeImage } from "./cps-radio.js?v=4";
@@ -32,6 +32,18 @@ const lbl = t => h("div", { class: "lbl", text: t });
 const ME_ROWS = [["name", tr("Rufzeichen", "Call sign"), LIMITS.radioName, tr("auch MYCALL für DSTAR", "also MYCALL for DSTAR")], ["id", tr("DMR-ID", "DMR ID"), 8], ["nx", tr("NXDN-ID", "NXDN ID"), 5], ["p25", tr("P25-ID", "P25 ID"), 8],
 	["m17", tr("M17-Rufzeichen", "M17 call sign"), 9], ["ysf", tr("YSF-Rufzeichen", "YSF call sign"), 10], ["l1", tr("Startzeile 1", "Start line 1"), 16], ["l2", tr("Startzeile 2", "Start line 2"), 16]];
 
+const AS = ["", tr("wie im Gerät", "as in the radio")];
+const HANG = [AS, ["0", tr("Gerät (Standard)", "radio's default")], ...Array.from({ length: 20 }, (_, i) => [String(i + 1), `${String((i + 1) / 2).replace(".", tr(",", "."))} s`])];
+const ONOFF = [AS, ["1", tr("ein", "on")], ["0", tr("aus", "off")]];
+const MIC = [AS, ...[-12, -9, -6, -3, 0, 3, 6, 12, 18].map((db, i) => [String(i + 1), `${i + 1}  (${db > 0 ? "+" : ""}${db} dB)`])];
+const rsText = (rs, k) => {
+	if (!rs) return "";
+	if (k.startsWith("mic")) return rs.mic ? String(rs.mic[+k.slice(3)]) : "";
+	const v = rs[k];
+	return v == null ? "" : typeof v === "boolean" ? (v ? "1" : "0") : String(v);
+};
+const rsField = (k, l, opts) => h("label", { class: "devz-row" }, h("span", null, l), h("select", { "data-rs": k }, opts.map(([v, t]) => h("option", { value: v }, t))));
+
 function page() {
 	const meField = ([k, l, max, hint]) => h("label", { class: "devz-row" }, h("span", null, l, hint ? h("small", null, hint) : null), h("input", { type: "text", "data-me": k, maxlength: max, spellcheck: "false", autocomplete: "off" }));
 	const row = (a, b) => h("tr", null, h("td", null, a), h("td", null, b));
@@ -50,17 +62,16 @@ function page() {
 			icon("undo", "↶", tr(`Rückgängig (${ctrl}+Z)`, `Undo (${ctrl}+Z)`)), icon("redo", "↷", tr(`Wiederholen (${ctrl}+Y)`, `Redo (${ctrl}+Y)`))),
 			h("div", { class: "ed-status muted", id: "ce-save" }, "–")),
 		h("div", { id: "ce-messages" }),
-		h("div", { class: "ed-tabs", role: "tablist" }, [["zones", tr("Zonen & Kanäle", "Zones & channels")], ["tgs", "Talkgroups"], ["lists", tr("RX-Listen", "RX lists")], ["help", tr("Hilfe", "Help")]].map(([k, t], i) =>
-			h("button", { type: "button", role: "tab", "data-p": k, "aria-selected": String(!i) }, t, k === "help" ? null : h("span", { class: "ed-count", id: "cnt-" + k })))),
+		h("div", { class: "ed-tabs", role: "tablist" }, [["zones", tr("Zonen & Kanäle", "Zones & channels")], ["tgs", "Talkgroups"], ["lists", tr("RX-Listen", "RX lists")], ["radio", tr("Gerät", "Radio")], ["help", tr("Hilfe", "Help")]].map(([k, t], i) =>
+			h("button", { type: "button", role: "tab", "data-p": k, "aria-selected": String(!i) }, t, k === "help" || k === "radio" ? null : h("span", { class: "ed-count", id: "cnt-" + k })))),
 		h("div", { class: "panel", id: "p-zones" }, h("div", { class: "zones-layout" },
 			h("div", { class: "zside" },
 				h("div", { class: "zbox" },
 					h("div", { class: "zbox-head" }, h("strong", null, tr("Zonen ", "Zones "), h("span", { class: "ed-count", id: "zCount" })), h("span", null, icon("zAdd", "+", tr("Neue Zone", "New zone"), "btn-primary"), " ", icon("zHide", "«", tr("Zonenliste einklappen (mehr Platz für die Tabelle)", "Collapse the zone list (more room for the table)"), "btn-quiet"))),
 					h("ul", { id: "zlist", "aria-label": tr("Zonen", "Zones") }),
 					h("div", { class: "zbox-tools" }, B("zDup", tr("Duplizieren", "Duplicate")), icon("zUp", "↑", tr("Zone nach oben", "Move zone up")), icon("zDown", "↓", tr("Zone nach unten", "Move zone down")), B("zDel", tr("Löschen", "Delete"), { c: "btn-danger" }))),
-				h("div", { class: "zbox devz" }, h("div", { class: "devz-head" }, tr("Mein Gerät", "My radio")), ME_ROWS.slice(0, 2).map(meField),
-					h("details", null, h("summary", null, tr("Weitere Kennungen", "More IDs")), ME_ROWS.slice(2).map(meField)),
-					h("p", { class: "muted tiny" }, tr("Leere Felder lassen im Gerät alles, wie es ist.", "Empty fields leave the radio as it is.")))),
+				h("div", { class: "zbox devz" }, h("div", { class: "devz-head" }, tr("Mein Gerät", "My radio")),
+					h("p", { class: "muted tiny" }, tr("Rufzeichen, IDs und Einstellungen: Tab „Gerät“.", "Call sign, IDs and settings: the Radio tab.")), B("toRadio", tr("Gerät öffnen", "Open Radio")))),
 			h("div", { class: "editor" },
 				h("div", { class: "ed-bar" },
 					h("h2", { class: "zone-title" }, B("zShow", tr("» Zonen", "» Zones"), { id: "zShow" }), h("span", { id: "zTitle" }), h("span", { class: "ed-count", id: "zChCount" })),
@@ -81,6 +92,20 @@ function page() {
 			h("p", { class: "muted" }, tr("Ein Kanal mit RX-Liste gibt nur die Talkgroups dieser Liste wieder, bis zu 32 pro Liste. Eine einzelne DMR-ID bekommt ein P davor, z. B. P2320001. Für DMR und P25.",
 				"A channel with an RX list plays only the talk groups on that list, up to 32 per list. A single DMR ID has a P in front, e.g. P2320001. For DMR and P25.")),
 			h("div", { id: "lGrid" })),
+		h("div", { class: "panel", id: "p-radio", hidden: true },
+			h("p", { class: "muted" }, tr("Was hier leer oder auf „wie im Gerät“ steht, bleibt im Funkgerät, wie es ist. Die Änderungen gehen mit „Ins Gerät schreiben“ hinein.",
+				"What is empty or set to \"as in the radio\" here stays as the radio has it. The changes go in with \"Write to radio\".")),
+			h("div", { class: "rs-grid" },
+				h("div", { class: "zbox devz" }, h("div", { class: "devz-head" }, tr("Kennungen", "Identities")), ME_ROWS.slice(0, 6).map(meField)),
+				h("div", { class: "zbox devz" }, h("div", { class: "devz-head" }, tr("Startbildschirm", "Start screen")), ME_ROWS.slice(6).map(meField),
+					h("div", { class: "devz-head rs-sub" }, "DMR"),
+					rsField("gh", tr("Haltezeit Gruppenruf", "Group call hang time"), HANG), rsField("ph", tr("Haltezeit Einzelruf", "Private call hang time"), HANG)),
+				h("div", { class: "zbox devz" }, h("div", { class: "devz-head" }, tr("Signaltöne", "Signaling tones")),
+					rsField("callEndTone", tr("Ende eines Anrufs", "End of a call"), ONOFF), rsField("totWarnTone", tr("Warnung Sendezeit", "Transmit time warning"), ONOFF),
+					rsField("batteryTone", tr("Akku schwach", "Low battery"), ONOFF), rsField("txDenyTone", tr("Senden gesperrt", "Transmit denied"), ONOFF)),
+				h("div", { class: "zbox devz" }, h("div", { class: "devz-head" }, tr("Mic-Gain je Betriebsart", "Mic gain of each mode")),
+					MIC_MODES.map((m, i) => rsField("mic" + i, m, MIC)),
+					h("p", { class: "muted tiny" }, tr("5 ist normal, je Stufe 3 dB. Wie SET > MIC GAIN im Gerät; gilt nach dem nächsten Einschalten.", "5 is normal, 3 dB a step. As SET > MIC GAIN on the radio; in use from the next power-on."))))),
 		h("div", { class: "panel", id: "p-help", hidden: true }, h("div", { class: "help" },
 			h("div", { class: "cards" },
 				card(tr("Lesen & Schreiben", "Reading & writing"),
@@ -165,6 +190,7 @@ const App = {
 		$("#zFilter").addEventListener("input", e => this.zg.setFilter(e.target.value));
 		$("#tFilter").addEventListener("input", e => this.tg.setFilter(e.target.value));
 		for (const i of $$(".ced [data-me]")) i.addEventListener("change", () => this.setMe(i));
+		for (const i of $$(".ced [data-rs]")) i.addEventListener("change", () => this.setRs(i));
 		$("#zTitle").addEventListener("dblclick", () => this.renameZone(this.zi));
 		$("#menuCopyTo").addEventListener("toggle", e => e.target.open && this.fillTargets(e.target, true));
 		$("#menuMoveTo").addEventListener("toggle", e => e.target.open && this.fillTargets(e.target, false));
@@ -249,6 +275,7 @@ const App = {
 		$('.ced [data-p="tgs"]').classList.toggle("has-errors", this.tIssues.bad > 0);
 		$("#zCount").textContent = `${real}/${LIMITS.zones}`;
 		for (const i of $$(".ced [data-me]")) if (i !== document.activeElement) i.value = st.me[i.dataset.me];
+		for (const i of $$(".ced [data-rs]")) i.value = rsText(st.rs, i.dataset.rs);
 		$('.ced [data-act="undo"]').disabled = !this.undo.length; $('.ced [data-act="redo"]').disabled = !this.redo.length;
 		for (const a of ["zUp", "zDown", "zDup"]) $(`.ced [data-act="${a}"]`).disabled = !z || !!z.loose;
 		this.footers();
@@ -290,6 +317,18 @@ const App = {
 		for (const p of $$(".ced .panel")) p.hidden = p.id !== "p-" + name;
 		const g = { zones: this.zg, lists: this.lg, tgs: this.tg }[name];
 		if (g) { g.body(true); g.focus(); }
+	},
+	setRs(i) {
+		const k = i.dataset.rs, v = i.value;
+		this.mutate(() => {
+			const rs = this.state.rs;
+			if (k.startsWith("mic")) {
+				const n = +k.slice(3);
+				if (v === "") rs.mic = null;
+				else { rs.mic = rs.mic ? [...rs.mic] : Array(7).fill(5); rs.mic[n] = +v; }
+			} else if (TONES.includes(k)) rs[k] = v === "" ? null : v === "1";
+			else rs[k] = v === "" ? null : +v;
+		});
 	},
 	setMe(i) {
 		const k = i.dataset.me, num = ["id", "nx", "p25"].includes(k);
@@ -385,6 +424,7 @@ const App = {
 		const zg = this.zg, z = this.zone(), st = this.state, ci = k => ZCOLS.findIndex(c => c.k === k), sort = (arr, f) => this.mutate(() => { arr().sort(f); zg.sort = null; });
 		const coll = new Intl.Collator(lang, { numeric: true, sensitivity: "base" }).compare;
 		switch (a) {
+		case "toRadio": this.tab("radio"); break;
 		case "new": this.mutate(() => { this.state = emptyState(); this.zi = 0; this.fromRadio = false; }); toast(tr(`Leeres Projekt – ${ctrl}+Z holt das alte zurück`, `Empty project – ${ctrl}+Z brings the old one back`)); break;
 		case "open": $("#ce-file").click(); break;
 		case "save": this.saveProject(); break;

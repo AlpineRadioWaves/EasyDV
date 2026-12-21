@@ -37,7 +37,7 @@ const seed = img.clone();
 putArea(seed.bytes, mine.reduce((e, [k, v]) => setValue(e, k, v), decodeArea(seed.bytes).entries));
 await radio(flash, async l => writeImage(l, seed, await readImage(l)));
 img = await radio(flash, l => readImage(l));
-const keys = i => mine.every(([k, v]) => Buffer.compare(Buffer.from(getValue(decodeArea(i.bytes).entries, k) ?? []), Buffer.from(v)) === 0);
+const keys = (i, skip = 0) => mine.every(([k, v]) => k === skip || Buffer.compare(Buffer.from(getValue(decodeArea(i.bytes).entries, k) ?? []), Buffer.from(v)) === 0);
 assert.ok(keys(img));
 
 // nothing edited: nothing changes, also after the browser's store
@@ -69,10 +69,14 @@ st.tgs.push({ name: "OE weit", id: 232, call: "G", ts: 0, n: 0 });
 st.zones.splice(1, 1);
 st.zones.splice(0, 0, z, { name: "Twice", ch: [clone(by("DMR")), { ...clone(by("DMR")), name: "Other", cc: 1 }] });
 Object.assign(st.me, { name: "OE4JHW", id: "2324001", nx: "4001", m17: "OE4JHW" });
+st.rs = { gh: 6, ph: 10, callEndTone: false, totWarnTone: true, batteryTone: null, txDenyTone: true, mic: [5, 7, 3, 5, 9, 1, 6] };
 const blocks = await radio(flash, async l => { const have = await readImage(l); return writeImage(l, apply(st, have), have); });
 img = await radio(flash, l => readImage(l));
 let got = toState(decode(img));
-assert.ok(blocks > 0 && keys(img));
+// the Radio tab's settings came back as written; batteryTone (null) as it was: not set
+assert.deepEqual(got.rs, st.rs);
+assert.ok(blocks > 0 && keys(img, 0x7E05));	// the mic gains are the Radio tab's now
+assert.deepEqual([...getValue(decodeArea(img.bytes).entries, 0x7E05)], [1, ...st.rs.mic]);
 const same = (a, b) => { assert.deepEqual(flat(a).zones.filter(x => !x.loose), flat(b).zones.filter(x => !x.loose)); assert.deepEqual(a.lists, b.lists); };
 same(got, st);
 assert.equal(got.tgs.find(t => t.id === 232).name, "OE weit");
