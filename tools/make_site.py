@@ -441,16 +441,24 @@ def image_entry(board, version_file, script, tree, name, dist):
                   "sha256": man["image"]["sha256"]}
 
 
-def release():
+def release(only=None):
+    """The images of every radio, or of one board: the others' stay as they are in the catalog"""
     fw = ROOT / "firmware"
     fw.mkdir(exist_ok=True)
-    for old in fw.glob("easydv-*"):
-        old.unlink()
+    catalog = OUT / "data/releases.json"
+    have = {e["board"]: e for e in json.loads(catalog.read_text())["releases"]} if only else {}
     names, entries = [], []
     for img in IMAGES:
-        name, entry = image_entry(*img)
+        if only and img[0] != only:
+            entry = have[img[0]]
+            name = Path(entry["image"]).stem
+        else:
+            name, entry = image_entry(*img)
         names.append(name)
         entries.append(entry)
+    for old in fw.glob("easydv-*"):
+        if old.stem not in names:
+            old.unlink()
     (fw / "SHA256SUMS").write_text("".join(f"{hashlib.sha256((fw / n).read_bytes()).hexdigest()}  {n}\n"
                                            for name in names for n in (f"{name}.bin", f"{name}.json")))
     (OUT / "data/releases.json").write_text(json.dumps({"releases": entries}, separators=(",", ":")) + "\n")
@@ -459,7 +467,7 @@ def release():
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "flasher":
         flasher(Path(sys.argv[2]).resolve())
-    elif sys.argv[1:] == ["release"]:
-        release()
+    elif sys.argv[1:2] == ["release"] and len(sys.argv) <= 3 and all(a in [i[0] for i in IMAGES] for a in sys.argv[2:]):
+        release(*sys.argv[2:])
     else:
         sys.exit(__doc__)

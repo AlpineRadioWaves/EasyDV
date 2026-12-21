@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.3
+
+- FM: the MDC-1200 ID of the radio heard is on the Home screen, HEARING MDC ID and afterwards LAST MDC ID. It was decoded but
+  never shown.
+- SET > MDC ID hears these IDs on every FM frequency, in the VFO too. Off from the start.
+- SET is shorter: DMR ID, NXDN ID and P25 ID are together under RADIO IDS.
+
 ## Website, 2026-12-21
 
 - Codeplug editor: a Radio tab with the call signs and IDs, the start lines, the DMR hang times, the signaling tones and

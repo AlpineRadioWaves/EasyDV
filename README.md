@@ -99,6 +99,13 @@ band the audio takes: what is within 26 dB of its strongest part. This is the au
 bandwidth on the air. It stands still while the squelch is closed. Digital modes, the air band and FM RADIO don't hand over
 this audio: the S meter shows there. While it is on, the receiver doesn't sleep to save battery.
 
+## MDC-1200 IDs
+
+Some FM radios send their unit ID as a short data burst when PTT is pressed or released. SET > MDC ID shows it on every FM
+frequency, in the VFO too: HEARING MDC ID 0644 while it is received, LAST MDC ID 0644 afterwards. It is off from the start. While it is
+on, the receiver doesn't sleep in FM to save battery. A stored channel can also decode by itself: MAIN MENU > CHANNELS, ID TYPE
+MDC-1200 and DECODE IDS.
+
 ## Air band
 
 ![Stations in AIR BAND](docs/air.png)
@@ -146,7 +153,7 @@ code). It knows the DM-32UV and the DB25-D PRO. A call sign you add in RECENT is
    Install. It brings the firmware with it.
 3. Follow the steps on the page. Save the backup when it offers it.
 4. The flasher takes the AMBE codec from your own radio, or from the original Baofeng firmware file you give it.
-5. Under SET, enter your call sign and DMR ID before you transmit in a digital mode.
+5. Under SET, enter your call sign, and your DMR ID under RADIO IDS, before you transmit in a digital mode.
 
 **Your channels stay.** Coming from the original firmware, the flasher converts channels, zones, contacts, RX group
 lists, DMR ID and boot text for EasyDV; the original codeplug stays in the radio's memory. Scan lists, menu and key

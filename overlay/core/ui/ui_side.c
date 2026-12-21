@@ -56,12 +56,12 @@ static const char *const menu_name[NAV_COUNT] = { "DMR", "DST", "FM", "M17", "NX
 typedef enum {
 	F_NONE, F_FREQ, F_SHIFT, F_TS, F_TG, F_CC, F_LISTEN, F_POWER, F_TXTONE, F_RXTONE, F_WIDTH, F_STEP, F_SQUELCH,
 	F_CAN, F_DEST, F_RATE, F_RAN, F_NAC, F_TYPE, F_DGID, F_UR, F_RPT1, F_RPT2,
-	F_CALL, F_DMRID, F_NXDNID, F_P25ID, F_KEYS, F_LIGHT, F_MIC, F_VOL, F_HINTS, F_MDC, F_MENU, F_MORE, F_STATION, F_COUNT
+	F_CALL, F_IDS, F_DMRID, F_NXDNID, F_P25ID, F_KEYS, F_LIGHT, F_MIC, F_VOL, F_HINTS, F_MDC, F_MENU, F_MORE, F_STATION, F_COUNT
 } field_t;
 static const char *const label[F_COUNT] = {
 	"", "", "SHIFT", "TIMESLOT", "TALKGROUP", "COLOR CODE", "LISTEN", "POWER", "TX TONE", "RX TONE", "WIDTH", "STEP",
 	"SQUELCH", "CAN", "DEST", "RATE", "RAN", "NAC", "TYPE", "DG-ID", "URCALL", "RPT1", "RPT2",
-	"CALLSIGN", "DMR ID", "NXDN ID", "P25 ID", "KEYS", "LIGHT", "MIC GAIN", "STATION VOL", "START HINTS", "MDC ID", "MAIN MENU", "ALL SETTINGS",
+	"CALLSIGN", "RADIO IDS", "DMR ID", "NXDN ID", "P25 ID", "KEYS", "LIGHT", "MIC GAIN", "STATION VOL", "START HINTS", "MDC ID", "MAIN MENU", "ALL SETTINGS",
 	"STATION",
 };
 #define FIELDS_MAX	12
@@ -74,7 +74,7 @@ static const uint8_t fields[NAV_COUNT][FIELDS_MAX] = {
 	{ F_FREQ, F_SHIFT, F_NAC, F_TG, F_LISTEN },
 	{ F_FREQ, F_SHIFT, F_TYPE, F_DGID, F_DEST },
 	{ F_NONE }, { F_NONE },
-	{ F_CALL, F_DMRID, F_NXDNID, F_P25ID, F_KEYS, F_LIGHT, F_MIC, F_VOL, F_HINTS,
+	{ F_CALL, F_IDS, F_KEYS, F_LIGHT, F_MIC, F_VOL, F_HINTS,
 #if MDC_LISTEN
 	  F_MDC,
 #endif
@@ -83,6 +83,9 @@ static const uint8_t fields[NAV_COUNT][FIELDS_MAX] = {
 
 // FM's while the radio receives AM: no shift, tones or width, and nothing to send
 static const uint8_t am_fields[FIELDS_MAX] = { F_FREQ, F_STEP, F_SQUELCH };
+// Setup > Radio IDs
+static const uint8_t id_fields[FIELDS_MAX] = { F_DMRID, F_NXDNID, F_P25ID };
+#define PAGE_IDS	3	// sd.page: its rows are values as Setup's own are
 
 enum { LIST_NONE, LIST_FIELD, LIST_SAVE, LIST_ZONE };
 #define ROW_H		26	// a field, and the channel name
@@ -100,7 +103,7 @@ static struct {
 	uint8_t list;		// LIST_*: what is open over the fields
 	uint8_t pick;		// its row
 	bool keys;		// Setup > Keys
-	uint8_t page;		// Setup > Mic gain (1), cur the mode, or Station vol (2), cur the station; 0 neither
+	uint8_t page;		// Setup > Mic gain (1), cur the mode, or Station vol (2), cur the station, or PAGE_IDS; 0 none
 	uint8_t level[SIDE_LEVEL_LEN];	// the steps as they are stored (ui_side.h)
 	bool level_changed;
 	uint32_t level_ms;
@@ -204,7 +207,21 @@ static const char *mode_name(const channel_t *ch)
 
 static const uint8_t *page_fields(const radio_view_t *v)
 {
+	if (sd.nav == NAV_SETUP && sd.page == PAGE_IDS)
+		return id_fields;
 	return v->am && sd.nav == mode_nav(RADIO_MODE_FM) ? am_fields : fields[sd.nav];
+}
+
+// Setup's mic gain or station volumes: a list of its own, no fields
+static bool own_page(void) { return sd.page != 0 && sd.page != PAGE_IDS; }
+
+// Where a value is in Setup: Back from its page goes there
+static uint8_t setup_row(field_t f)
+{
+	uint8_t i = 0;
+	while (i < FIELDS_MAX - 1u && fields[NAV_SETUP][i] != f)
+		i++;
+	return i;
 }
 
 // FM RADIO or AIR BAND: a frequency and the stations, beside the radio's own channel
@@ -214,7 +231,7 @@ static field_t field(void)
 {
 	if (sd.nav < SIDE_MODES && radio_page(ui_view()))
 		return sd.cur == 0 ? F_FREQ : F_STATION;
-	if (sd.keys || sd.page != 0 || sd.nav == NAV_CHAN || sd.nav == NAV_ZONES || sd.cur >= FIELDS_MAX)
+	if (sd.keys || own_page() || sd.nav == NAV_CHAN || sd.nav == NAV_ZONES || sd.cur >= FIELDS_MAX)
 		return F_NONE;
 	return (field_t)page_fields(ui_view())[sd.cur];
 }
@@ -243,7 +260,7 @@ static uint16_t rows(const radio_view_t *v)
 		return codeplug_zone_count();
 	if (sd.keys)
 		return key_rows();
-	if (sd.page != 0)
+	if (own_page())
 		return sd.page == 1 ? SIDE_MODES : station_count();
 	if (radio_page(v) && sd.nav < SIDE_MODES)
 		return (uint16_t)(1u + fm_table()[1]);	// the frequency and the stations
@@ -1516,6 +1533,7 @@ static void field_text(const radio_view_t *v, field_t f, char *out, size_t len)
 #if MDC_LISTEN
 	case F_MDC: sb_str(&b, (sd.fm[2] & SIDE_FM_MDC) ? "ON" : "OFF"); break;
 #endif
+	case F_IDS:
 	case F_KEYS:
 	case F_MIC:
 	case F_VOL:
@@ -1912,7 +1930,7 @@ static void type_letter(int d, uint8_t max)
 
 static void type_digit(const radio_view_t *v, int d)
 {
-	if (sd.page != 0) {
+	if (own_page()) {
 		if (d != 0 && sd.page == 1)
 			level_set(d);
 		return;
@@ -2274,6 +2292,9 @@ static void select_key(const radio_view_t *v)
 	if (f == F_MIC || f == F_VOL) {
 		sd.page = f == F_MIC ? 1 : 2;
 		sd.cur = f == F_MIC ? mode_nav(v->ch.mode) : 0;
+	} else if (f == F_IDS) {
+		sd.page = PAGE_IDS;
+		sd.cur = 0;
 	} else if (f == F_KEYS) {
 		sd.keys = true;
 		sd.cur = 0;
@@ -2348,9 +2369,9 @@ static void back_key(const radio_view_t *v)
 #endif
 	} else if (sd.keys) {
 		sd.keys = false;
-		sd.cur = 4;
+		sd.cur = setup_row(F_KEYS);
 	} else if (sd.page != 0) {
-		sd.cur = sd.page == 1 ? 6 : 7;
+		sd.cur = setup_row(sd.page == 1 ? F_MIC : sd.page == 2 ? F_VOL : F_IDS);
 		sd.page = 0;
 	} else if (sd.nav >= SIDE_MODES) {
 		sd.nav = mode_nav(v->ch.mode);
@@ -3620,7 +3641,7 @@ static void draw_fields(const radio_view_t *v, int y, int y1)
 	if (!mode) {
 		sbuf_t b;
 		sb_init(&b, t, sizeof t);
-		sb_str(&b, sd.keys ? "KEYS " : "SET ");
+		sb_str(&b, sd.keys ? "KEYS " : sd.page == PAGE_IDS ? "RADIO IDS " : "SET ");
 		sb_u32(&b, sd.cur + 1u, 1);
 		sb_chr(&b, '/');
 		sb_u32(&b, (uint32_t)n, 1);
@@ -3682,14 +3703,14 @@ static void draw_hint(const radio_view_t *v, int y, int h)
 	} else if (sd.nav == NAV_ZONES) {
 		l = "OK OPENS";
 		r = "BACK";
-	} else if (sd.page != 0) {
+	} else if (own_page()) {
 		l = sd.page == 2 ? station_count() != 0 ? "OK DELETES" : "" : sd.test ? "SPEAK NOW" : "1-9 OR P1/P2";
 		r = sd.test ? "OK STOPS" : "BACK";
 	} else if (sd.keys) {
 		l = key_fixed(sd.cur) ? "FIXED" : "P1/P2 CHANGE";
 		r = "BACK";
 	} else if (sd.nav == NAV_SETUP) {
-		l = fl == F_KEYS || fl == F_MIC || fl == F_VOL || fl == F_MENU || fl == F_MORE ? "OK OPENS" : fl == F_HINTS || fl == F_MDC ? "OK OR P1/P2" : "TYPE OR P1/P2";
+		l = fl == F_IDS || fl == F_KEYS || fl == F_MIC || fl == F_VOL || fl == F_MENU || fl == F_MORE ? "OK OPENS" : fl == F_HINTS || fl == F_MDC ? "OK OR P1/P2" : "TYPE OR P1/P2";
 		r = "BACK";
 	} else if (fl == F_STATION) {
 		l = "OK TUNES";

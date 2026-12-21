@@ -3,7 +3,7 @@
 name: firmware
 on:
   push:
-    branches: [main]
+    branches: [main, "release/**"]
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
@@ -15,6 +15,8 @@ jobs:
     timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Dependencies
         run: |
           sudo apt-get update
@@ -35,6 +37,15 @@ jobs:
         with:
           name: easydv-dm32uv
           path: dist/
+      # A branch release/...: the DM-32UV's image into the site's catalog, on that branch. Merged, it is published
+      - name: Image for the site
+        if: startsWith(github.ref, 'refs/heads/release/')
+        run: |
+          python3 tools/make_site.py release dm32
+          git add firmware flasher/data/releases.json
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com \
+            commit -m "Release $(cat VERSION): image and web flasher catalog"
+          git push origin "HEAD:$GITHUB_REF_NAME"
       - name: Release
         if: startsWith(github.ref, 'refs/tags/v')
         env:
