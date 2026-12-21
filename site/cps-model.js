@@ -273,7 +273,9 @@ export function unite(st) {
 }
 
 export class CodeplugError extends Error {}
-const OWN = [[0x7E01, 123], [0x7E02, 123], [0x7E03, 204], [0x7E04, 244], [0x7E05, 8], [0x7E06, 162]];	// EasyDV: the side menu's VFOs, the FM and the air band stations, the modes' mic gains, the stations' volumes
+const OWN = [[0x7E01, 123], [0x7E02, 123], [0x7E03, 204], [0x7E04, 244], [0x7E05, 8], [0x7E06, 162]];
+const OWN_NAME = { 0x7E01: () => tr("VFO-Werte", "the VFOs' values"), 0x7E02: () => tr("VFO-B-Werte", "VFO B's values"), 0x7E03: () => tr("UKW-Radiosender", "the FM radio stations"),
+	0x7E04: () => tr("Flugfunk-Stationen", "the air band stations"), 0x7E05: () => tr("Mic-Gain je Betriebsart", "each mode's mic gain"), 0x7E06: () => tr("Lautstärke je Station", "each station's volume") };	// EasyDV: the side menu's VFOs, the FM and the air band stations, the modes' mic gains, the stations' volumes
 
 export function apply(st, image) {
 	const m = decode(image);
@@ -348,14 +350,30 @@ export function apply(st, image) {
 	if (bad) throw new CodeplugError(problemText(bad));
 	numberAll(m);
 	const use = modeAreaUse(m, image.bytes, () => new Map()), area = decodeArea(image.bytes).entries;
-	for (const [k, size] of OWN) if (!getValue(area, k)) use.max -= size + 4;	// room for what the radio itself stores there
 	if (use.used > use.max) throw new CodeplugError(tr(`Zu viele digitale Kanäle: Ihre Einstellungen brauchen ${use.used} Bytes, Platz ist für ${use.max}. FM- und DMR-Kanäle zählen hier nicht.`,
 		`Too many digital channels: their settings need ${use.used} bytes, there is room for ${use.max}. FM and DMR channels don't count here.`));
+	// What EasyDV stores there itself and doesn't have yet: the radio keeps what fits and goes without the rest, as
+	// with any other editor's codeplug. Said, not refused
+	let free = use.max - use.used;
+	const left = [];
+	for (const [k, size] of OWN) {
+		if (getValue(area, k) || (k === MIC_KEY && rs.mic)) continue;
+		if (free >= size + 4) free -= size + 4;
+		else left.push(OWN_NAME[k]());
+	}
 	const out = encode(m);
 	if (rs.mic && rs.mic.length === 7) {	// EasyDV's own key: the radio reads it at the next start
 		const now = micOf(out.bytes);
-		if (!now || now.some((x, i) => x !== rs.mic[i])) putArea(out.bytes, setValue(decodeArea(out.bytes).entries, MIC_KEY, Uint8Array.from([1, ...rs.mic])));
+		if (!now || now.some((x, i) => x !== rs.mic[i])) {
+			try {
+				putArea(out.bytes, setValue(decodeArea(out.bytes).entries, MIC_KEY, Uint8Array.from([1, ...rs.mic])));
+			} catch {
+				left.push(OWN_NAME[MIC_KEY]());
+			}
+		}
 	}
+	if (left.length) out.warning = tr(`Der Speicher für die Einstellungen digitaler Kanäle ist fast voll. Das Funkgerät kann daher nicht speichern: ${left.join(", ")}. Alles andere geht. Mit weniger digitalen Kanälen wird wieder Platz frei.`,
+		`The memory for the digital channels' settings is nearly full, so the radio cannot store: ${left.join(", ")}. Everything else works. Fewer digital channels make room again.`);
 	return out;
 }
 function problemText(p) {

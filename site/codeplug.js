@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 OE4JHW; from the DM-32UV WaveX Codeplug Editor, whose look comes from the RadioFoundry editor
 import { tr, clone, clamp, ascii, LIMITS, fmtMHz, toneTxt, newCh, newTg, emptyState, sanitize, fromWavex, toState, apply, addTo, unite,
-	isOther, isFM, isAM, isDMR, hasTG, hasList, hasCode, hasTo, CODE_NAME, TONES, MIC_MODES } from "./cps-model.js?v=6";
+	isOther, isFM, isAM, isDMR, hasTG, hasList, hasCode, hasTo, CODE_NAME, TONES, MIC_MODES } from "./cps-model.js?v=7";
 import { $, $$, h, toast, download, Grid } from "./cps-grid.js?v=4";
 import { ctx, ZCOLS, LCOLS, TCOLS, countIssues, readCSV, exportCSV, exportChirp } from "./cps-cols.js?v=5";
 import { identify, readImage, writeImage } from "./cps-radio.js?v=4";
@@ -610,7 +610,8 @@ const App = {
 			$("#rCancel").hidden = true;	// from here on the radio's memory changes: no stopping half way
 			const n = await writeImage(link, want, have, (step, a, b) => this.prog((step === "write" ? 0.4 : 0.8) + (step === "write" ? 0.4 : 0.2) * (b ? a / b : 0), step === "write" ? tr("Wird geschrieben … Bitte nicht ausschalten.", "Writing … Please don't switch off.") : tr("Wird geprüft …", "Checking …")));
 			if (!add) { const zi = this.zi; this.state = toState(decode(want)); this.zi = zi; this.fromRadio = true; this.render(); this.saveSoon(); }	// the numbers the channels got
-			return n ? tr("Geschrieben und geprüft. Das Funkgerät benutzt den neuen Codeplug schon.", "Written and checked. The radio already uses the new codeplug.") : tr("Das Funkgerät hat schon genau diesen Stand. Es war nichts zu schreiben.", "The radio already has exactly this. There was nothing to write.");
+			const done = n ? tr("Geschrieben und geprüft. Das Funkgerät benutzt den neuen Codeplug schon.", "Written and checked. The radio already uses the new codeplug.") : tr("Das Funkgerät hat schon genau diesen Stand. Es war nichts zu schreiben.", "The radio already has exactly this. There was nothing to write.");
+			return want.warning ? `${done}\n\n${want.warning}` : done;
 		});
 	},
 };

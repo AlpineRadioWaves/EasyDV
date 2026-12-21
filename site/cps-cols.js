@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 OE4JHW; from the DM-32UV WaveX Codeplug Editor
 import { tr, ascii, clamp, LIMITS, ALL_ID, inBand, inAir, fmtMHz, trimNum, parseMHz, DCS, DCS_SET, toneTxt, toneParse, MODES, CODE_NAME, isOther, isFM, isAM, isDMR,
-	hasTG, hasList, hasCode, hasTo, parseCode, parseTo, parseRpt, newCh, switchMode } from "./cps-model.js?v=6";
+	hasTG, hasList, hasCode, hasTo, parseCode, parseTo, parseRpt, newCh, switchMode } from "./cps-model.js?v=7";
 import { NOTE, parseDelimited } from "./cps-grid.js?v=4";
 
 export const ctx = { lists: () => [], tgs: () => new Map(), use: () => [], tgUse: () => new Map() };	// what the cells need from the project
