@@ -50,8 +50,8 @@ fi
 
 if [ "${1:-}" = test ]; then
 	cd "$tree/tests/host"
-	make -j"$jobs" uiSideTest radioCoreTestSide radioListenBandsTestSide audioFallTest aprsRadioFallTest satelliteSideTest radioCoreTestSat satelliteServiceTest radioCoreTest uiFlowTest keyassignTest zoneEditTest
-	for t in uiSideTest radioCoreTestSide radioListenBandsTestSide audioFallTest aprsRadioFallTest satelliteSideTest radioCoreTestSat satelliteServiceTest radioCoreTest uiFlowTest keyassignTest zoneEditTest; do
+	make -j"$jobs" uiSideTest radioCoreTestSide radioListenBandsTestSide modeLevelTest fd6818Test audioFallTest aprsRadioFallTest satelliteSideTest radioCoreTestSat satelliteServiceTest radioCoreTest uiFlowTest keyassignTest zoneEditTest
+	for t in uiSideTest radioCoreTestSide radioListenBandsTestSide modeLevelTest fd6818Test audioFallTest aprsRadioFallTest satelliteSideTest radioCoreTestSat satelliteServiceTest radioCoreTest uiFlowTest keyassignTest zoneEditTest; do
 		./"$t" > "$root/.work/$t.log" 2>&1 || { cat "$root/.work/$t.log"; exit 1; }
 		tail -1 "$root/.work/$t.log"
 	done

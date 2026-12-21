@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.12.2
+
+- While PTT transmits, P1 and P2 set the mic gain of the mode on the air, one step each (P1 quieter, P2 louder). It
+  takes effect at once, also in FM, and is kept as that mode's MIC GAIN. No key beep goes on the air.
+
+## 0.12.1
+
+- YSF: the line under the values says which data type the call heard came with, HEARING VW and after it HEARD VW. The
+  radio receives DN, VW and V/D-1 whatever it is set to send; when a call comes in another one, a message says so once:
+  VW HEARD, YOU SEND DN.
+
+## 0.12.0
+
+- With LISTEN on ALL TGS, the DMR page shows the color code and timeslot of the call heard: HEARING CC 3 TS 2, and
+  after the call HEARD CC 3 TS 2, as long as the radio stays on that frequency.
+- Hold 3 for FREQUENCY SCAN: it sweeps a band and stops on a signal, with its mode and, in DMR, its color code, timeslot,
+  talkgroup and ID. SAVE RX ONLY asks for the zone the new channel goes into.
+- A sweep no longer leaves the frequency it was on as a mode's own VFO frequency.
+- The list of held keys (hold 5) no longer has a row for itself.
+
+## 0.11.1
+
+- The radio remembers the volume of 10 stations. P1 and P2 while one is heard make it quieter or louder, in 3 dB steps up
+  to 12 dB, and it is like that every time it is heard: by the ID in DMR, NXDN and P25, by the call sign in DSTAR, M17 and
+  YSF. SET > STATION VOL lists them, OK deletes one.
+- MIC GAIN in SET is a page with a step for every mode, 1 to 9, and works in FM too. Steps of 3 dB, the top two are +12 and
+  +18 dB; 5 is normal. OK tests the microphone without transmitting. A MIC GAIN set before goes to every digital mode.
+
 ## 0.10.1
 
 - Tracking a satellite shows where to point the antenna: DIRECTION with the compass point, TILT with the angle, and which

@@ -31,10 +31,12 @@ screen. The radio part, the modems and all the other menus are theirs.
 | Up / Down | next value on the page |
 | P1 / P2 | change the value; on a stored channel's frequency: previous / next channel of the zone, and the menu follows to its mode |
 | P1 / P2 held | previous / next zone |
+| P1 / P2 while PTT transmits | mic gain of the mode on the air, quieter / louder, kept as its SET > MIC GAIN |
 | 0-9 | type the value. `4 3 8 9 5` and Menu is 438.950 MHz; call signs are typed as on a phone |
 | Menu | open a list, confirm |
 | Menu held | save |
 | 2 held | FM RADIO (broadcast), again: AIR BAND, again: FM RADIO. Back ends them |
+| 3 held | FREQUENCY SCAN: sweep a band, see the mode, color code, timeslot and talkgroup found, save it as an RX-only channel |
 | 5 held | list of what every key does when it is held |
 | 9 held | FM satellites: next passes, tracking with Doppler correction, position and UTC |
 | 6 held | S meter with a needle, again: audio waterfall (FM), again: off |
@@ -65,6 +67,18 @@ The SHIFT list has 0.6, 5 and 7.6 MHz, up and down. 5 MHz is the usual one on 70
 Hold 2. Type the frequency (`9 9 9` and Menu is 99.9 MHz) or step it with P1 / P2. Hold Menu to save the station; it gets
 the name it sends by RDS. The stations, 20 at most, stand under the frequency: Down goes there, Menu tunes, P1 / P2 go
 to the previous / next one, the digits type another name, and holding Menu offers to delete it.
+
+## DMR: what is heard, and FREQUENCY SCAN
+
+![HEARING with color code and timeslot, a signal found, the zone it is saved in](docs/scan.png)
+
+With LISTEN on ALL TGS the radio hears every talkgroup, every color code and both timeslots. The line under the zone
+then says which ones the call came with: HEARING CC 3 TS 2, after the call HEARD CC 3 TS 2.
+
+Hold 3 for FREQUENCY SCAN. Set SCAN LOW and SCAN HIGH around the frequencies you want, MODE to DIGITAL if you like, then
+START SWEEP. On a signal it stops and shows the mode, and in DMR the color code, timeslot, talkgroup and ID as soon as they
+are received. SAVE RX ONLY asks for the zone and stores a receive-only channel with them. Back ends the sweep and
+gives the radio back as it was.
 
 ## FM satellites
 
@@ -119,7 +133,7 @@ a computer over the programming cable, full screen or saved as a picture. The ra
 The **DMR/NXDN IDs** tab of the [website](https://alpineradiowaves.github.io/EasyDV/#ids) puts RadioID.net's
 user.csv (DMR) and nxdn.csv (NXDN) into the radio, as one database. Only the call sign and the first name are stored, 16 characters at most; the radio has about 7 MB for them. It
 writes the ID database's own memory area and nothing else (`tests/ids.test.mjs` checks this against the firmware's
-code). A call sign you add in RECENT is saved as a contact, of which the radio holds 1024.
+code). It knows the DM-32UV and the DB25-D PRO. A call sign you add in RECENT is saved as a contact, of which the radio holds 1024.
 
 ## Install
 

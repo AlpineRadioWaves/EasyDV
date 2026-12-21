@@ -46,7 +46,7 @@ async function startCodeplug() {
   editor = lang;
   const box = document.querySelector("#t-codeplug .ced");
   box.textContent = "…";
-  try { await import("./codeplug.js?v=3"); } catch (e) { editor = null; box.textContent = t("cp_fail", e.message); }
+  try { await import("./codeplug.js?v=4"); } catch (e) { editor = null; box.textContent = t("cp_fail", e.message); }
 }
 
 LANGS.forEach(l => {
@@ -73,7 +73,7 @@ function showTab() {
   if (tab === "codeplug") startCodeplug();
   if (tab === "satellites") import("./satellites.js?v=2");
   if (tab === "mirror") import("./mirror.js?v=1");
-  if (tab === "ids") import("./ids.js?v=2");
+  if (tab === "ids") import("./ids.js?v=3");
   if (tab === shown) return;
   shown = tab;
   for (const s of TABS) $("t-" + s).hidden = s !== tab;

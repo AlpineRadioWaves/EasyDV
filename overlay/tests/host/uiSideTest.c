@@ -5,6 +5,8 @@
 // for its zone. Ends with the layout check on every page.
 #include <stdio.h>
 #include <string.h>
+#include "radio/mode_level.h"
+#include "ui/ui_side_station.h"
 #include "sim/ui_sim.h"
 #include "input/keyassign.h"
 #include "ui/ui_app.h"
@@ -20,7 +22,28 @@ static void fail(const char *name, const char *why)
 }
 
 static const struct { const char *name, *script; } flows[] = {
-	{ "SK2 goes down, SK1 up, both ends meet", "menu- expect:shows=SET_1/10 menu+ wait:600 expect:mode=dmr" },
+	{ "with ALL TGS: the color code and slot heard", "wait:900 rx:2320001,91,g,Q0AAA_Joe rxmeta:2,3 wait:200 "
+	  "expect:shows=HEARING_CC_3_TS_2 rxend wait:3000 expect:shows=HEARD_CC_3_TS_2" },
+	{ "beside a station's volume: the numbers alone", "wait:900 rx:2320001,91,g,Q0AAA_Joe rxmeta:2,3 left left wait:200 "
+	  "expect:shows=CC_3_TS_2 expect:shows=-6_dB" },
+	{ "with TG ONLY: not shown", "wait:900 down down down down down ok wait:100 down ok wait:100 rx:2320001,91,g,Q0AAA_Joe "
+	  "rxmeta:2,3 wait:200 expect:hides=CC_3_TS_2 expect:shows=HEARING" },
+	{ "another frequency: not shown", "wait:900 rx:2320001,91,g,Q0AAA_Joe rxmeta:2,3 wait:200 rxend wait:3000 4 3 8 9 5 ok "
+	  "wait:300 expect:hides=CC_3_TS_2" },
+	{ "YSF: the data type heard, and said when it isn't the one sent", "menu- menu- menu- menu- wait:1500 ysfrxdt:3 "
+	  "ysfrx:Q0AAA wait:100 expect:shows=HEARING_VW expect:toast=VW_HEARD,_YOU_SEND_DN ysfrxend wait:3000 "
+	  "expect:shows=HEARD_VW" },
+	{ "YSF: the one sent is heard without a word", "menu- menu- menu- menu- wait:1500 ysfrx:Q0AAA wait:100 "
+	  "expect:shows=HEARING_DN expect:hides=YOU_SEND" },
+	{ "holding 3: the frequency scan", "wait:900 long:3 wait:200 expect:screen=monitor-scan expect:shows=START_SWEEP" },
+	{ "holding 3 in the held keys", "wait:900 long:5 wait:200 expect:shows=FREQUENCY_SCAN long:3 wait:200 "
+	  "expect:screen=monitor-scan" },
+	{ "holding 3 in dual watch", "wait:900 quick 7 wait:900 long:3 expect:toast=NOT_IN_DUAL_WATCH" },
+	{ "a sweep leaves the VFO's frequency alone", "4 3 8 9 5 ok wait:900 long:3 wait:200 ok wait:300 monhit:108000000 "
+	  "wait:2000 back wait:900 menu+ menu+ wait:1500 menu- menu- wait:1500 expect:mode=dmr expect:freq=438950000" },
+	{ "found: back from the zones", "wait:900 long:3 wait:200 ok wait:300 monhit:108000000 wait:200 down down ok wait:200 "
+	  "expect:shows=Save_in_zone back wait:200 expect:shows=SAVE_RX_ONLY expect:writes=0" },
+	{ "SK2 goes down, SK1 up, both ends meet", "menu- expect:shows=SET_1/11 menu+ wait:600 expect:mode=dmr" },
 	{ "no retune while the menu moves on", "menu+ wait:100 menu+ wait:100 expect:mode=dmr expect:vfo=0 wait:600 "
 	  "expect:mode=fm expect:vfo=1" },
 	{ "not before 400 ms", "menu+ menu+ wait:150 expect:mode=dmr wait:400 expect:mode=fm" },
@@ -162,7 +185,7 @@ static const struct { const char *name, *script; } flows[] = {
 	{ "the start screen has the hints and the bar", "splash:boot expect:shows=SK1_/_SK2 expect:shows=KEY_LIST "
 	  "expect:shows=ANY_KEY:_START expect:hides=BY_OE4JHW" },
 	{ "SET > START HINTS off: the short start screen, also after power on, the meter stays",
-	  "wait:900 long:6 menu- wait:900 down down down down down down down expect:shows=START_HINTS ok "
+	  "wait:900 long:6 menu- wait:900 down down down down down down down down expect:shows=START_HINTS ok "
 	  "expect:shows=OFF sidereload splash:boot expect:hides=KEY_LIST expect:shows=BY_OE4JHW expect:shows=NXDN_P25_YSF" },
 	{ "START HINTS on again with P2", "menu- wait:900 down down down down down down down ok wait:1500 right wait:1500 "
 	  "sidereload splash:boot expect:shows=KEY_LIST" },
@@ -321,6 +344,104 @@ int main(void)
 	if (start("values are kept", "menu+ menu+ wait:600 4 3 3 5 ok wait:6000") && sim_rec.side_stores != 1)
 		fail("values are kept", "not stored once");
 
+	// Each mode's microphone gain: the page opens on the mode that is on, the arrows and the digits set it
+	#define LV(mode) mode_level(RADIO_MODE_##mode)
+	#define SET_MIC "menu- wait:300 down down down down down down ok "
+	#define SET_VOL "menu- wait:300 down down down down down down down ok "
+	if (start("mic gain", SET_MIC "down right right down 3 wait:1500")) {
+		if (LV(DMR) != 5 || LV(DSTAR) != 7 || LV(FM) != 3 || sim_rec.level_stores != 1)
+			fail("mic gain", "steps");
+	}
+	if (start("the ends", SET_MIC "1 left left down 9 right down 0 wait:100") && (LV(DMR) != 1 || LV(DSTAR) != 9 || LV(FM) != 5))
+		fail("the ends", "steps");
+	if (start("opens on FM", "menu+ menu+ wait:900 menu- menu- menu- wait:300 down down down down down down ok 2 wait:100") &&
+	    LV(FM) != 2)
+		fail("opens on FM", "another mode");
+	if (start("back goes to its row", SET_MIC "back ok 4 wait:100") && LV(DMR) != 4)
+		fail("back goes to its row", "another row");
+	// On the air: P1/P2 set the mic gain of the mode that transmits, it is stored once the transmission is over
+	if (start("P2 on the air", "wait:900 pttdown wait:300 right right wait:100 expect:shows=MIC_GAIN_DMR_7 "
+		  "wait:3000 expect:shows=P1/P2_MIC_GAIN") && (LV(DMR) != 7 || LV(FM) != 5 || sim_rec.level_stores != 0))
+		fail("P2 on the air", "steps");
+	if (start("P1 on the air, stored after it", "wait:900 pttdown wait:300 left wait:100 pttup wait:1500") &&
+	    (LV(DMR) != 4 || sim_rec.level_stores != 1))
+		fail("P1 on the air, stored after it", "not stored");
+	if (start("P1/P2 off the air: as before", "wait:900 right wait:100") && LV(DMR) != 5)
+		fail("P1/P2 off the air: as before", "mic gain changed");
+	if (start("no test on this radio", SET_MIC "ok wait:200") && sim_rec.mic_test)
+		fail("no test on this radio", "it runs");
+	if (start("mic test", "mic:60 " SET_MIC "ok wait:200") && !sim_rec.mic_test)
+		fail("mic test", "not on");
+	if (start("too loud", "mic:97 " SET_MIC "ok wait:300 expect:shows=TOO_LOUD") && !sim_rec.mic_test)
+		fail("too loud", "not on");
+	if (start("mic test off", "mic:60 " SET_MIC "ok wait:200 ok wait:100") && sim_rec.mic_test)
+		fail("mic test off", "still on");
+	if (start("leaving ends the test", "mic:60 " SET_MIC "ok wait:200 back wait:100") && sim_rec.mic_test)
+		fail("leaving ends the test", "still on");
+	if (start("the menu ends the test", "mic:60 " SET_MIC "ok wait:200 menu+ wait:100") && sim_rec.mic_test)
+		fail("the menu ends the test", "still on");
+	if (start("a minute ends the test", "mic:60 " SET_MIC "ok wait:61000") && sim_rec.mic_test)
+		fail("a minute ends the test", "still on");
+
+	// A station's volume: P1 and P2 while it is heard, and it comes back with the station only
+	#define JOE "rx:2320001,91,g,OE1AAA_Joe "
+	#define ANN "rx:2320002,91,g,OE1BBB_Ann "
+	#define GAP "rxend wait:2500 "
+	#define VOL(n) (station_level() == (n))
+	if (start("louder", JOE "right right expect:shows=+6_dB expect:pos=3") && (!VOL(6) || station_count() != 1))
+		fail("louder", "level");
+	if (start("gone with the call", JOE "left " GAP) && (!VOL(0) || station_at(0)->db != -3 || station_heard()))
+		fail("gone with the call", "level");
+	if (start("another one is as it is", JOE "left " GAP ANN) && !VOL(0))
+		fail("another one is as it is", "level");
+	if (start("it is remembered", JOE "left left " GAP ANN "right " GAP JOE "expect:shows=-6_dB") && (!VOL(-6) || station_count() != 2))
+		fail("it is remembered", "level");
+	if (start("after power on", JOE "left left " GAP "wait:4000 sidereload " JOE) && (!VOL(-6) || sim_rec.station_stores != 1))
+		fail("after power on", "level");
+	if (start("just after the call", JOE "rxend right " JOE) && !VOL(3))
+		fail("just after the call", "level");
+	if (start("normal is not kept", JOE "right left wait:100") && (station_count() != 0 || !VOL(0)))
+		fail("normal is not kept", "still in the list");
+	if (start("the ends of it", JOE "left left left left left left wait:100") && !VOL(-12))
+		fail("the ends of it", "level");
+	(void)start("nobody is heard: the channel", "right wait:900 expect:pos=4");
+	(void)start("on a field P1 and P2 are the field's", JOE "down down right wait:100");
+	if (station_count() != 0)
+		fail("on a field P1 and P2 are the field's", "the volume");
+	if (start("a call sign with something behind it", "menu- menu- menu- menu- wait:900 ysfrx:OE1ABC-JO right ysfrxend wait:2500 "
+		  "ysfrx:OE1ABC/5 ") && !VOL(3))
+		fail("a call sign with something behind it", "level");
+	if (start("the same one in another mode", JOE "right " GAP "menu- menu- menu- menu- wait:900 ysfrx:OE1AAA ") && !VOL(0))
+		fail("the same one in another mode", "level");
+	{
+		char many[1200], *p = many;
+		for (int n = 1; n <= 11; n++)
+			p += sprintf(p, "rx:%d,91,g left " GAP, 2320000 + n);
+		// The eleventh takes the place of the one not heard for longest: the second, as the first was heard again
+		sprintf(strstr(many, "rx:2320011"), "rx:2320001,91,g " GAP "rx:2320011,91,g left " GAP);
+		if (start("ten of them", many)) {
+			bool one = false, two = false;
+			for (uint8_t i = 0; i < station_count(); i++) {
+				one |= station_at(i)->id == 2320001;
+				two |= station_at(i)->id == 2320002;
+			}
+			if (station_count() != 10 || !one || two || station_at(0)->id != 2320011)
+				fail("ten of them", "another one went");
+		}
+	}
+	if (start("the list", JOE "right " GAP ANN "left " GAP SET_VOL "expect:shows=OE1BBB expect:shows=OE1AAA right down ok wait:100") &&
+	    (station_count() != 1 || station_at(0)->id != 2320002 || station_at(0)->db != 3))
+		fail("the list", "changed or deleted another one");
+	if (start("found: saved in the zone asked for", "wait:900 long:3 wait:200 ok wait:300 monhit:108000000 wait:200 "
+		  "down down ok wait:200 down ok wait:3000")) {
+		static zone_t z;
+		static channel_t ch;
+		if (!codeplug_zone(1, &z) || z.count == 0 || !codeplug_channel(z.channels[z.count - 1u], &ch) ||
+		    ch.rx_hz != 108000000u || ch.mode != RADIO_MODE_DMR || !ch.rx_only || ch.color_code != 0 || ch.timeslot != 2)
+			fail("found: saved in the zone asked for", "not in SIMPLEX, or not as found");
+	}
+	(void)start("the empty list", SET_VOL "ok left right 5 wait:100 expect:shows=NO_STATION_YET.");
+
 	// A key assignment from a codeplug or the CPS can't take the menu's keys
 	static const uint8_t roles[] = { 0, 1 };
 	for (size_t i = 0; i < sizeof roles; i++)
@@ -328,7 +449,7 @@ int main(void)
 			fail("menu keys", "not fixed");
 
 	static const char *const pages[] = { "DMR", "D-STAR", "FM", "M17", "NXDN", "P25", "YSF", "CHAN", "ZONES", "SETUP" };
-	char s[240];
+	char s[400];
 	for (int worst = 0; worst < 2; worst++) {
 		for (int i = 0; i < 10; i++) {
 			char *p = s;
@@ -362,6 +483,23 @@ int main(void)
 		layout("START", "splash");
 		sprintf(s, "%smenu- down down down down ok", worst ? "worst " : "");
 		layout("KEYS", s);
+		sprintf(s, "%s" SET_VOL, worst ? "worst " : "");
+		layout("STATION VOL", s);
+		sprintf(s, "%srx:9999999,91,g,WW9WWW_Joe rxmeta:2,15 left left left left", worst ? "worst " : "");
+		layout("HEARING CC", s);
+		sprintf(s, "%smenu- menu- menu- menu- wait:1500 ysfdt:0 ysfrxdt:3 ysfrx:WW9WWWWWWW wait:4000", worst ? "worst " : "");
+		layout("YSF HEARD", s);
+		sprintf(s, "%srx:9999999,91,g,WW9WWWWWWW rxmeta:2,15 rxend wait:3000", worst ? "worst " : "");
+		layout("HEARD CC", s);
+		sprintf(s, "%srx:9999999,91,g,WW9WWW_Joe left left left left", worst ? "worst " : "");
+		layout("HEARING", s);
+		sprintf(s, "%srx:9999999,91,g,WW9WWWWWWW left left left left rxend wait:2500 rx:9999998,91,g left " GAP SET_VOL, worst ? "worst " : "");
+		layout("STATION VOL", s);
+		static const char *const mic[] = { "", "mic:60 ", "mic:95 ", "mic:-1 " };
+		for (int i = 0; i < 4; i++) {
+			sprintf(s, "%s%s" SET_MIC "9 %s", worst ? "worst " : "", mic[i], i ? "ok wait:300" : "");
+			layout("MIC GAIN", s);
+		}
 	}
 	printf("uiSideTest: %d runs, %d failures\n", runs, fails);
 	return fails != 0;

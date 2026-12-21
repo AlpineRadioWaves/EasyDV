@@ -8,17 +8,25 @@ import { SerialStream, knownRadioPort, serialSupported } from "../flasher/js/fla
 import { serialApi } from "../flasher/js/flasher/usbserial.js";
 import { CABLES } from "../flasher/js/flasher/adapter.js";
 
+// The Radioddity DB25-D PRO, which the web flasher's catalog (radios.json) doesn't have yet: its map's openfw_eeprom and
+// openfw_end (boards/db25d/nand_db25d.c)
+export const DB25D = { id: "db25d", codeplug: { base: 0, end: 0x1120000, names: ["DB25-D", "DB25-D PRO", "db25d"] } };
+
 // The radio's codeplug interface with every range but the ID database's taken out of it
 export class IdWriter extends CpsSerial {
 	get regions() { return []; }
 
-	// entries into the radio, checked by reading back. steps: "connect", "write", "verify"
-	async store(image, radios, progress = () => {}) {
+	// The database into the radio, checked by reading back. make(end) gives its image for the room the radio has, up to the
+	// image address end. steps: "connect", "building", "write", "verify"
+	async store(make, radios, progress = () => {}) {
 		progress("connect", 0, 1);
 		await this.identify(radios);
 		if (!this.compact) throw new Error("old_firmware");
 		if (this.probe.version?.programming_locked === "1") throw new Error("locked");
 		if ((await this.storage())?.region === "foreign") throw new Error("foreign");
+		progress("building", 0, 1);
+		await new Promise(r => setTimeout(r, 30));	// the page shows the step first
+		const image = make(this.end);
 		const { plan } = await this.write(image, null, { iddb: true, progress: (a, b) => progress("write", a, b) });
 		await this.verify(image, plan, { progress: (a, b) => progress("verify", a, b) });
 		await this.finish();
@@ -31,7 +39,6 @@ const files = { dmr: [], nxdn: [] };	// one list of each kind; both go into the 
 let users = [], picked = new Set(), built = null, radios = null, busy = false;
 
 const say = (key, ...a) => { $("id-state").textContent = key ? t(key, ...a) : ""; $("id-state").className = key?.startsWith("ide_") ? "err" : "mut"; };
-const room = () => radios[0].codeplug.end - radios[0].codeplug.base;
 
 function sizes() {
 	built = null;
@@ -97,16 +104,18 @@ async function store() {
 	let stream = null;
 	try {
 		// the port first: the browser's chooser opens only right after the click
-		const names = radios[0].codeplug.names;
+		const names = radios.flatMap(r => r.codeplug.names);
 		const known = await knownRadioPort(CABLES, p => names.includes(p.board));
 		stream = known?.stream || await SerialStream.open(await serialApi().requestPort({ filters: CABLES }));
-		say("id_building");
-		await new Promise(r => setTimeout(r, 30));
-		built ??= write(entries(users, picked), room());
 		bar.hidden = false;
-		const size = iddbSize(built);
-		const min = Math.max(1, Math.round(estimate(size, true, size / 4096) / 60));
-		await new IdWriter(stream, { cable: true }).store(built.image, radios, (step, a, b) => {
+		let min = 1;
+		const make = end => {
+			if (built?.end !== end) built = { end, ...write(entries(users, picked), end) };
+			const size = iddbSize(built);
+			min = Math.max(1, Math.round(estimate(size, true, size / 4096) / 60));
+			return built.image;
+		};
+		await new IdWriter(stream, { cable: true }).store(make, radios, (step, a, b) => {
 			bar.value = b ? a / b : 0;
 			say(step === "write" ? "id_write_run" : "id_" + step, min);
 		});
@@ -126,7 +135,7 @@ async function store() {
 }
 
 if (globalThis.document) {
-	radios = (await (await fetch("flasher/data/radios.json")).json()).radios;
+	radios = (await (await fetch("flasher/data/radios.json")).json()).radios.concat(DB25D);
 	$("id-file").onchange = async e => { await load([...e.target.files]); e.target.value = ""; };
 	$("id-choose").onclick = () => $("id-file").click();
 	const tab = $("t-ids"), drop = $("id-drop");	// a file dropped beside the field counts too, and never leaves the page

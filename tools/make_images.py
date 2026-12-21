@@ -24,6 +24,9 @@ SHOTS = {
     "chan": "menu- menu- menu- wait:900",
     "zones": "menu- menu- wait:900",
     "setup": "menu- wait:900",
+    "mic-gain": "mic:62 menu- wait:300 down down down down down down ok down down 4 ok wait:300",
+    "station": "rx:2320001,91,g,Q0AAA_Joe left left wait:300",
+    "station-list": "rx:2320001,91,g,Q0AAA_Joe left left rxend wait:2500 rx:2320002,91,g,Q0BBB_Ann right rxend wait:2500 rx:9991234,91,g left rxend wait:2500 menu- wait:300 down down down down down down down ok wait:100",
     "quick": "quick right wait:100",
     "dual": "menu+ menu+ wait:900 4 3 8 9 5 ok wait:900 long:back wait:900 quick 7 wait:4000",
     "radio": "bcast wait:900 long:2 wait:900 8 8 6 ok rds:KRONEHIT long:ok 9 9 9 ok rds:OE3 long:ok 1 0 3 8 ok rds:FM4 long:ok 9 2 0 ok rds:OE1 long:ok level:-60 wait:4000",
@@ -38,6 +41,9 @@ SHOTS = {
     "sat-position": "sats:8 wait:900 long:9 ok 5 6 6 wait:1200 6 7 7 7 7 7 wait:1200 2 2 2 ok down down down down down 5 6 0 ok wait:100",
     "sat-utc": "sats:8 wait:900 long:9 down ok 2 0 1 2 2 6 ok 0 9 3 0",
     "hold-keys": "wait:900 long:5 wait:100",
+    "hearing-cc": "wait:900 rx:2320001,91,g,Q0AAA_Joe rxmeta:2,3 wait:300",
+    "freq-scan": "wait:900 long:3 wait:200 ok wait:300 monhit:108000000 wait:200",
+    "freq-scan-zone": "wait:900 long:3 wait:200 ok wait:300 monhit:108000000 wait:200 down down ok wait:200",
     "settings": "quick 0 wait:300",
     "talk-to": "long:ctx wait:300",
     "recent": "call:2320001,232,g call:9991234,91,g call:9995678,3100,g long:0 wait:200",
@@ -60,6 +66,7 @@ SHEETS = {
     "radio": ["radio", "radio-meter", "meter"],
     "air": ["air", "air-meter"],
     "fall": ["meter", "fall"],
+    "scan": ["hearing-cc", "freq-scan", "freq-scan-zone"],
     "sat": ["sat-passes", "sat-track", "sat-position", "sat-utc"],
 }
 

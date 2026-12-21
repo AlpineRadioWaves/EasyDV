@@ -32,7 +32,7 @@ let st = toState(decode(img));
 console.log(`read: ${st.zones.length} zones, ${st.zones.flatMap(z => z.ch).length} channels, ${st.tgs.length} contacts, ${st.lists.filter(l => l.tg.length).length} lists`);
 
 // EasyDV's own records in the settings area: an edit must not lose them
-const mine = [0x7E01, 0x7E02, 0x7E03].map((k, i) => [k, Uint8Array.from({ length: 123 + i * 40 }, (_, j) => (j * 7 + i) & 255)]);
+const mine = [0x7E01, 0x7E02, 0x7E03, 0x7E05, 0x7E06].map((k, i) => [k, Uint8Array.from({ length: 123 + i * 40 }, (_, j) => (j * 7 + i) & 255)]);
 const seed = img.clone();
 putArea(seed.bytes, mine.reduce((e, [k, v]) => setValue(e, k, v), decodeArea(seed.bytes).entries));
 await radio(flash, async l => writeImage(l, seed, await readImage(l)));

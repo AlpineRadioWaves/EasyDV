@@ -30,6 +30,9 @@
 #define SIDE_AIR_KEY	0x7E04u
 #define SIDE_AIR_ROW	12u
 #define SIDE_AIR_LEN	(4u + SIDE_FM_MAX * SIDE_AIR_ROW)
+// Each mode's microphone gain: the version, then the steps in the side menu's order
+#define SIDE_LEVEL_KEY	0x7E05u
+#define SIDE_LEVEL_LEN	(1u + SIDE_MODES)
 // In byte 2 of the broadcast ones, beside the S meter (bit 0): no hints on the start screen (SET > START HINTS OFF)
 #define SIDE_FM_NO_HINTS	2u
 #define SIDE_FM_METER		1u
@@ -79,6 +82,7 @@ bool ui_side_boot_drawn(void);
 void ui_side_boot_bar(uint32_t left, uint32_t total);
 void ui_side_boot_end(void);
 void ui_side_menu_step(int dir);		// SK1 (-1) and SK2 (+1)
+void ui_side_tx_mic(const radio_view_t *v, int dir);	// P1 (-1) and P2 (+1) while PTT transmits
 
 // --- ui_svc_storage.c ---
 #define SIDE_ZONE_NEW	0xFFFFu
@@ -91,5 +95,7 @@ uint16_t ui_svc_side_saved(uint16_t *zone);
 bool ui_svc_side_store(const uint8_t *rec, uint16_t len);	// two records of SIDE_KV_LEN
 bool ui_svc_side_fm_store(const uint8_t *rec);		// SIDE_FM_LEN. false: another write is going on
 bool ui_svc_side_air_store(const uint8_t *rec);		// SIDE_AIR_LEN, the same way
+bool ui_svc_side_level_store(const uint8_t *rec);	// SIDE_LEVEL_LEN
+bool ui_svc_side_station_store(const uint8_t *rec);	// SIDE_STATION_LEN (ui_side_station.h)
 #endif
 #endif

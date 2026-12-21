@@ -21,6 +21,7 @@
 #include <string.h>
 #include "board.h"
 #include "ui_side.h"
+#include "ui_side_station.h"
 #include "easydv_logo.h"
 #include "ui_nav.h"
 #include "ui_svc.h"
@@ -34,12 +35,14 @@
 #include "radio/radio_am.h"
 #include "radio/audio_fall.h"
 #include "radio/tones.h"
+#include "radio/mode_level.h"
 
 #define SETTLE_MS	400u	// the side menu rests on a mode this long before the radio goes there
 #define HOLD_MS		700u	// after a mode change: the view may still show the old frequency
 #define TAP_MS		1000u	// the same key again within this time types its next letter
 #define STORE_MS	5000u	// quiet this long before the modes' values are written
 #define ZONE_MS		500u	// a zone just opened: the view may still show the one before
+#define TEST_MS		60000u	// the microphone test ends by itself
 #define GOTO_MS		400u	// a channel just saved: the radio core has followed the zone edit by then
 #define NONE		0xFFu
 
@@ -53,15 +56,15 @@ static const char *const menu_name[NAV_COUNT] = { "DMR", "DST", "FM", "M17", "NX
 typedef enum {
 	F_NONE, F_FREQ, F_SHIFT, F_TS, F_TG, F_CC, F_LISTEN, F_POWER, F_TXTONE, F_RXTONE, F_WIDTH, F_STEP, F_SQUELCH,
 	F_CAN, F_DEST, F_RATE, F_RAN, F_NAC, F_TYPE, F_DGID, F_UR, F_RPT1, F_RPT2,
-	F_CALL, F_DMRID, F_NXDNID, F_P25ID, F_KEYS, F_LIGHT, F_MIC, F_HINTS, F_MENU, F_MORE, F_STATION, F_COUNT
+	F_CALL, F_DMRID, F_NXDNID, F_P25ID, F_KEYS, F_LIGHT, F_MIC, F_VOL, F_HINTS, F_MENU, F_MORE, F_STATION, F_COUNT
 } field_t;
 static const char *const label[F_COUNT] = {
 	"", "", "SHIFT", "TIMESLOT", "TALKGROUP", "COLOR CODE", "LISTEN", "POWER", "TX TONE", "RX TONE", "WIDTH", "STEP",
 	"SQUELCH", "CAN", "DEST", "RATE", "RAN", "NAC", "TYPE", "DG-ID", "URCALL", "RPT1", "RPT2",
-	"CALLSIGN", "DMR ID", "NXDN ID", "P25 ID", "KEYS", "LIGHT", "MIC GAIN", "START HINTS", "MAIN MENU", "ALL SETTINGS",
+	"CALLSIGN", "DMR ID", "NXDN ID", "P25 ID", "KEYS", "LIGHT", "MIC GAIN", "STATION VOL", "START HINTS", "MAIN MENU", "ALL SETTINGS",
 	"STATION",
 };
-#define FIELDS_MAX	10
+#define FIELDS_MAX	11
 static const uint8_t fields[NAV_COUNT][FIELDS_MAX] = {
 	{ F_FREQ, F_SHIFT, F_TS, F_TG, F_CC, F_LISTEN },
 	{ F_FREQ, F_SHIFT, F_UR, F_RPT1, F_RPT2 },
@@ -71,7 +74,7 @@ static const uint8_t fields[NAV_COUNT][FIELDS_MAX] = {
 	{ F_FREQ, F_SHIFT, F_NAC, F_TG, F_LISTEN },
 	{ F_FREQ, F_SHIFT, F_TYPE, F_DGID, F_DEST },
 	{ F_NONE }, { F_NONE },
-	{ F_CALL, F_DMRID, F_NXDNID, F_P25ID, F_KEYS, F_LIGHT, F_MIC, F_HINTS, F_MENU, F_MORE },
+	{ F_CALL, F_DMRID, F_NXDNID, F_P25ID, F_KEYS, F_LIGHT, F_MIC, F_VOL, F_HINTS, F_MENU, F_MORE },
 };
 
 // FM's while the radio receives AM: no shift, tones or width, and nothing to send
@@ -93,6 +96,20 @@ static struct {
 	uint8_t list;		// LIST_*: what is open over the fields
 	uint8_t pick;		// its row
 	bool keys;		// Setup > Keys
+	uint8_t page;		// Setup > Mic gain (1), cur the mode, or Station vol (2), cur the station; 0 neither
+	uint8_t level[SIDE_LEVEL_LEN];	// the steps as they are stored (ui_side.h)
+	bool level_changed;
+	uint32_t level_ms;
+	uint32_t vol_ms;	// when a station's volume was set
+	bool dmr_rx;		// a DMR call is heard; what it came with, on which frequency, 0 not received
+	uint8_t dmr_cc, dmr_ts;
+	uint32_t dmr_hz;
+	bool ysf_rx;		// a YSF call is heard; its data type + 1, on which frequency, 0 not received
+	uint8_t ysf_dt;
+	uint32_t ysf_hz;
+	bool test;		// the microphone test runs
+	int16_t test_level;	// its last reading, hal_radio_t.mic_test's
+	uint32_t test_ms, test_at, loud_ms;	// when it began, was read, was too loud
 	bool pending;		// the radio is not on nav's mode yet
 	bool typing;
 	bool loaded, changed;
@@ -193,7 +210,7 @@ static field_t field(void)
 {
 	if (sd.nav < SIDE_MODES && radio_page(ui_view()))
 		return sd.cur == 0 ? F_FREQ : F_STATION;
-	if (sd.keys || sd.nav == NAV_CHAN || sd.nav == NAV_ZONES || sd.cur >= FIELDS_MAX)
+	if (sd.keys || sd.page != 0 || sd.nav == NAV_CHAN || sd.nav == NAV_ZONES || sd.cur >= FIELDS_MAX)
 		return F_NONE;
 	return (field_t)page_fields(ui_view())[sd.cur];
 }
@@ -222,6 +239,8 @@ static uint16_t rows(const radio_view_t *v)
 		return codeplug_zone_count();
 	if (sd.keys)
 		return key_rows();
+	if (sd.page != 0)
+		return sd.page == 1 ? SIDE_MODES : station_count();
 	if (radio_page(v) && sd.nav < SIDE_MODES)
 		return (uint16_t)(1u + fm_table()[1]);	// the frequency and the stations
 	uint8_t n = 0;
@@ -581,6 +600,120 @@ static void fm_delete(uint8_t i)
 	ui_toast("STATION DELETED");
 }
 
+// --- each mode's microphone gain ---
+
+static uint8_t *level_of(uint8_t row) { return &sd.level[1u + row]; }
+
+static void level_load(void)
+{
+	bool known = codeplug_kv_get(SIDE_LEVEL_KEY, sd.level, SIDE_LEVEL_LEN) >= (int)SIDE_LEVEL_LEN && sd.level[0] == 1;
+	int32_t old = ui_svc_setting_get(UI_SET_MIC_GAIN);	// up to 0.10: one step for every digital mode
+	for (uint8_t i = 0; i < SIDE_MODES; i++) {
+		uint8_t *p = level_of(i);
+		if (!known)
+			*p = nav_mode[i] != RADIO_MODE_FM ? (uint8_t)old : MODE_LEVEL_NORMAL;
+		if (*p < MODE_LEVEL_MIN || *p > MODE_LEVEL_MAX)
+			*p = MODE_LEVEL_NORMAL;
+		mode_level_set(nav_mode[i], *p);
+	}
+	sd.level[0] = 1;
+}
+
+static void level_set_at(uint8_t k, int step)
+{
+	uint8_t *p = level_of(k);
+	step = step < (int)MODE_LEVEL_MIN ? (int)MODE_LEVEL_MIN : step > (int)MODE_LEVEL_MAX ? (int)MODE_LEVEL_MAX : step;
+	if (*p == step)
+		return;
+	*p = (uint8_t)step;
+	mode_level_set(nav_mode[k], *p);
+	sd.level_changed = true;
+	sd.level_ms = sd.now;
+}
+
+static void level_set(int step) { level_set_at((uint8_t)sd.cur, step); }
+
+// P1/P2 on the air: the mic gain of the mode that transmits, from now on and for the next time
+void ui_side_tx_mic(const radio_view_t *v, int dir)
+{
+	uint8_t k = mode_nav(v->ch.mode);
+	if (k >= SIDE_MODES)
+		return;
+	level_set_at(k, *level_of(k) + dir);
+	sbuf_t b;
+	sb_init(&b, msg, sizeof msg);
+	sb_str(&b, "MIC GAIN ");
+	sb_str(&b, nav_name[k]);
+	sb_chr(&b, ' ');
+	sb_u32(&b, *level_of(k), 1);
+	ui_toast(msg);
+}
+
+// --- the volume of the station that is heard (ui_side_station.h) ---
+
+// P1 and P2 set it while the cursor is on the frequency, where they would change the channel
+static bool station_keys(const radio_view_t *v)
+{
+	return sd.nav < SIDE_MODES && sd.cur == 0 && sd.list == LIST_NONE && !sd.typing && !radio_page(v) && v->state != RS_TX &&
+	       station_heard();
+}
+
+static void sb_station(sbuf_t *b, const station_t *s)
+{
+	if (s->call[0] != 0)
+		sb_str(b, s->call);
+	else
+		sb_u32(b, s->id, 1);
+}
+
+static void sb_db(sbuf_t *b, int db)
+{
+	if (db > 0)
+		sb_chr(b, '+');
+	sb_i32(b, db);
+	sb_str(b, " dB");
+}
+
+static void station_key(int dir)
+{
+	if (station_step(dir) != NULL)
+		sd.vol_ms = sd.now | 1u;	// shown beside HEARING
+}
+
+static bool can_test(void) { return board.radio != NULL && board.radio->mic_test != NULL; }
+
+static void test_set(bool on)
+{
+	sd.test = on;
+	sd.test_ms = sd.test_at = sd.now;
+	sd.loud_ms = 0;
+	sd.test_level = (int16_t)board.radio->mic_test(on);
+}
+
+// The level with the mode's gain on it, dB below full scale
+static int test_db(void)
+{
+	return (sd.test_level - 100) * 72 / 100 + mode_level_db(*level_of((uint8_t)sd.cur));
+}
+
+static void level_tick(const radio_view_t *v, uint32_t now)
+{
+	if (sd.level_changed && now - sd.level_ms >= 1000u && v->state != RS_TX)
+		sd.level_changed = !ui_svc_side_level_store(sd.level);	// a write is going on: again later
+	if (!sd.test)
+		return;
+	if (sd.page != 1 || v->state == RS_TX || now - sd.test_ms >= TEST_MS) {
+		test_set(false);
+		ui_dirty();
+	} else if (now - sd.test_at >= 50u) {
+		sd.test_at = now;
+		sd.test_level = (int16_t)board.radio->mic_test(true);
+		if (sd.test_level >= 0 && test_db() > -3)
+			sd.loud_ms = now | 1u;
+		ui_dirty();
+	}
+}
+
 static void fm_load(void)
 {
 	if (codeplug_kv_get(SIDE_FM_KEY, sd.fm, SIDE_FM_LEN) != (int)SIDE_FM_LEN || sd.fm[0] != 1 || sd.fm[1] > SIDE_FM_MAX)
@@ -678,6 +811,7 @@ static void meter_key(const radio_view_t *v)
 {
 	close_all();
 	sd.keys = false;
+	sd.page = 0;
 	if (sd.nav >= SIDE_MODES) {
 		sd.nav = mode_nav(v->ch.mode);
 		sd.cur = 0;
@@ -735,6 +869,7 @@ static void fm_switch(const radio_view_t *v, const char *toast)
 {
 	close_all();
 	sd.keys = sd.pending = false;
+	sd.page = 0;
 	sd.cur = 0;
 	sd.nav = mode_nav(v->ch.mode);	// off CHAN, ZONES and SETUP; then it follows the radio (tick)
 	if (ui_st.scanning) {
@@ -802,7 +937,27 @@ static void sat_key(const radio_view_t *v)
 		fm_off(v);
 	close_all();
 	sd.keys = false;
+	sd.page = 0;
 	ui_push(SCR_SATELLITE_PASSES, 0);
+}
+#endif
+
+#if CONFIG_MONITOR_SCAN
+// Holding 3: the frequency scan, which says what it finds
+static void sweep_key(const radio_view_t *v)
+{
+	if (v->state == RS_TX)
+		return;
+	if (ui_st.scanning) {
+		ui_svc_scan(false);
+		ui_st.scanning = false;
+	}
+	if (radio_page(v))
+		fm_off(v);
+	close_all();
+	sd.keys = false;
+	sd.page = 0;
+	ui_push(SCR_MONITOR_SCAN, 0);
 }
 #endif
 
@@ -862,6 +1017,7 @@ void ui_side_vfo_toggle(const radio_view_t *v)
 	}
 	close_all();
 	sd.keys = false;
+	sd.page = 0;
 	sd.cur = 0;
 	if (sd.pending && sd.nav < SIDE_MODES && v->ch.mode != nav_mode[sd.nav]) {
 		settle(v);		// the mode scrolled to comes up in the VFO
@@ -907,6 +1063,7 @@ static void ab_key(const radio_view_t *v)
 	}
 	close_all();
 	sd.keys = sd.pending = false;
+	sd.page = 0;
 	sd.cur = 0;
 	sd.src = 0;
 	pack();
@@ -971,6 +1128,7 @@ void ui_side_menu_step(int dir)
 {
 	close_all();
 	sd.keys = false;
+	sd.page = 0;
 	sd.cur = 0;
 	sd.nav = (uint8_t)((sd.nav + NAV_COUNT + dir) % NAV_COUNT);
 	if (sd.nav == NAV_CHAN) {	// on the channel in use
@@ -1059,6 +1217,8 @@ static void load(const radio_view_t *v)
 {
 	sd.loaded = true;
 	fm_load();
+	level_load();
+	station_load();
 	sd.ab = v->vfo_index & 1u;
 	for (uint16_t i = 0; i < 2; i++) {
 		int n = codeplug_kv_get((uint16_t)(SIDE_KV_KEY + i), sd.rec[i], SIDE_KV_LEN);
@@ -1334,9 +1494,10 @@ static void field_text(const radio_view_t *v, field_t f, char *out, size_t len)
 		sb_u32(&b, ui_st.brightness, 1);
 		sb_str(&b, " %");
 		break;
-	case F_MIC: sb_i32(&b, ui_svc_setting_get(UI_SET_MIC_GAIN)); break;
 	case F_HINTS: sb_str(&b, (sd.fm[2] & SIDE_FM_NO_HINTS) ? "OFF" : "ON"); break;
 	case F_KEYS:
+	case F_MIC:
+	case F_VOL:
 	case F_MENU:
 	case F_MORE: sb_chr(&b, '>'); break;
 	default: break;
@@ -1556,6 +1717,19 @@ static bool key_fixed(uint8_t row)
 // On a channel: the next one of its mode, through every zone
 static void step(const radio_view_t *v, int dir)
 {
+	if (sd.page == 1) {
+		level_set(*level_of((uint8_t)sd.cur) + dir);
+		return;
+	}
+	if (sd.page == 2) {
+		if (sd.cur < station_count())
+			station_change((uint8_t)sd.cur, dir);
+		return;
+	}
+	if (station_keys(v)) {
+		station_key(dir);
+		return;
+	}
 	if (sd.keys) {
 		if (key_fixed(sd.cur))
 			ui_toast("FIXED: SIDE MENU");
@@ -1649,7 +1823,6 @@ static void step(const radio_view_t *v, int dir)
 	case F_DGID: ui_svc_air_code((uint32_t)((v->ysf.tx_dgid + 100 + dir) % 100)); break;
 #endif
 	case F_LIGHT: set_setting(UI_SET_BRIGHTNESS, ui_st.brightness + 10 * dir, 10, 100); break;
-	case F_MIC: set_setting(UI_SET_MIC_GAIN, ui_svc_setting_get(UI_SET_MIC_GAIN) + dir, 1, 9); break;
 	case F_HINTS: hints_toggle(); break;
 	default: break;
 	}
@@ -1715,6 +1888,11 @@ static void type_letter(int d, uint8_t max)
 
 static void type_digit(const radio_view_t *v, int d)
 {
+	if (sd.page != 0) {
+		if (d != 0 && sd.page == 1)
+			level_set(d);
+		return;
+	}
 	if (sd.keys) {
 		if (key_fixed(sd.cur))
 			ui_toast("FIXED: SIDE MENU");
@@ -2056,8 +2234,23 @@ static void select_key(const radio_view_t *v)
 		step(v, 1);
 		return;
 	}
+	if (sd.page == 1) {
+		if (can_test())
+			test_set(!sd.test);
+		return;
+	}
+	if (sd.page == 2) {
+		if (sd.cur < station_count())
+			station_remove((uint8_t)sd.cur);
+		if (sd.cur != 0 && sd.cur >= station_count())
+			sd.cur--;
+		return;
+	}
 	field_t f = field();
-	if (f == F_KEYS) {
+	if (f == F_MIC || f == F_VOL) {
+		sd.page = f == F_MIC ? 1 : 2;
+		sd.cur = f == F_MIC ? mode_nav(v->ch.mode) : 0;
+	} else if (f == F_KEYS) {
 		sd.keys = true;
 		sd.cur = 0;
 	} else if (f == F_MENU) {
@@ -2128,6 +2321,9 @@ static void back_key(const radio_view_t *v)
 	} else if (sd.keys) {
 		sd.keys = false;
 		sd.cur = 4;
+	} else if (sd.page != 0) {
+		sd.cur = sd.page == 1 ? 6 : 7;
+		sd.page = 0;
 	} else if (sd.nav >= SIDE_MODES) {
 		sd.nav = mode_nav(v->ch.mode);
 		sd.cur = 0;
@@ -2226,6 +2422,9 @@ bool ui_side_dual_key(const radio_view_t *v, const input_event_t *ev)
 #if CONFIG_SATELLITE_TLE
 	case ACT_DIGIT_9:
 #endif
+#if CONFIG_MONITOR_SCAN
+	case ACT_DIGIT_3:
+#endif
 	case ACT_DIGIT_6:
 		ui_toast("NOT IN DUAL WATCH");
 		return true;
@@ -2251,6 +2450,10 @@ bool ui_side_key(const radio_view_t *v, const input_event_t *ev)
 		int d = ev->action - ACT_DIGIT_0;
 		if (ev->gesture == GESTURE_LONG && d == 2 && !sd.typing)
 			fm_key(v);
+#if CONFIG_MONITOR_SCAN
+		if (ev->gesture == GESTURE_LONG && d == 3 && !sd.typing)
+			sweep_key(v);
+#endif
 		if (ev->gesture == GESTURE_LONG && d == 5 && !sd.typing) {
 			close_all();
 			ui_push(SCR_HELD_KEYS, 0);
@@ -2381,6 +2584,82 @@ static void goto_saved(void)
 	}
 }
 
+#if CONFIG_DMR
+// The color code and timeslot of the call heard, kept after it: with ALL TGS they can be others than the channel's
+static void dmr_note(const radio_view_t *v)
+{
+	bool rx = v->ch.mode == RADIO_MODE_DMR && v->state == RS_RX && v->dmr.state == RDMR_RX;
+	uint8_t cc = sd.dmr_cc, ts = sd.dmr_ts;
+	if (rx && (!sd.dmr_rx || sd.dmr_hz != v->ch.rx_hz))
+		cc = ts = 0;
+	if (rx && v->dmr.rx_cc_known)
+		cc = (uint8_t)(v->dmr.rx_cc + 1u);
+	if (rx && v->dmr.rx_ts != 0)
+		ts = v->dmr.rx_ts;
+	if (rx)
+		sd.dmr_hz = v->ch.rx_hz;
+	if (cc != sd.dmr_cc || ts != sd.dmr_ts || rx != sd.dmr_rx)
+		ui_dirty();
+	sd.dmr_rx = rx;
+	sd.dmr_cc = cc;
+	sd.dmr_ts = ts;
+}
+
+#if CONFIG_YSF
+static const char *ysf_dt_name(uint8_t dt)
+{
+	return dt == YSF_DT_VD_MODE1 ? "V/D-1" : dt == YSF_DT_VOICE_FR ? "VW" : dt == YSF_DT_DATA_FR ? "DATA" : "DN";
+}
+
+// The data type of the call heard: the radio receives every one, whatever it sends. Another one than it sends is said
+// once a call
+static void ysf_note(const radio_view_t *v)
+{
+	bool rx = v->ch.mode == RADIO_MODE_YSF && v->state == RS_RX && (v->ysf.flags & RADIO_YSF_RX) != 0;
+	uint8_t dt = (uint8_t)(v->ysf.dt + 1u);
+	if (rx && (!sd.ysf_rx || sd.ysf_dt != dt) && v->ysf.dt != v->ysf.tx_dt && v->ysf.dt != YSF_DT_DATA_FR) {
+		sbuf_t b;
+		sb_init(&b, msg, sizeof msg);
+		sb_str(&b, ysf_dt_name(v->ysf.dt));
+		sb_str(&b, " HEARD, YOU SEND ");
+		sb_str(&b, ysf_dt_name(v->ysf.tx_dt));
+		ui_toast(msg);
+	}
+	if (rx && (dt != sd.ysf_dt || sd.ysf_hz != v->ch.rx_hz || !sd.ysf_rx))
+		ui_dirty();
+	if (rx) {
+		sd.ysf_dt = dt;
+		sd.ysf_hz = v->ch.rx_hz;
+	}
+	sd.ysf_rx = rx;
+}
+#endif
+
+// "CC 3 TS 2", or YSF's "VW"; false: not listening to all, or nothing received here
+static bool sb_dmr_note(sbuf_t *b, const radio_view_t *v)
+{
+#if CONFIG_YSF
+	if (v->ch.mode == RADIO_MODE_YSF) {
+		if (sd.ysf_dt == 0 || sd.ysf_hz != v->ch.rx_hz)
+			return false;
+		sb_str(b, ysf_dt_name((uint8_t)(sd.ysf_dt - 1u)));
+		return true;
+	}
+#endif
+	if (v->ch.mode != RADIO_MODE_DMR || !listen_all(v) || sd.dmr_hz != v->ch.rx_hz || (sd.dmr_cc == 0 && sd.dmr_ts == 0))
+		return false;
+	if (sd.dmr_cc != 0) {
+		sb_str(b, "CC ");
+		sb_u32(b, sd.dmr_cc - 1u, 1);
+	}
+	if (sd.dmr_ts != 0) {
+		sb_str(b, sd.dmr_cc != 0 ? " TS " : "TS ");
+		sb_u32(b, sd.dmr_ts, 1);
+	}
+	return true;
+}
+#endif
+
 void ui_side_tick(const radio_view_t *v, uint32_t now_ms)
 {
 	sd.now = now_ms;
@@ -2408,6 +2687,13 @@ void ui_side_tick(const radio_view_t *v, uint32_t now_ms)
 		ui_dirty();
 	}
 	meter_tick(v, now_ms);
+	level_tick(v, now_ms);
+	{
+		bool was = station_heard();
+		station_tick(v, now_ms);
+		if (was != station_heard())
+			ui_dirty();
+	}
 #if CONFIG_SATELLITE_TLE
 	if (ui_frame()->scr == SCR_SATELLITE || (sd.sat && v->state == RS_TX)) {
 		sd.sat = true;
@@ -2417,6 +2703,18 @@ void ui_side_tick(const radio_view_t *v, uint32_t now_ms)
 		sd.sat = false;
 	}
 #endif
+#if CONFIG_MONITOR_SCAN
+	if (v->monitor_scan.state != MC_OFF) {	// the view is on what it listens to, not on the mode's own frequency
+		sd.pending = false;
+		sd.hold_ms = now_ms + 2u * HOLD_MS;
+	}
+#endif
+#if CONFIG_DMR
+	dmr_note(v);
+#endif
+#if CONFIG_YSF
+	ysf_note(v);
+#endif
 	uint8_t at = mode_nav(v->ch.mode);
 	bool dual = false;
 #if CONFIG_DUAL_WATCH
@@ -2425,6 +2723,7 @@ void ui_side_tick(const radio_view_t *v, uint32_t now_ms)
 		sd.pending = false;
 		close_all();
 		sd.keys = false;
+		sd.page = 0;
 		sd.src = 0;
 		sd.cur = 0;
 		sd.nav = at;
@@ -2826,7 +3125,27 @@ static void draw_heard(const radio_view_t *v, int y)
 		gfx_text(f, BOX_X + 4, y + f->h, t, rx ? C_GRN : C_WH);
 		return;
 	}
-	gfx_text(f, BOX_X + 4, y, rx ? "HEARING" : "LAST HEARD", C_GR);
+	int vol = 0;
+	if (station_heard_db() != 0 || (sd.vol_ms != 0 && station_heard() && (int32_t)(sd.now - sd.vol_ms) < 1500)) {		// its own volume
+		sbuf_t b;
+		sb_init(&b, t, sizeof t);
+		sb_db(&b, station_heard_db());
+		vol = gfx_text_width(f, t) + 6;
+		text_right(f, gfx_width() - 4, y, t, C_OR);
+	}
+	const char *head = rx ? "HEARING" : "LAST HEARD";
+#if CONFIG_DMR
+	char cc[16], both[28];
+	sbuf_t h;
+	sb_init(&h, cc, sizeof cc);
+	if (sb_dmr_note(&h, v)) {
+		sb_init(&h, both, sizeof both);
+		sb_str(&h, rx ? "HEARING " : "HEARD ");
+		sb_str(&h, cc);
+		head = gfx_text_width(f, both) <= w - vol ? both : cc;	// beside its volume there is room for the numbers only
+	}
+#endif
+	gfx_text(f, BOX_X + 4, y, head, C_GR);
 	if (!caller(v, t, sizeof t))
 		strcpy(t, "-");
 	gfx_text_fit(f, t, w, fit, sizeof fit);
@@ -2941,7 +3260,11 @@ static const char *key_fn_text(uint8_t row)
 // --- holding 5: what every key does when it is held ---
 
 static const struct { const char *key, *what; } held[] = {
-	{ "0", "RECENT CALLS" }, { "2", "FM RADIO / AIR BAND" }, { "5", "THIS LIST" }, { "6", AUDIO_FALL ? "S METER / WATERFALL" : "S METER" }, { "7", "NEXT POWER" }, { "8", "A / B" },
+	{ "0", "RECENT CALLS" }, { "2", "FM RADIO / AIR BAND" },
+#if CONFIG_MONITOR_SCAN
+	{ "3", "FREQUENCY SCAN" },
+#endif
+	{ "6", AUDIO_FALL ? "S METER / WATERFALL" : "S METER" }, { "7", "NEXT POWER" }, { "8", "A / B" },
 #if CONFIG_SATELLITE_TLE
 	{ "9", "SATELLITES" },
 #endif
@@ -3167,8 +3490,86 @@ static void __attribute__((noinline)) draw_fall(int y, int h)
 }
 #endif
 
+// Setup > Mic gain: every mode's step as a bar, the microphone's level below it
+static void draw_levels(int y)
+{
+	const font_t *s = ui_layout.tiny, *f = ui_layout.small;
+	const int w = gfx_width(), rh = 29, x0 = BOX_X + 62, bw = 8, pitch = 10;
+	gfx_text(s, BOX_X + 4, y + 4, "MIC GAIN", C_OR);
+	text_right(s, w - 4, y + 4, "5 NORMAL", C_GR);
+	y += s->h + 8;
+	for (uint8_t i = 0; i < SIDE_MODES; i++, y += rh) {
+		bool sel = i == sd.cur;
+		uint8_t n = *level_of(i);
+		if (sel)
+			gfx_fill(BOX_X, y, w - BOX_X, rh, C_AM);
+		gfx_text(f, BOX_X + 4, mid(y, rh, f), nav_name[i], sel ? C_WH : C_GR);
+		for (uint8_t k = 0; k < MODE_LEVEL_MAX; k++)
+			gfx_fill(x0 + k * pitch, y + (rh - 14) / 2, bw, 14, k < n ? sel ? C_OR : C_WH : sel ? C_BK : C_PN);
+		const char t[2] = { (char)('0' + n), 0 };
+		text_right(f, w - 4, mid(y, rh, f), t, sel ? C_OR : C_WH);
+	}
+	y += 4;
+	if (!sd.test) {
+		gfx_text(s, BOX_X + 4, y + 6, can_test() ? "OK: MIC TEST" : "", C_GR);
+		return;
+	}
+	bool loud = sd.loud_ms != 0 && (int32_t)(sd.now - sd.loud_ms) < 1000;
+	gfx_text(s, BOX_X + 4, y, "LEVEL", C_WH);
+	text_right(s, w - 4, y, sd.test_level < 0 ? "NOT NOW" : loud ? "TOO LOUD" : "", sd.test_level < 0 ? C_GR : C_RED);
+	int n = sd.test_level <= 0 ? 0 : (test_db() + 48) / 2;		// 2 dB each, full scale at the right
+	for (int k = 0; k < 24; k++)
+		gfx_fill(BOX_X + 4 + k * 7, y + s->h + 2, 6, 10, k < n ? k >= 22 ? C_RED : C_GRN : C_PN);
+}
+
+// Setup > Station vol: the stations with a volume of their own, the one heard last first
+static void draw_stations_vol(int y)
+{
+	const font_t *s = ui_layout.tiny, *f = ui_layout.small;
+	const int w = gfx_width(), rh = 24;
+	char t[16];
+	sbuf_t b;
+	gfx_text(s, BOX_X + 4, y + 4, "STATION VOL", C_OR);
+	sb_init(&b, t, sizeof t);
+	sb_u32(&b, station_count(), 1);
+	sb_chr(&b, '/');
+	sb_u32(&b, STATION_MAX, 1);
+	text_right(s, w - 4, y + 4, t, C_GR);
+	y += s->h + 8;
+	if (station_count() == 0) {
+		static const char *const how[] = { "NO STATION YET.", "P1 / P2 WHILE ONE", "IS HEARD MAKES IT", "QUIETER OR LOUDER" };
+		for (int i = 0; i < 4; i++)
+			gfx_text(s, BOX_X + 4, y + 6 + i * (s->h + 6), how[i], C_GR);
+		return;
+	}
+	for (uint8_t i = 0; i < station_count(); i++, y += rh) {
+		const station_t *st = station_at(i);
+		bool sel = i == sd.cur;
+		if (sel)
+			gfx_fill(BOX_X, y, w - BOX_X, rh, C_AM);
+		sb_init(&b, t, sizeof t);
+		sb_station(&b, st);
+		const font_t *cf = gfx_text_width(f, t) > 82 ? s : f;
+		gfx_text(cf, BOX_X + 4, mid(y, rh, cf), t, C_WH);
+		gfx_text(s, BOX_X + 92, mid(y, rh, s), menu_name[mode_nav(st->mode)], C_GR);
+		sb_init(&b, t, sizeof t);
+		if (st->db > 0)
+			sb_chr(&b, '+');
+		sb_i32(&b, st->db);
+		text_right(f, w - 4, mid(y, rh, f), t, sel ? C_OR : C_WH);
+	}
+}
+
 static void draw_fields(const radio_view_t *v, int y, int y1)
 {
+	if (sd.page == 1) {
+		draw_levels(y);
+		return;
+	}
+	if (sd.page == 2) {
+		draw_stations_vol(y);
+		return;
+	}
 	const font_t *s = ui_layout.tiny;
 	bool mode = sd.nav < SIDE_MODES;
 	int n = rows(v), first = mode ? 1 : 0, rh = mode ? ROW_H : 27;
@@ -3217,7 +3618,7 @@ static void draw_hint(const radio_view_t *v, int y, int h)
 	field_t fl = field();
 	if (v->state == RS_TX) {
 		l = "ON AIR";
-		r = "";
+		r = mode_nav(v->ch.mode) < SIDE_MODES ? "P1/P2 MIC GAIN" : "";
 	} else if (ui_st.locked) {
 		l = "LOCKED";
 		r = "HOLD * OPENS";
@@ -3238,11 +3639,14 @@ static void draw_hint(const radio_view_t *v, int y, int h)
 	} else if (sd.nav == NAV_ZONES) {
 		l = "OK OPENS";
 		r = "BACK";
+	} else if (sd.page != 0) {
+		l = sd.page == 2 ? station_count() != 0 ? "OK DELETES" : "" : sd.test ? "SPEAK NOW" : "1-9 OR P1/P2";
+		r = sd.test ? "OK STOPS" : "BACK";
 	} else if (sd.keys) {
 		l = key_fixed(sd.cur) ? "FIXED" : "P1/P2 CHANGE";
 		r = "BACK";
 	} else if (sd.nav == NAV_SETUP) {
-		l = fl == F_KEYS || fl == F_MENU || fl == F_MORE ? "OK OPENS" : fl == F_HINTS ? "OK OR P1/P2" : "TYPE OR P1/P2";
+		l = fl == F_KEYS || fl == F_MIC || fl == F_VOL || fl == F_MENU || fl == F_MORE ? "OK OPENS" : fl == F_HINTS ? "OK OR P1/P2" : "TYPE OR P1/P2";
 		r = "BACK";
 	} else if (fl == F_STATION) {
 		l = "OK TUNES";
@@ -3250,6 +3654,9 @@ static void draw_hint(const radio_view_t *v, int y, int h)
 	} else if (radio_page(v)) {
 		l = "TYPE FREQ";
 		r = "HOLD: SAVE";
+	} else if (station_keys(v)) {
+		l = "P1/P2 VOLUME";
+		r = "* QUICK";
 	} else if (sd.cur == 0) {
 		l = v->vfo ? "TYPE FREQ" : "P1/P2 CHAN";
 		r = "* QUICK";
