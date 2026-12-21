@@ -1698,6 +1698,43 @@ index 6d1dcc878..c4fb2cf52 100644
  } storage_stats_t;
  
  void storage_get_stats(storage_stats_t *s);
+diff --git a/core/ui/ui.c b/core/ui/ui.c
+index f2cd37da4..6313f36e2 100644
+--- a/core/ui/ui.c
++++ b/core/ui/ui.c
+@@ -14,6 +14,7 @@
+ #include "FreeRTOS.h"
+ #include "task.h"
+ #include "ui.h"
++#include "ui_wake.h"
+ #include "ui_app.h"
+ #if CONFIG_SIDE_MENU
+ #include "ui_side.h"
+@@ -53,6 +54,7 @@
+ 
+ static radio_view_t view;	// static: too large for a modest task stack
+ static uint8_t backlight_now = 0xFF;
++static ui_wake_t wake;	// the key that woke the display (ui_wake.h)
+ static uint32_t radio_active_ms;
+ static ui_app_status_t status;
+ 
+@@ -191,12 +193,14 @@ static void ui_task(void *arg)
+ 			radio_get_view(&view);
+ 		}
+ 		if (got) {
+-			bool was_off = backlight_now == 0;
++			// EasyDV: dark is off or dimmed (below the level the radio has in use), not before the first frame
++			uint8_t lit = radio_backlight_pct(ui_app_brightness(), 0);
++			bool was_off = backlight_now != 0xFF && backlight_now < lit;
+ #if CONFIG_BACKLIGHT_TEST
+ 			was_off = was_off && ui_app_backlight_hold() < 0;	// a key wakes the light, but not in the tests
+ #endif
+ 			set_backlight(ui_app_brightness());
+-			if (!was_off || ev.action == ACT_PTT || ev.action == ACT_MONITOR || ui_app_soft_off())
++			if (ui_wake_pass(&wake, &ev, was_off, hal_millis()) || ui_app_soft_off())
+ 				ui_app_key(&ev);	// soft off: the first key wakes the radio (ui_app_key consumes it)
+ 			dirty = true;
+ 		}
 diff --git a/core/ui/ui_app.c b/core/ui/ui_app.c
 index 0891015af..859f5b517 100644
 --- a/core/ui/ui_app.c
@@ -1859,7 +1896,7 @@ index 7d5d0095d..e0fe3288b 100644
  		return;
  	}
 diff --git a/core/ui/ui_side.c b/core/ui/ui_side.c
-index 871817e30..622107002 100644
+index 871817e30..ab1f732a8 100644
 --- a/core/ui/ui_side.c
 +++ b/core/ui/ui_side.c
 @@ -37,7 +37,16 @@
@@ -2051,7 +2088,7 @@ index 871817e30..622107002 100644
  // Holding #: the talk target is the DMR page's
  bool ui_side_talk_page(void)
  {
-@@ -2440,10 +2521,67 @@ bool ui_side_dual_key(const radio_view_t *v, const input_event_t *ev)
+@@ -2440,10 +2521,135 @@ bool ui_side_dual_key(const radio_view_t *v, const input_event_t *ev)
  }
  #endif
  
@@ -2073,19 +2110,87 @@ index 871817e30..622107002 100644
 +	return was;
 +}
 +
++// VOL held in the digital modes: NXDN's rate, YSF's data type, D-STAR's URCALL back to CQCQCQ
++#if CONFIG_YSF
++static uint8_t ysf_pend = 0xFFu;	// a data type for the VFO the channel is being copied into
++static uint32_t ysf_pend_ms;
++
++static void ysf_pend_tick(const radio_view_t *v)
++{
++	if (ysf_pend == 0xFFu)
++		return;
++	if (v->vfo && v->ch.mode == RADIO_MODE_YSF) {
++		if (ui_svc_ysf_dt(ysf_pend))
++			changed();
++		ysf_pend = 0xFFu;
++	} else if (sd.now - ysf_pend_ms > 2000u) {
++		ysf_pend = 0xFFu;	// the copy didn't come
++	}
++}
++#endif
++
++static void vol_hold(const radio_view_t *v)
++{
++	switch (v->ch.mode) {
++#if CONFIG_NXDN
++	case RADIO_MODE_NXDN: {
++		bool to96 = (v->nxdn.flags & RADIO_NXDN_9600) == 0;
++		if (to_vfo(v)) {
++			ui_svc_vfo_mode(RADIO_MODE_NXDN, to96 ? VFO_VARIANT_SECOND : VFO_VARIANT_FIRST);
++			changed();
++			ui_toast(to96 ? "NXDN 9600" : "NXDN 4800");
++		}
++		return;
++	}
++#endif
++#if CONFIG_YSF
++	case RADIO_MODE_YSF: {
++		// V/D-1, DN, VW, round
++		uint8_t dt = v->ysf.tx_dt == YSF_DT_VD_MODE1 ? YSF_DT_VD_MODE2 : v->ysf.tx_dt == YSF_DT_VD_MODE2 ? YSF_DT_VOICE_FR :
++			     YSF_DT_VD_MODE1;
++		if (v->vfo) {
++			if (!ui_svc_ysf_dt(dt)) {
++				ui_toast("NOT AVAILABLE");
++				return;
++			}
++			changed();
++		} else if (to_vfo(v)) {
++			ysf_pend = dt;		// once the VFO has the channel (ysf_pend_tick)
++			ysf_pend_ms = sd.now;
++		} else {
++			return;
++		}
++		toast2("YSF ", dt == YSF_DT_VD_MODE1 ? "V/D-1" : dt == YSF_DT_VOICE_FR ? "VW" : "DN");
++		return;
++	}
++#endif
++#if CONFIG_DSTAR
++	case RADIO_MODE_DSTAR:
++		set_route(v, DSTAR_UR, "");	// empty is CQCQCQ
++		ui_toast("URCALL CQCQCQ");
++		return;
++#endif
++	default:
++		ui_toast("NOT IN USE");
++		return;
++	}
++}
++
 +static bool sql_key(const radio_view_t *v, const input_event_t *ev)
 +{
 +	bool press = ev->gesture == GESTURE_PRESS || ev->gesture == GESTURE_REPEAT;
 +	if (ev->action == ACT_USER_3 && ev->gesture == GESTURE_LONG) {
 +		if (sd.sql) {
 +			sd.sql = false;
-+		} else if (v->ch.mode != RADIO_MODE_FM || v->state == RS_TX || radio_page(v)) {
-+			ui_toast("SQUELCH: FM ONLY");
-+		} else {
++		} else if (v->state == RS_TX || radio_page(v)) {
++			ui_toast("NOT NOW");
++		} else if (v->ch.mode == RADIO_MODE_FM) {
 +			close_all();
 +			sd.wheel = false;
 +			sd.sql = true;
 +			sd.sql_ms = sd.now | 1u;
++		} else {
++			vol_hold(v);
 +		}
 +		return true;
 +	}
@@ -2119,7 +2224,7 @@ index 871817e30..622107002 100644
  	if (sd.pending && ev->action != ACT_MENU_UP && ev->action != ACT_MENU_DOWN)
  		settle(v);
  	if (ev->action >= ACT_DIGIT_0 && ev->action <= ACT_DIGIT_9) {
-@@ -2501,7 +2639,7 @@ bool ui_side_key(const radio_view_t *v, const input_event_t *ev)
+@@ -2501,7 +2707,7 @@ bool ui_side_key(const radio_view_t *v, const input_event_t *ev)
  			ui_svc_scan_next();
  			return true;
  		}
@@ -2128,7 +2233,7 @@ index 871817e30..622107002 100644
  			move(v, dir);
  			return true;
  		}
-@@ -2686,6 +2824,10 @@ void ui_side_tick(const radio_view_t *v, uint32_t now_ms)
+@@ -2686,8 +2892,15 @@ void ui_side_tick(const radio_view_t *v, uint32_t now_ms)
  		close_all();
  		ui_dirty();
  	}
@@ -2138,8 +2243,13 @@ index 871817e30..622107002 100644
 +	}
  	meter_tick(v, now_ms);
  	level_tick(v, now_ms);
++#if CONFIG_YSF
++	ysf_pend_tick(v);
++#endif
  	{
-@@ -2813,7 +2955,7 @@ bool ui_side_on(const radio_view_t *v)
+ 		bool was = station_heard();
+ 		station_tick(v, now_ms);
+@@ -2813,7 +3026,7 @@ bool ui_side_on(const radio_view_t *v)
  
  bool ui_side_look(const radio_view_t *v)
  {
@@ -2148,7 +2258,7 @@ index 871817e30..622107002 100644
  }
  
  // --- drawing ---
-@@ -2851,8 +2993,14 @@ static void text_right(const font_t *f, int x1, int y, const char *s, color_t c)
+@@ -2851,8 +3064,14 @@ static void text_right(const font_t *f, int x1, int y, const char *s, color_t c)
  	gfx_text(f, x1 - gfx_text_width(f, s), y, s, c);
  }
  
@@ -2163,7 +2273,7 @@ index 871817e30..622107002 100644
  	const font_t *f = ui_layout.small;
  	int w = gfx_width();
  	bool wait = sd.pending && v->ch.mode != nav_mode[sd.nav < SIDE_MODES ? sd.nav : 0];
-@@ -2991,7 +3139,7 @@ static void draw_freq(const radio_view_t *v, int y, int h)
+@@ -2991,7 +3210,7 @@ static void draw_freq(const radio_view_t *v, int y, int h)
  	if (sd.air) {
  		sb_str(&b, air_wide() ? "# STEP 25 KHZ" : "# STEP 8.33 KHZ");
  	} else if (v->bcast) {
@@ -2172,7 +2282,7 @@ index 871817e30..622107002 100644
  	} else if (v->am) {
  		sb_str(&b, "RECEIVE ONLY");
  	} else {
-@@ -3249,8 +3397,12 @@ static const char *key_fn_text(uint8_t row)
+@@ -3249,8 +3468,12 @@ static const char *key_fn_text(uint8_t row)
  		[KEYFN_SCAN_SKIP] = "SCAN SKIP", [KEYFN_MONITOR_TOGGLE] = "MONITOR", [KEYFN_DGID_UP] = "DG-ID +",
  		[KEYFN_DGID_DOWN] = "DG-ID -", [KEYFN_TALKAROUND] = "TALKAROUND", [KEYFN_BCAST_FM] = "FM RADIO",
  	};
@@ -2185,7 +2295,7 @@ index 871817e30..622107002 100644
  	int32_t fn = ui_svc_setting_get((uint8_t)(UI_SET_KEY_FIRST + row));
  	if (key_fixed(row) || fn == KEYFN_DEFAULT)
  		return row < sizeof def / sizeof def[0] ? def[row] : "DEFAULT";
-@@ -3260,7 +3412,10 @@ static const char *key_fn_text(uint8_t row)
+@@ -3260,7 +3483,10 @@ static const char *key_fn_text(uint8_t row)
  // --- holding 5: what every key does when it is held ---
  
  static const struct { const char *key, *what; } held[] = {
@@ -2197,7 +2307,7 @@ index 871817e30..622107002 100644
  #if CONFIG_MONITOR_SCAN
  	{ "3", "FREQUENCY SCAN" },
  #endif
-@@ -3268,12 +3423,28 @@ static const struct { const char *key, *what; } held[] = {
+@@ -3268,12 +3494,28 @@ static const struct { const char *key, *what; } held[] = {
  #if CONFIG_SATELLITE_TLE
  	{ "9", "SATELLITES" },
  #endif
@@ -2209,7 +2319,7 @@ index 871817e30..622107002 100644
 +#endif
 +	{ "#", "DMR TG / FM REVERSE" }, { RFOUNDRY_NO_KEY_LOCK ? "OK" : "MENU", "SAVE CHANNEL" }, { "BACK", "VFO / MEMORY" },
 +#if RFOUNDRY_NO_KEY_LOCK
-+	{ "VOL", "FM SQUELCH" },
++	{ "VOL", "SQL / RATE / TYPE / CQ" },
 +#endif
  };
  #define HELD_ROWS	(sizeof held / sizeof held[0])
@@ -2227,7 +2337,7 @@ index 871817e30..622107002 100644
  	const font_t *f = ui_layout.tiny;
  	const radio_view_t *v = ui_view();
  	int w = gfx_width(), n = (int)HELD_ROWS + key_rows() / 2;
-@@ -3306,6 +3477,14 @@ static bool held_key(const input_event_t *ev)
+@@ -3306,6 +3548,14 @@ static bool held_key(const input_event_t *ev)
  {
  	if (ev->gesture == GESTURE_REPEAT)
  		return true;
@@ -2242,7 +2352,7 @@ index 871817e30..622107002 100644
  	if (ev->action >= ACT_DIGIT_0 && ev->action <= ACT_DIGIT_9) {
  		ui_go_home();
  		if (ev->gesture == GESTURE_LONG && ev->action != ACT_DIGIT_5)
-@@ -3685,6 +3864,10 @@ static void draw_toast(int y1, int foot)
+@@ -3685,6 +3935,10 @@ static void draw_toast(int y1, int foot)
  
  void __attribute__((noinline)) ui_side_draw(const radio_view_t *v)
  {
@@ -2253,7 +2363,7 @@ index 871817e30..622107002 100644
  	int h = gfx_height();
  	int top = ui_layout.small->h + 4, foot = ui_layout.tiny->h + 2, y1 = h - foot;
  	gfx_clear(C_BK);
-@@ -3742,12 +3925,20 @@ void __attribute__((noinline)) ui_side_draw(const radio_view_t *v)
+@@ -3742,12 +3996,20 @@ void __attribute__((noinline)) ui_side_draw(const radio_view_t *v)
  // The arrows walk the 3 by 3 tiles; each edge leads to the other side
  void ui_side_quick_move(uint8_t *focus, int dx, int dy)
  {
@@ -2274,7 +2384,7 @@ index 871817e30..622107002 100644
  	const font_t *lf = ui_layout.tiny;
  	int w = gfx_width(), h = gfx_height();
  	int top = ui_layout.small->h + 4, foot = lf->h + 2, y1 = h - foot;
-@@ -3881,6 +4072,48 @@ void ui_side_boot_bar(uint32_t left, uint32_t total)
+@@ -3881,6 +4143,48 @@ void ui_side_boot_bar(uint32_t left, uint32_t total)
  	gfx_clip_off();
  }
  
@@ -2323,7 +2433,7 @@ index 871817e30..622107002 100644
  void __attribute__((noinline)) ui_side_splash(const char *board_name, const char *version, const char *line1, const char *line2)
  {
  	const font_t *f = ui_layout.small, *s = ui_layout.tiny;
-@@ -3889,6 +4122,10 @@ void __attribute__((noinline)) ui_side_splash(const char *board_name, const char
+@@ -3889,6 +4193,10 @@ void __attribute__((noinline)) ui_side_splash(const char *board_name, const char
  	int w = gfx_width(), h = gfx_height(), x0 = (w - 220) / 2;
  	bool hints = splash_hints;
  	gfx_clear(C_BK);
@@ -3067,6 +3177,54 @@ index 000000000..aa9a953de
 +	}
 +	small_toast();
 +}
+diff --git a/core/ui/ui_wake.h b/core/ui/ui_wake.h
+new file mode 100644
+index 000000000..4af481566
+--- /dev/null
++++ b/core/ui/ui_wake.h
+@@ -0,0 +1,42 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// Copyright (c) 2026 OE4JHW (EasyDV)
++// A key while the display is dark or dimmed only wakes it: the waking key does nothing, nor do the rest of its gesture
++// (its long press and repeats, the knob's further detents while it keeps turning). The next key acts. PTT and monitor
++// always act. UI task only (ui.c)
++#ifndef UI_WAKE_H
++#define UI_WAKE_H
++
++#include <stdbool.h>
++#include <stdint.h>
++#include "hal_input.h"
++
++#define UI_WAKE_SPIN_MS	600u	// the knob: a detent this soon after the last one is the same turn
++
++typedef struct {
++	uint8_t action;		// the waking key's action, ACT_NONE when its gesture is over
++	uint32_t ms;		// its last event
++} ui_wake_t;
++
++// true: ev goes on to the UI. dark: the display was dark or dimmed when ev came
++static inline bool ui_wake_pass(ui_wake_t *w, const input_event_t *ev, bool dark, uint32_t now)
++{
++	if (ev->action == ACT_PTT || ev->action == ACT_MONITOR)
++		return true;
++	if (w->action != ACT_NONE && ev->action == w->action) {
++		bool rest = ev->gesture == GESTURE_LONG || ev->gesture == GESTURE_REPEAT || ev->gesture == GESTURE_UP ||
++			    (ev->action == ACT_ENC_STEP && now - w->ms < UI_WAKE_SPIN_MS);
++		if (rest) {
++			w->ms = now;
++			return false;
++		}
++	}
++	w->action = ACT_NONE;
++	if (dark) {
++		w->action = ev->action;
++		w->ms = now;
++		return false;
++	}
++	return true;
++}
++
++#endif
 diff --git a/drivers/flash/nand_blocks/nand_blocks.c b/drivers/flash/nand_blocks/nand_blocks.c
 new file mode 100644
 index 000000000..7ed103cd3
@@ -6477,7 +6635,7 @@ index ebac0124a..ac77550d4 100644
  	return tx_last_seen;
  }
 diff --git a/tests/host/Makefile b/tests/host/Makefile
-index 1d9543040..f64a674b2 100644
+index 1d9543040..371845519 100644
 --- a/tests/host/Makefile
 +++ b/tests/host/Makefile
 @@ -940,6 +940,15 @@ uiSideTest: uiSideTest.c $(UIDEPS) $(CORE)/ui/ui_side.c $(CORE)/ui/ui_side_sat.c
@@ -6528,6 +6686,15 @@ index 1d9543040..f64a674b2 100644
  # Codeplug editing: the open-firmware record encoder, the built-in set made a stored codeplug, zones / contacts / lists,
  # the round trip read -> write -> read, power cuts during an edit
  CPEDIT  := $(CORE)/codeplug/codeplug.c $(CORE)/codeplug/codeplug_kv.c $(CORE)/codeplug/codeplug_tag.c $(CORE)/storage/storage.c sim/sim_flash.c
+@@ -2239,3 +2262,8 @@ satelliteSideTest: satelliteSideTest.c $(CORE)/position/position.c $(CORE)/posit
+ radioCoreTestSat: $(RCORE) $(wildcard $(CORE)/radio/*.h) $(wildcard $(CORE)/dmr/call/*.h) $(CORE)/ui/ui_svc.h $(CORE)/ui/ui_side.h
+ 	$(CC) $(CFLAGS) $(CORE_HAL) -I. -DCODEPLUG_DM32_ZONE_SCAN=1 -DDMR_RX_TRACE=0 -DCONFIG_DMR_IP_GATEWAY=0 -DCONFIG_SFR=1 -DCONFIG_APRS=0 \
+ 		-DCONFIG_SIDE_MENU=1 -DCONFIG_SATELLITE_TLE=1 -o $@ $(RCORE) $(CORE)/radio/mode_level.c -lm
++
++# EasyDV: a key on a dark or dimmed display only wakes it (core/ui/ui_wake.h)
++TESTS   += uiWakeTest
++uiWakeTest: uiWakeTest.c $(CORE)/ui/ui_wake.h
++	$(CC) $(CFLAGS) -I$(ROOT)/hal -Wshadow -o $@ uiWakeTest.c
 diff --git a/tests/host/bk4819Test.c b/tests/host/bk4819Test.c
 index 20b76d284..24012d04f 100644
 --- a/tests/host/bk4819Test.c
@@ -9542,10 +9709,10 @@ index 000000000..44efebde3
 +#endif
 diff --git a/tests/host/uiSideDb25dTest.c b/tests/host/uiSideDb25dTest.c
 new file mode 100644
-index 000000000..4d91b1d46
+index 000000000..cf1d22685
 --- /dev/null
 +++ b/tests/host/uiSideDb25dTest.c
-@@ -0,0 +1,170 @@
+@@ -0,0 +1,177 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// Copyright (c) 2026 OE4JHW (EasyDV)
 +// The side menu Home on the DB25-D's 160x128 panel, worked with the knob, the front keys and the hand mic, which has no
@@ -9679,7 +9846,14 @@ index 000000000..4d91b1d46
 +		    "expect:shows=7 ok wait:100 expect:hides=SQUELCH");
 +	(void)start("a digit sets it, VOL closes", FM_ON "long:user3 2 wait:100 expect:shows=2 volkey wait:100 expect:hides=SQUELCH");
 +	(void)start("it closes by itself", FM_ON "long:user3 wait:7000 expect:hides=SQUELCH");
-+	(void)start("not on DMR", "wait:900 long:user3 expect:toast=SQUELCH:_FM_ONLY");
++	(void)start("DMR: not in use", "wait:900 long:user3 expect:toast=NOT_IN_USE");
++	(void)start("NXDN: 4800 and 9600", "menu+ menu+ menu+ menu+ wait:1500 long:user3 wait:300 expect:toast=NXDN_9600 "
++		    "down down wait:100 expect:shows=NXDN96 back long:user3 wait:300 expect:toast=NXDN_4800");
++	(void)start("YSF: V/D-1, DN, VW", "menu- menu- menu- menu- wait:1500 expect:shows=DN long:user3 wait:300 expect:toast=YSF_VW "
++		    "expect:shows=VW long:user3 wait:300 expect:toast=YSF_V/D-1 long:user3 wait:300 expect:toast=YSF_DN");
++	(void)start("D-STAR: URCALL CQCQCQ", "menu+ wait:1500 down down wait:100 2 wait:1500 ok wait:100 back wait:100 expect:hides=CQCQCQ long:user3 wait:300 "
++		    "expect:toast=URCALL_CQCQCQ expect:shows=CQCQCQ");
++	(void)start("M17: not in use", "menu+ menu+ menu+ wait:1500 long:user3 expect:toast=NOT_IN_USE");
 +	layout("SQUELCH", FM_ON "long:user3");
 +	layout("SQUELCH worst", "worst " FM_ON "long:user3");
 +	map = SIM_MAP_K;
@@ -9714,5 +9888,51 @@ index 000000000..4d91b1d46
 +	}
 +	layout("START", "splash");
 +	printf("uiSideDb25dTest: %d runs, %d failures\n", runs, fails);
++	return fails != 0;
++}
+diff --git a/tests/host/uiWakeTest.c b/tests/host/uiWakeTest.c
+new file mode 100644
+index 000000000..b65f2402a
+--- /dev/null
++++ b/tests/host/uiWakeTest.c
+@@ -0,0 +1,40 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// Copyright (c) 2026 OE4JHW (EasyDV)
++// A key on a dark or dimmed display only wakes it (core/ui/ui_wake.h)
++#include <stdio.h>
++#include "ui/ui_wake.h"
++
++static int fails;
++#define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); fails++; } } while (0)
++
++static bool pass(ui_wake_t *w, uint8_t a, uint8_t g, int8_t v, bool dark, uint32_t t)
++{
++	input_event_t ev = { .action = a, .gesture = g, .value = v };
++	return ui_wake_pass(w, &ev, dark, t);
++}
++
++int main(void)
++{
++	ui_wake_t w = { 0 };
++	CHECK(pass(&w, ACT_SELECT, GESTURE_PRESS, 0, false, 0));		// lit: every key acts
++	CHECK(!pass(&w, ACT_SELECT, GESTURE_PRESS, 0, true, 100));		// dark: it only wakes
++	CHECK(pass(&w, ACT_SELECT, GESTURE_PRESS, 0, false, 900));		// the next press acts
++	// a key held to wake: its long press and repeats do nothing
++	CHECK(!pass(&w, ACT_NAV_DOWN, GESTURE_LONG, 0, true, 1000));
++	CHECK(!pass(&w, ACT_NAV_DOWN, GESTURE_REPEAT, 0, false, 1100));
++	CHECK(!pass(&w, ACT_NAV_DOWN, GESTURE_REPEAT, 0, false, 1200));
++	CHECK(pass(&w, ACT_NAV_DOWN, GESTURE_PRESS, 0, false, 2000));		// pressed again: it acts
++	// the knob: the turn that wakes, also its further detents, then a later turn acts
++	CHECK(!pass(&w, ACT_ENC_STEP, GESTURE_DOWN, 1, true, 3000));
++	CHECK(!pass(&w, ACT_ENC_STEP, GESTURE_DOWN, 1, false, 3200));
++	CHECK(!pass(&w, ACT_ENC_STEP, GESTURE_DOWN, 1, false, 3700));		// still the same turn
++	CHECK(pass(&w, ACT_ENC_STEP, GESTURE_DOWN, 1, false, 4500));		// a new turn
++	// PTT and monitor always act, also on a dark display
++	CHECK(pass(&w, ACT_PTT, GESTURE_DOWN, 0, true, 5000));
++	CHECK(pass(&w, ACT_MONITOR, GESTURE_DOWN, 0, true, 5000));
++	// another key after a waking one acts
++	CHECK(!pass(&w, ACT_MENU_UP, GESTURE_PRESS, 0, true, 6000));
++	CHECK(pass(&w, ACT_MENU_DOWN, GESTURE_PRESS, 0, false, 6100));
++	printf("uiWakeTest: %s\n", fails ? "FAILED" : "all passed");
 +	return fails != 0;
 +}

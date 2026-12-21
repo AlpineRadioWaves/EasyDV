@@ -3,8 +3,9 @@
 ## Radioddity DB25-D PRO 0.3.1
 
 - A short press of the knob on Home opens the zones: turn to one, press to go there. P3 alone goes through the values.
-- Holding VOL opens FM's squelch: the knob or a digit sets it, OK, B/E or VOL closes it. SQUELCH is no longer one of
-  the values P3 goes through.
+- Holding VOL: FM's squelch (the knob or a digit sets it, OK, B/E or VOL closes it; SQUELCH is no longer one of the
+  values P3 goes through), NXDN 4800 / 9600, YSF V/D-1, DN and VW in turn, D-STAR URCALL back to CQCQCQ.
+- A key while the display is dark or dimmed only wakes it. The next key does what it does.
 
 ## Radioddity DB25-D PRO 0.3.0
 

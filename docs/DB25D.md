@@ -20,8 +20,10 @@ RadioFoundry's installer the first time, then Update in this site's web flasher 
   air (`core/ui/ui_app.c`), with no beep
 - The knob's press on Home opens ZONES: turn to a zone, press to go there and back to Home (Back leaves it); on a
   value's page the press is the next value, as P3
-- VOL held opens FM's squelch on a page of its own (the knob or a digit sets it, OK, B/E or VOL closes it, 6 s
-  without a turn too); SQUELCH is no longer among the values P3 walks on the small panel
+- VOL held: in FM the squelch on a page of its own (the knob or a digit sets it, OK, B/E or VOL closes it, 6 s without
+  a turn too; SQUELCH is no longer among the values P3 walks on the small panel), in NXDN 4800 / 9600, in YSF V/D-1, DN
+  and VW in turn, in D-STAR URCALL back to CQCQCQ; DMR, M17 and P25: NOT IN USE
+- A key while the display is dark or dimmed only wakes it, also the rest of that key's gesture (`core/ui/ui_wake.h`)
 - FM's mic gain on the BK4819 main chip: register 0x7D bits 4:0, 0.5 dB a step around the stock 10
   (`boards/db25d/rfchip_db25d.c`), so -5 to +10.5 dB of the menu's -12 to +18; changed on the air at the next status poll.
   Not measured on the radio. The digital modes scale the samples as on the DM-32UV. No microphone test (no `mic_test`)
