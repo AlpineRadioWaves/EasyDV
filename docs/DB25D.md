@@ -18,6 +18,8 @@ RadioFoundry's installer the first time, then Update in this site's web flasher 
   VOL are lists, OK lets the knob change a row, holding OK deletes a station. The knob on Home sets the volume of the
   station heard (by ID or call sign), the call screen shows it. Under PTT the knob sets the mic gain of the mode on the
   air (`core/ui/ui_app.c`), with no beep
+- VOL held opens FM's squelch on a page of its own (the knob or a digit sets it, OK, B/E or VOL closes it, 6 s
+  without a turn too); SQUELCH is no longer among the values P3 walks on the small panel
 - FM's mic gain on the BK4819 main chip: register 0x7D bits 4:0, 0.5 dB a step around the stock 10
   (`boards/db25d/rfchip_db25d.c`), so -5 to +10.5 dB of the menu's -12 to +18; changed on the air at the next status poll.
   Not measured on the radio. The digital modes scale the samples as on the DM-32UV. No microphone test (no `mic_test`)

@@ -1,5 +1,10 @@
 # Changelog
 
+## Radioddity DB25-D PRO 0.3.1
+
+- Holding VOL opens FM's squelch: the knob or a digit sets it, OK, B/E or VOL closes it. SQUELCH is no longer one of
+  the values P3 goes through.
+
 ## Radioddity DB25-D PRO 0.3.0
 
 - EasyDV for the DB25-D PRO is released: the whole width for the frequency, the menu as a wheel while P1 and P2 turn
