@@ -37,6 +37,7 @@
 #define SIDE_FM_NO_HINTS	2u
 #define SIDE_FM_METER		1u
 #define SIDE_FM_FALL		4u	// the waterfall in place of the needle
+#define SIDE_FM_MDC		16u	// SET > MDC ID is ON
 
 // The look's colors (Settings > Display > Theme): bg is also the text on the accent, on the hint row and on the pill
 typedef struct {

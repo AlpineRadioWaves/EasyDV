@@ -933,7 +933,7 @@ index 2526bc2..78dfde5 100644
  #include "settings/settings.h"
  #include "config.h"
  #include "hal_dtmf.h"
-@@ -606,6 +608,10 @@ static bool clear_temporary(radio_sm_t *sm)
+@@ -606,6 +608,10 @@
  {
  	bool retune = sm->view.talkaround || (sm->view.temp & (RADIO_TEMP_BW | RADIO_TEMP_RX_TONE | RADIO_TEMP_MODE | RADIO_TEMP_CC |
  					RADIO_TEMP_TS | RADIO_TEMP_AIR)) != 0;
@@ -944,7 +944,7 @@ index 2526bc2..78dfde5 100644
  	sm->view.talkaround = false;
  	sm->temp_air = false;
  #if CONFIG_P25
-@@ -647,6 +653,10 @@ static bool tone_needed(const radio_sm_t *sm)
+@@ -647,6 +653,10 @@
  	if (sm->view.am || sm->view.bcast) {
  		return false;	// AM and broadcast: sub-audio ignored
  	}
@@ -955,18 +955,18 @@ index 2526bc2..78dfde5 100644
  	return sm->view.ch.rx_tone.type != TONE_NONE && sm->view.ch.mode == RADIO_MODE_FM;
  }
  
-@@ -1132,6 +1142,10 @@ static bool tune(radio_sm_t *sm, uint32_t now_ms)
- 	sm->view.vfo_am = sm->view.vfo && (sm->vfo_am_mask & (1u << sm->view.vfo_index));
+@@ -1133,6 +1143,10 @@
  	if (sm->view.vfo)
  		sm->view.ch.rx_only = sm->view.vfo_am || sm->view.ch.mode == RADIO_MODE_AUTO || sm->vfo_ch.rx_only;
-+#endif
+ #endif
 +#if CONFIG_SIDE_MENU && CONFIG_KEY_ASSIGN && CONFIG_BCAST_FM && CONFIG_VFO_FM
 +	if (sm->view.vfo && sm->bcast_key.air && sm->bcast_key.idx == sm->vfo_idx)
 +		sm->view.ch.mode = sm->vfo_ch.mode = RADIO_MODE_FM;	// the air band is only AM: no other mode there
- #endif
++#endif
  	radio_apply_nfm_rx(&sm->view.ch);
  	if (radio_listen_band(sm->view.ch.rx_hz)) {
-@@ -1192,6 +1206,9 @@ static bool tune(radio_sm_t *sm, uint32_t now_ms)
+ 		// Analog reception there, whatever the channel says; the VFO stays FM when it leaves the band. The channel's
+@@ -1192,6 +1206,9 @@
  		air_same = air_same || (mode == RADIO_MODE_M17 && radio_m17_running());
  #endif
  	}
@@ -976,7 +976,7 @@ index 2526bc2..78dfde5 100644
  	// No sub-audio squelch in DMR, P25, NXDN or YSF, whatever tone the channel or the VFO still holds from its FM settings
  	static const subtone_t no_tone = { TONE_NONE, 0 };
  	if (sm->board_mode == RADIO_MODE_DMR && mode != RADIO_MODE_DMR && !air_same) {
-@@ -1226,7 +1243,10 @@ static bool tune(radio_sm_t *sm, uint32_t now_ms)
+@@ -1226,7 +1243,10 @@
  #endif
  	bool tuned = true;
  	if (!sm->view.am && !sm->view.bcast)
@@ -988,7 +988,7 @@ index 2526bc2..78dfde5 100644
  				mode != RADIO_MODE_FM ? &no_tone : &sm->view.ch.rx_tone);
  	if (mode == RADIO_MODE_DMR) {
  		dmr_begin(sm);		// after set_mode(DMR): the modem only starts in DMR mode
-@@ -1284,6 +1304,9 @@ static void satellite_apply_pending(radio_sm_t *sm, uint32_t now_ms)
+@@ -1284,6 +1304,9 @@
  	sm->view.ch.rx_hz = rx_hz;
  	sm->view.ch.tx_hz = tx_hz;
  	sm->view.talkaround = false;
@@ -998,7 +998,7 @@ index 2526bc2..78dfde5 100644
  	sm->satellite_applied_rx_hz = rx_hz;
  	sm->satellite_applied_tx_hz = tx_hz;
  	if (changed_freq || changed_config)
-@@ -1448,6 +1471,9 @@ static void bcast_key_release(radio_sm_t *sm)
+@@ -1448,6 +1471,9 @@
  	sm->vfo_ch = sm->bcast_key.saved;
  	sm->vfo_seeded = sm->bcast_key.seeded;
  	sm->bcast_key.active = false;
@@ -1008,7 +1008,7 @@ index 2526bc2..78dfde5 100644
  }
  #endif
  
-@@ -1517,12 +1543,26 @@ static uint32_t vfo_default_hz(void)
+@@ -1517,12 +1543,26 @@
  	return board_band_count() > 0 ? board.bands[0].lo_hz : 0;
  }
  
@@ -1036,7 +1036,20 @@ index 2526bc2..78dfde5 100644
  		// A deliberate tune outside broadcast ends the shortcut and starts from the original VFO.
  		bcast_key_release(sm);
  		if (sm->view.vfo)
-@@ -1723,6 +1763,45 @@ static void bcast_key_toggle(radio_sm_t *sm, uint32_t now_ms)
+@@ -1536,6 +1576,12 @@
+ 	sm->vfo_ch.tx_hz = tx;
+ 	sm->vfo_seeded = true;
+ 	if (sm->view.vfo) {
++#if RADIO_MDC_RX
++		if (sm->view.ch.rx_hz != hz) {		// the IDs heard were the last frequency's
++			sm->view.mdc.source = sm->view.mdc.last_source = 0;
++			sm->view.mdc.last_ms = 0;
++		}
++#endif
+ 		if (board_nfm_rx_only(sm->view.ch.rx_hz))
+ 			sm->view.ch.rx_only = sm->vfo_ch.rx_only;
+ 		sm->view.ch.rx_hz = hz;
+@@ -1723,6 +1769,45 @@
  	vfo_set_hz(sm, hz);
  	enter_vfo(sm, now_ms);
  }
@@ -1082,7 +1095,7 @@ index 2526bc2..78dfde5 100644
  #endif
  
  // Next band edge past hz in dir, wrapping round the board's bands
-@@ -2882,6 +2961,9 @@ static void dmr_publish(radio_sm_t *sm, uint32_t now_ms)
+@@ -2882,6 +2967,9 @@
  	d->cc = cv->cc;
  	d->ts = cv->ts;
  	d->rx_cc = cv->rx_cc;
@@ -1092,7 +1105,7 @@ index 2526bc2..78dfde5 100644
  	d->rx_ts = cv->rx_ts;
  	d->rmo = cv->rmo;
  	d->repeater_up = cv->repeater_up;
-@@ -7378,6 +7460,11 @@ static void mdc_poll(radio_sm_t *sm, uint32_t now_ms)
+@@ -7378,6 +7466,22 @@
  _Static_assert(sizeof(mdc1200_dec_t) <= sizeof(afsk_demod_t), "the decoder fits the APRS demodulator's memory");
  _Static_assert(_Alignof(mdc1200_dec_t) <= _Alignof(afsk_demod_t), "the decoder is aligned as the APRS demodulator's memory");
  
@@ -1101,15 +1114,26 @@ index 2526bc2..78dfde5 100644
 +	return ch->ani_type == CODEPLUG_ANI_MDC1200 && (ch->ani_opts & CODEPLUG_ANI_DECODE) != 0;
 +}
 +
++// The side menu's switch: every FM channel and the VFO, without a word in the codeplug
++static bool mdc_listens(const radio_sm_t *sm)
++{
++#if CONFIG_SIDE_MENU
++	return mdc_listen() && sm->view.ch.mode == RADIO_MODE_FM;
++#else
++	(void)sm;
++	return false;
++#endif
++}
++
  static bool mdc_rx_wanted(const radio_sm_t *sm)
  {
  #if CONFIG_CW
-@@ -7386,7 +7473,11 @@ static bool mdc_rx_wanted(const radio_sm_t *sm)
+@@ -7386,7 +7490,11 @@
  #endif
  	const channel_t *ch = &sm->view.ch;
  	const hal_afsk_t *h = board.afsk;
 -	if (ch->mode != RADIO_MODE_FM || ch->ani_type != CODEPLUG_ANI_MDC1200 || !(ch->ani_opts & CODEPLUG_ANI_DECODE) ||
-+	bool listens = mdc_decodes(ch);
++	bool listens = mdc_decodes(ch) || mdc_listens(sm);
 +#if AUDIO_FALL
 +	listens = listens || audio_fall_wanted();	// the side menu's waterfall is on the same audio
 +#endif
@@ -1117,7 +1141,7 @@ index 2526bc2..78dfde5 100644
  	    sm->view.state == RS_TX || sm->view.state == RS_TX_DENIED || sm->ptt || sm->hotspot || sm->view.am ||
  	    sm->view.bcast || sm->aprs_phase != APRS_RF_OFF || h == NULL || h->rx_start == NULL || h->rx_read == NULL ||
  	    h->rx_rate_hz != MDC1200_DEC_RATE) {
-@@ -7407,6 +7498,9 @@ static void mdc_rx_stop(radio_sm_t *sm)
+@@ -7407,6 +7515,9 @@
  			board.afsk->rx_stop();
  		}
  		sm->mdc_rx = false;
@@ -1127,7 +1151,7 @@ index 2526bc2..78dfde5 100644
  	}
  }
  
-@@ -7428,9 +7522,15 @@ static void mdc_rx_service(radio_sm_t *sm, uint32_t now_ms)
+@@ -7428,9 +7539,15 @@
  	}
  	uint16_t max, n;
  	int16_t *buf = aprs_rx_samples(&max);
@@ -1140,11 +1164,11 @@ index 2526bc2..78dfde5 100644
 +#if AUDIO_FALL
 +		audio_fall_feed(buf, n, sm->view.state == RS_RX || sm->view.monitor);
 +#endif
-+		if (mdc_decodes(&sm->view.ch) && mdc1200_dec(dec, buf, n, &p) != 0) {
++		if ((mdc_decodes(&sm->view.ch) || mdc_listens(sm)) && mdc1200_dec(dec, buf, n, &p) != 0) {
  			// Any burst names its sender: a PTT ID at either end of a transmission, or another message
  			sm->view.mdc.source = sm->view.mdc.last_source = p.unit;
  			sm->view.mdc.last_ms = now_ms != 0 ? now_ms : 1;
-@@ -10164,6 +10264,24 @@ static bool retunes(uint8_t type)
+@@ -10164,6 +10281,24 @@
  	}
  }
  
@@ -1169,20 +1193,20 @@ index 2526bc2..78dfde5 100644
  // Soft off (radio_req_standby): auto power off couldn't cut the supply, so the radio goes quiet instead of
  // nagging every period — the receiver asleep, the speaker off, no transmission. The GPS module is the UI's (it
  // switches it off on entry, back on wake). Waking tunes back and restarts the modem's receive, as the trunked
-@@ -11851,6 +11969,12 @@ void radio_sm_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now_ms)
- #endif
+@@ -11852,6 +11987,12 @@
  #if CONFIG_AIR_RAW
  	busy = busy || sm->air_bench;				// ... or while the air interface bench has the modem
-+#endif
+ #endif
 +#if CONFIG_SIDE_MENU
 +	if (sm->view.reverse && !busy && ends_reverse(req->type)) {
 +		sm->view.reverse = false;
 +		tune(sm, now_ms);
 +	}
- #endif
++#endif
  	int dir = req->arg > 0 ? 1 : -1;
  	// (RREQ_DUAL packs a channel into arg, RADIO_DUAL_VFO in bit 31: INT32_MIN can't be negated, and isn't a step)
-@@ -11935,6 +12059,15 @@ void radio_sm_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now_ms)
+ 	int steps = req->arg > 0 ? req->arg : req->arg != INT32_MIN ? -req->arg : INT32_MAX;
+@@ -11935,6 +12076,15 @@
  		break;
  	}
  	case RREQ_VFO:
@@ -1198,7 +1222,7 @@ index 2526bc2..78dfde5 100644
  		if (busy || !VFO_AVAILABLE || (req->arg != 0) == sm->view.vfo) {
  			break;
  		}
-@@ -11951,6 +12084,11 @@ void radio_sm_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now_ms)
+@@ -11951,6 +12101,11 @@
  		break;
  #if CONFIG_KEY_ASSIGN && CONFIG_BCAST_FM && CONFIG_VFO_FM
  	case RREQ_BCAST_TOGGLE:
@@ -1210,7 +1234,7 @@ index 2526bc2..78dfde5 100644
  		if (!busy)
  			bcast_key_toggle(sm, now_ms);
  		break;
-@@ -12128,6 +12266,22 @@ void radio_sm_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now_ms)
+@@ -12128,6 +12283,22 @@
  		}
  		break;
  	}
@@ -1233,7 +1257,7 @@ index 2526bc2..78dfde5 100644
  #if CONFIG_TALKAROUND
  	case RREQ_TALKAROUND: {
  		bool on = req->arg != 0;
-@@ -12667,6 +12821,14 @@ void radio_sm_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now_ms)
+@@ -12667,6 +12838,14 @@
  		radio_ysf_poll(&sm->view.ysf);
  		changed(sm);
  		break;
@@ -1248,7 +1272,7 @@ index 2526bc2..78dfde5 100644
  	case RREQ_YSF_SET:
  		// The same for YSF; a new data type or deviation starts the engine over (radio_ysf_apply)
  		if (sm->view.vfo && sm->view.ch.mode == RADIO_MODE_YSF && (req->arg & RADIO_YSF_QUICK_DT)) {
-@@ -13176,7 +13338,7 @@ void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
+@@ -13176,7 +13355,7 @@
  	sm->view.rssi_dbm = rssi_held(sm, st.rssi_dbm);
  #if CONFIG_RSSI_GRAPH
  	if (own_rx && !sm->hotspot && !sm->view.scan && sm->view.state != RS_TX && st.rssi_dbm < 0) {
@@ -3619,14 +3643,14 @@ diff --git a/tests/host/Makefile b/tests/host/Makefile
 index 31ed66d..1d95430 100644
 --- a/tests/host/Makefile
 +++ b/tests/host/Makefile
-@@ -929,6 +929,17 @@ check-bubble-ui: uiFlowTestBubble uiFlowTestBubbleCompact
+@@ -929,6 +929,17 @@
  	./uiFlowTestBubble --bubbles
  	./uiFlowTestBubbleCompact --bubbles
  
 +# The side menu Home with the DM-32UV's fonts and modes: its flows, and uiSideSim to render them
 +SIDE_FLAGS := $(UIFLAGS) -DCONFIG_SIDE_MENU=1 -DCONFIG_UI_KAWAII=0 -DCONFIG_FONT_AA=1 -DCONFIG_FONT_BIG=1 -DCONFIG_P25=1 -DCONFIG_NXDN=1 \
 +	-DCONFIG_YSF=1 -DCONFIG_M17=1 -DCONFIG_DSTAR=1 -DCONFIG_LANG_ES=0 -DCONFIG_LANG_IT=0 -DCONFIG_LANG_FR=0 -DCONFIG_SCREEN_MIRROR=1 \
-+	-DAUDIO_FALL=1 -DCONFIG_SATELLITE_TLE=1 -DCONFIG_POSITION=1 -DCONFIG_MONITOR_SCAN=1
++	-DAUDIO_FALL=1 -DCONFIG_MDC1200=1 -DCONFIG_APRS_RX=1 -DCONFIG_SATELLITE_TLE=1 -DCONFIG_POSITION=1 -DCONFIG_MONITOR_SCAN=1
 +SIDE_SRC := $(UIAPP) $(CORE)/radio/mode_level.c $(CORE)/radio/audio_fall.c $(C2DSP) $(CORE)/debuglink/dl_mirror.c $(CORE)/debuglink/dl_shot.c $(CORE)/debuglink/dl_frame.c $(CORE)/cps/cps_lz4.c $(CORE)/ui/ui_side.c $(CORE)/ui/ui_side_sat.c $(CORE)/ui/ui_side_station.c $(CORE)/dstar/dstar_codeplug.c $(CORE)/aprs/aprs_fmt.c
 +TESTS += uiSideTest
 +uiSideTest: uiSideTest.c $(UIDEPS) $(CORE)/ui/ui_side.c $(CORE)/ui/ui_side_sat.c $(CORE)/ui/ui_side_station.c $(CORE)/ui/ui_side.h
@@ -3637,7 +3661,7 @@ index 31ed66d..1d95430 100644
  uiFlowTest: uiFlowTest.c $(UIDEPS)
  	$(CC) $(UIFLAGS) -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_NXDN=1 -DCONFIG_YSF=1 -o $@ uiFlowTest.c $(UIAPP) -lz -lm
  
-@@ -2192,3 +2203,39 @@ run: run-hrc-fm-rx
+@@ -2192,3 +2203,39 @@
  run-hrc-fm-rx: hrc7000FmRxTest
  	./hrc7000FmRxTest
  .PHONY: run-hrc-fm-rx
@@ -3667,7 +3691,7 @@ index 31ed66d..1d95430 100644
 +# ... and how the radio core hands it over
 +TESTS   += aprsRadioFallTest
 +aprsRadioFallTest: $(APRSRT) $(CORE)/mdc/mdc1200.c $(CORE)/radio/audio_fall.c $(C2DSP) $(wildcard $(CORE)/radio/*.h) $(wildcard $(CORE)/aprs/*.h)
-+	$(CC) $(CFLAGS) $(CORE_HAL) -I. $(FMONLY) -DCONFIG_MDC1200=1 -DAUDIO_FALL=1 -o $@ $(APRSRT) $(CORE)/mdc/mdc1200.c $(CORE)/radio/audio_fall.c $(C2DSP) -lm
++	$(CC) $(CFLAGS) $(CORE_HAL) -I. $(FMONLY) -DCONFIG_MDC1200=1 -DAUDIO_FALL=1 -DCONFIG_SIDE_MENU=1 -o $@ $(APRSRT) $(CORE)/radio/mode_level.c $(CORE)/mdc/mdc1200.c $(CORE)/radio/audio_fall.c $(C2DSP) -lm
 +
 +# The observer of a radio without GPS reception (its place and its clock), and satellites from every mode
 +TESTS   += satelliteSideTest radioCoreTestSat
@@ -3689,10 +3713,60 @@ index 353c25f..d2586c7 100644
  #endif
  #include "radio/tx_limit.h"
  #include "codeplug/codeplug_kv.h"
-@@ -2653,6 +2654,61 @@ static void test_mdc_decode(void)
+@@ -2653,6 +2654,111 @@
  #endif
  #endif
  
++#if CONFIG_MDC1200 && CONFIG_APRS_RX && CONFIG_SIDE_MENU
++#include "radio/mode_level.h"
++// SET > MDC ID: the IDs on a channel that isn't set to decode them and in the VFO, only while it is on
++static void test_mdc_listen(void)
++{
++	hal_afsk_t saved = fake_afsk;
++	fake_afsk.rx_rate_hz = 8000;
++	fake_afsk.rx_start = b_rx_start;
++	fake_afsk.rx_read = b_rx_read;
++	fake_afsk.rx_stop = b_rx_stop;
++	memset(&brx, 0, sizeof(brx));
++	reset();
++	radio_sm_init(&sm, now);
++	run(200);
++	CHECK(!mdc_listen() && brx.starts == 0 && !sm.mdc_rx);	// off from the start
++
++	mdc_listen_set(true);
++	run(100);
++	CHECK(sm.mdc_rx && brx.starts == 1);
++	hw.noise_on_ch = 10;
++	run(100);
++	mdc_hear(MDC1200_ARG_PTT_PRE, 0x0644);
++	run(400);
++	CHECK(sm.view.state == RS_RX && sm.view.mdc.source == 0x0644);
++	hw.noise_on_ch = 0;
++	run(1000);
++	CHECK(sm.view.mdc.source == 0 && sm.view.mdc.last_source == 0x0644);
++
++	req(RREQ_VFO_SET, CH_HZ);
++	run(100);
++	CHECK(sm.view.vfo && sm.mdc_rx && sm.view.mdc.last_ms == 0);
++	mdc_hear(MDC1200_ARG_PTT_POST, 0xBEEF);
++	run(400);
++	CHECK(sm.view.mdc.last_source == 0xBEEF);
++	req(RREQ_VFO_SET, CH_HZ + 25000);	// another frequency: not heard there
++	CHECK(sm.view.mdc.last_ms == 0 && sm.view.mdc.last_source == 0);
++
++	int stops = brx.stops;
++	req(RREQ_PTT, 1);
++	CHECK(sm.view.state == RS_TX && !sm.mdc_rx && brx.stops == stops + 1);
++	req(RREQ_PTT, 0);
++	run(100);
++	CHECK(sm.mdc_rx);
++	mdc_listen_set(false);
++	run(100);
++	CHECK(!sm.mdc_rx);
++	fake_afsk = saved;
++}
++#endif
++
 +#if CONFIG_MDC1200 && CONFIG_APRS_RX && AUDIO_FALL
 +// The side menu's waterfall: it opens the receive audio while it is shown, moves while the squelch is open, and gives
 +// the audio back for a transmission, another mode and APRS's own frequency
@@ -3751,10 +3825,13 @@ index 353c25f..d2586c7 100644
  int main(void)
  {
  #if CONFIG_MDC1200
-@@ -2661,6 +2717,9 @@ int main(void)
+@@ -2661,6 +2767,12 @@
  	test_default_mdc_ptt_id();
  #if CONFIG_APRS_RX
  	test_mdc_decode();
++#if CONFIG_SIDE_MENU
++	test_mdc_listen();
++#endif
 +#if AUDIO_FALL
 +	test_audio_fall();
 +#endif

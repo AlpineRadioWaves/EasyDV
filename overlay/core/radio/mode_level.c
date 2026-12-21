@@ -42,6 +42,10 @@ int8_t mode_level_db(uint8_t step)
 
 uint8_t mode_level_mode(void) { return now_mode; }
 
+static volatile bool mdc_on;
+void mdc_listen_set(bool on) { mdc_on = on; }
+bool mdc_listen(void) { return mdc_on; }
+
 static void apply(void)
 {
 #if CONFIG_DMR

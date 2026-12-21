@@ -6647,7 +6647,7 @@ index 1d9543040..371845519 100644
 +	-DCONFIG_SATELLITE_TLE=0 -DCONFIG_BCAST_FM=0 -DCONFIG_AM_RX=0 -DRFOUNDRY_NO_KEY_LOCK=1
 +TESTS += uiSideDb25dTest
 +uiSideDb25dTest: uiSideDb25dTest.c $(UIDEPS) $(CORE)/ui/ui_side.c $(CORE)/ui/ui_side_small.inc $(CORE)/ui/ui_side.h
-+	$(CC) $(SIDE_DB25D_FLAGS) -o $@ uiSideDb25dTest.c $(SIDE_SRC) -lz -lm
++	$(CC) $(SIDE_DB25D_FLAGS) -UCONFIG_APRS_RX -DCONFIG_APRS_RX=0 -o $@ uiSideDb25dTest.c $(SIDE_SRC) -lz -lm
 +uiSideSimDb25d: uiSim.c $(UIDEPS) $(CORE)/ui/ui_side.c $(CORE)/ui/ui_side_small.inc $(CORE)/ui/ui_side.h
 +	$(CC) $(SIDE_DB25D_FLAGS) -o $@ uiSim.c $(SIDE_SRC) -lz -lm
 +

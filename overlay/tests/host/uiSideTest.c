@@ -35,6 +35,9 @@ static const struct { const char *name, *script; } flows[] = {
 	  "expect:shows=HEARD_VW" },
 	{ "YSF: the one sent is heard without a word", "menu- menu- menu- menu- wait:1500 ysfrx:Q0AAA wait:100 "
 	  "expect:shows=HEARING_DN expect:hides=YOU_SEND" },
+	{ "MDC-1200: the ID heard", "wait:900 mdc:rx wait:200 expect:shows=HEARING_MDC_ID expect:shows=0644 expect:shows=-82_dBm" },
+	{ "MDC-1200: the last ID after the call", "wait:900 mdc:last wait:200 expect:shows=LAST_MDC_ID expect:shows=0644" },
+	{ "MDC-1200: none heard yet", "wait:900 mdc:quiet wait:200 expect:shows=SIGNAL expect:hides=MDC_ID" },
 	{ "holding 3: the frequency scan", "wait:900 long:3 wait:200 expect:screen=monitor-scan expect:shows=START_SWEEP" },
 	{ "holding 3 in the held keys", "wait:900 long:5 wait:200 expect:shows=FREQUENCY_SCAN long:3 wait:200 "
 	  "expect:screen=monitor-scan" },
@@ -43,7 +46,7 @@ static const struct { const char *name, *script; } flows[] = {
 	  "wait:2000 back wait:900 menu+ menu+ wait:1500 menu- menu- wait:1500 expect:mode=dmr expect:freq=438950000" },
 	{ "found: back from the zones", "wait:900 long:3 wait:200 ok wait:300 monhit:108000000 wait:200 down down ok wait:200 "
 	  "expect:shows=Save_in_zone back wait:200 expect:shows=SAVE_RX_ONLY expect:writes=0" },
-	{ "SK2 goes down, SK1 up, both ends meet", "menu- expect:shows=SET_1/11 menu+ wait:600 expect:mode=dmr" },
+	{ "SK2 goes down, SK1 up, both ends meet", "menu- expect:shows=SET_1/12 menu+ wait:600 expect:mode=dmr" },
 	{ "no retune while the menu moves on", "menu+ wait:100 menu+ wait:100 expect:mode=dmr expect:vfo=0 wait:600 "
 	  "expect:mode=fm expect:vfo=1" },
 	{ "not before 400 ms", "menu+ menu+ wait:150 expect:mode=dmr wait:400 expect:mode=fm" },
@@ -382,6 +385,15 @@ int main(void)
 		fail("the menu ends the test", "still on");
 	if (start("a minute ends the test", "mic:60 " SET_MIC "ok wait:61000") && sim_rec.mic_test)
 		fail("a minute ends the test", "still on");
+
+	// SET > MDC ID: off from the start, kept after power on
+	#define SET_MDC "menu- wait:300 up up up "
+	if (start("MDC ID is off", "wait:900 " SET_MDC "expect:shows=MDC_ID expect:shows=OFF") && mdc_listen())
+		fail("MDC ID is off", "on");
+	if (start("MDC ID on, after power on too", "wait:900 " SET_MDC "ok wait:1500 sidereload") && !mdc_listen())
+		fail("MDC ID on, after power on too", "off");
+	if (start("MDC ID off again with P2", "wait:900 " SET_MDC "ok wait:1500 right wait:1500 sidereload") && mdc_listen())
+		fail("MDC ID off again with P2", "on");
 
 	// A station's volume: P1 and P2 while it is heard, and it comes back with the station only
 	#define JOE "rx:2320001,91,g,OE1AAA_Joe "

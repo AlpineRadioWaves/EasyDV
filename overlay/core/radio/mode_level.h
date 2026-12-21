@@ -18,7 +18,12 @@
 #define STATION_DB_MAX		12	// the station's volume: -12..+12 dB in steps of 3
 #define STATION_DB_STEP		3
 
+// Whether this radio can hear MDC-1200 IDs (radio_sm.h RADIO_MDC_RX)
+#define MDC_LISTEN	(CONFIG_SIDE_MENU && CONFIG_MDC1200 && CONFIG_APRS_RX)
+
 #if CONFIG_SIDE_MENU
+void mdc_listen_set(bool on);		// SET > MDC ID: hear the IDs on every FM channel and in the VFO
+bool mdc_listen(void);
 void mode_level_set(uint8_t mode, uint8_t step);	// out of range: normal
 uint8_t mode_level(uint8_t mode);
 int8_t mode_level_db(uint8_t step);

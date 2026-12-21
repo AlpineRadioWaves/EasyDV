@@ -56,15 +56,15 @@ static const char *const menu_name[NAV_COUNT] = { "DMR", "DST", "FM", "M17", "NX
 typedef enum {
 	F_NONE, F_FREQ, F_SHIFT, F_TS, F_TG, F_CC, F_LISTEN, F_POWER, F_TXTONE, F_RXTONE, F_WIDTH, F_STEP, F_SQUELCH,
 	F_CAN, F_DEST, F_RATE, F_RAN, F_NAC, F_TYPE, F_DGID, F_UR, F_RPT1, F_RPT2,
-	F_CALL, F_DMRID, F_NXDNID, F_P25ID, F_KEYS, F_LIGHT, F_MIC, F_VOL, F_HINTS, F_MENU, F_MORE, F_STATION, F_COUNT
+	F_CALL, F_DMRID, F_NXDNID, F_P25ID, F_KEYS, F_LIGHT, F_MIC, F_VOL, F_HINTS, F_MDC, F_MENU, F_MORE, F_STATION, F_COUNT
 } field_t;
 static const char *const label[F_COUNT] = {
 	"", "", "SHIFT", "TIMESLOT", "TALKGROUP", "COLOR CODE", "LISTEN", "POWER", "TX TONE", "RX TONE", "WIDTH", "STEP",
 	"SQUELCH", "CAN", "DEST", "RATE", "RAN", "NAC", "TYPE", "DG-ID", "URCALL", "RPT1", "RPT2",
-	"CALLSIGN", "DMR ID", "NXDN ID", "P25 ID", "KEYS", "LIGHT", "MIC GAIN", "STATION VOL", "START HINTS", "MAIN MENU", "ALL SETTINGS",
+	"CALLSIGN", "DMR ID", "NXDN ID", "P25 ID", "KEYS", "LIGHT", "MIC GAIN", "STATION VOL", "START HINTS", "MDC ID", "MAIN MENU", "ALL SETTINGS",
 	"STATION",
 };
-#define FIELDS_MAX	11
+#define FIELDS_MAX	12
 static const uint8_t fields[NAV_COUNT][FIELDS_MAX] = {
 	{ F_FREQ, F_SHIFT, F_TS, F_TG, F_CC, F_LISTEN },
 	{ F_FREQ, F_SHIFT, F_UR, F_RPT1, F_RPT2 },
@@ -74,7 +74,11 @@ static const uint8_t fields[NAV_COUNT][FIELDS_MAX] = {
 	{ F_FREQ, F_SHIFT, F_NAC, F_TG, F_LISTEN },
 	{ F_FREQ, F_SHIFT, F_TYPE, F_DGID, F_DEST },
 	{ F_NONE }, { F_NONE },
-	{ F_CALL, F_DMRID, F_NXDNID, F_P25ID, F_KEYS, F_LIGHT, F_MIC, F_VOL, F_HINTS, F_MENU, F_MORE },
+	{ F_CALL, F_DMRID, F_NXDNID, F_P25ID, F_KEYS, F_LIGHT, F_MIC, F_VOL, F_HINTS,
+#if MDC_LISTEN
+	  F_MDC,
+#endif
+	  F_MENU, F_MORE },
 };
 
 // FM's while the radio receives AM: no shift, tones or width, and nothing to send
@@ -837,6 +841,17 @@ static void hints_toggle(void)
 	fm_store();
 }
 
+#if MDC_LISTEN
+// SET > MDC ID: MDC-1200 IDs on every FM frequency, or only on the channels set to decode them
+static void mdc_apply(void) { mdc_listen_set((sd.fm[2] & SIDE_FM_MDC) != 0); }
+static void mdc_toggle(void)
+{
+	sd.fm[2] ^= SIDE_FM_MDC;
+	mdc_apply();
+	fm_store();
+}
+#endif
+
 // Up fast and down slowly, as a needle goes
 static void meter_tick(const radio_view_t *v, uint32_t now)
 {
@@ -1217,6 +1232,9 @@ static void load(const radio_view_t *v)
 {
 	sd.loaded = true;
 	fm_load();
+#if MDC_LISTEN
+	mdc_apply();
+#endif
 	level_load();
 	station_load();
 	sd.ab = v->vfo_index & 1u;
@@ -1495,6 +1513,9 @@ static void field_text(const radio_view_t *v, field_t f, char *out, size_t len)
 		sb_str(&b, " %");
 		break;
 	case F_HINTS: sb_str(&b, (sd.fm[2] & SIDE_FM_NO_HINTS) ? "OFF" : "ON"); break;
+#if MDC_LISTEN
+	case F_MDC: sb_str(&b, (sd.fm[2] & SIDE_FM_MDC) ? "ON" : "OFF"); break;
+#endif
 	case F_KEYS:
 	case F_MIC:
 	case F_VOL:
@@ -1824,6 +1845,9 @@ static void step(const radio_view_t *v, int dir)
 #endif
 	case F_LIGHT: set_setting(UI_SET_BRIGHTNESS, ui_st.brightness + 10 * dir, 10, 100); break;
 	case F_HINTS: hints_toggle(); break;
+#if MDC_LISTEN
+	case F_MDC: mdc_toggle(); break;
+#endif
 	default: break;
 	}
 }
@@ -2261,6 +2285,10 @@ static void select_key(const radio_view_t *v)
 		ui_push(SCR_PICKER, 0);		// the contacts and the calls heard
 	} else if (f == F_HINTS) {
 		hints_toggle();
+#if MDC_LISTEN
+	} else if (f == F_MDC) {
+		mdc_toggle();
+#endif
 	} else if (f == F_STATION) {
 		fm_tune((uint8_t)(sd.cur - 1u));
 	} else if (list_count(v) != 0) {
@@ -3116,6 +3144,21 @@ static void draw_heard(const radio_view_t *v, int y)
 		sbuf_t b;
 		gfx_text(f, BOX_X + 4, y, v->monitor ? "SQUELCH OPEN" : "SIGNAL", C_GR);
 		sb_init(&b, t, sizeof t);
+#if CONFIG_MDC1200
+		// The MDC-1200 unit ID that is heard, afterwards the last one. As it is written: 4 hex digits
+		if (!radio_page(v) && (rx ? v->mdc.source != 0 : !v->monitor && v->mdc.last_ms != 0)) {
+			gfx_fill(BOX_X, y, gfx_width() - BOX_X, f->h, C_BK);
+			gfx_text(f, BOX_X + 4, y, rx ? "HEARING MDC ID" : "LAST MDC ID", C_GR);
+			sb_hex(&b, rx ? v->mdc.source : v->mdc.last_source, 4);
+			if (rx) {
+				sb_str(&b, "  ");
+				sb_i32(&b, v->rssi_dbm);
+				sb_str(&b, " dBm");
+			}
+			gfx_text(f, BOX_X + 4, y + f->h, t, rx ? C_GRN : C_WH);
+			return;
+		}
+#endif
 		if (rx || v->monitor) {
 			sb_i32(&b, v->rssi_dbm);
 			sb_str(&b, " dBm");
@@ -3646,7 +3689,7 @@ static void draw_hint(const radio_view_t *v, int y, int h)
 		l = key_fixed(sd.cur) ? "FIXED" : "P1/P2 CHANGE";
 		r = "BACK";
 	} else if (sd.nav == NAV_SETUP) {
-		l = fl == F_KEYS || fl == F_MIC || fl == F_VOL || fl == F_MENU || fl == F_MORE ? "OK OPENS" : fl == F_HINTS ? "OK OR P1/P2" : "TYPE OR P1/P2";
+		l = fl == F_KEYS || fl == F_MIC || fl == F_VOL || fl == F_MENU || fl == F_MORE ? "OK OPENS" : fl == F_HINTS || fl == F_MDC ? "OK OR P1/P2" : "TYPE OR P1/P2";
 		r = "BACK";
 	} else if (fl == F_STATION) {
 		l = "OK TUNES";
