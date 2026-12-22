@@ -1,0 +1,2285 @@
+diff --git a/boards/dm32/audio_route.h b/boards/dm32/audio_route.h
+new file mode 100644
+index 0000000..749689b
+--- /dev/null
++++ b/boards/dm32/audio_route.h
+@@ -0,0 +1,43 @@
++// SPDX-License-Identifier: MIT
++// Copyright (c) 2026 The RadioFoundry Authors
++// The speaker source (PTB15), the PTB14 path pin and the FD6818's AF output for each radio state (radio_dm32.c
++// speaker_source; during a transmission the TX path owns PTB14 and 0x47). Table-free, so the host test
++// (boards/dm32/tests/audioRouteTest.c) checks both boards' levels. The two board options:
++// - by_mode: PTB14 follows the mode (FM low, DMR high), set at channel entry;
++//   otherwise it is PTB15's complement
++// - af_gated: in FM the FD6818's AF output is muted (0x47 bits 11:8 cleared) unless the speaker plays FM receive audio
++//   or APRS listens: muted before a tone, opened with the squelch; otherwise it stays on
++#ifndef DM32_AUDIO_ROUTE_H
++#define DM32_AUDIO_ROUTE_H
++
++#include <stdbool.h>
++
++typedef struct {
++	bool fm;		// FM mode (else DMR)
++	bool transmitting;
++	bool pcm;		// a tone or DMR voice plays through the codec
++	bool rx_audio;		// the squelch is open
++	bool aprs_listen;	// APRS takes the FD6818's audio through the HR_C7000
++} dm32_audio_state_t;
++
++typedef struct {
++	bool fd6818_spk;	// the speaker plays the FD6818's audio (PTB15 at SPK_SOURCE_FD6818), else the codec
++	bool fm_play;		// FM receive plays through the HR_C7000's FM playback (APRS listening, squelch open)
++	bool path_pin;		// PTB14's level
++	bool af_on;		// the FD6818's AF output on (only written in FM)
++} dm32_audio_route_t;
++
++static inline dm32_audio_route_t dm32_audio_route(dm32_audio_state_t s, bool by_mode, bool af_gated)
++{
++	// The FD6818's output is squelched noise while the squelch is closed: the speaker listens to it only while it is open
++	bool fm_open = s.fm && !s.transmitting && !s.pcm && s.rx_audio;
++	bool analog = fm_open && !s.aprs_listen;
++	return (dm32_audio_route_t){
++		.fd6818_spk = analog,
++		.fm_play = fm_open && s.aprs_listen,
++		.path_pin = by_mode ? !s.fm : !analog,
++		.af_on = !af_gated || !s.fm || (!s.pcm && (s.rx_audio || s.aprs_listen)),
++	};
++}
++
++#endif
+diff --git a/boards/dm32/board.c b/boards/dm32/board.c
+index d4e12d4..d3808ec 100644
+--- a/boards/dm32/board.c
++++ b/boards/dm32/board.c
+@@ -8,10 +8,13 @@
+ #include "dmr/ambe/ambeVoice.h"
+ #endif
+ #include "dm32.h"
+-#include "pins.h"
++#include <pins.h>
+ #include "platform.h"
+ #include "hrc_afsk.h"
+ #include "hrc_bcast.h"
++#ifdef BOARD_IO_HEADER
++#include BOARD_IO_HEADER
++#endif
+ #if CONFIG_BCAST_FM
+ #include "bcast/rda5807m/rda5807m_hal.h"
+ #endif
+@@ -21,6 +24,7 @@
+ #include "hostlink/hostlink_ppp.h"
+ #endif
+ 
++#ifndef BOARD_EXTERNAL_DESCRIPTOR
+ #if CONFIG_RX_EXT
+ static bool rx_ext_on;
+ #endif
+@@ -59,42 +63,7 @@ static const band_t bands[] = {
+ // Labels are nominal: the radio is rated 5 W VHF / 4 W UHF at high power; check against a meter at the bring-up
+ static const char *const power_names[] = { "L-", "L", "M", "M+", "H" };
+ 
+-// docs/ux/information-architecture.md 7.1 (the DM-32 has no top key; SK1 / SK2 are the side keys below the PTT)
+-static const keymap_entry_t keymap[] = {
+-	{ KEY_GREEN, ACT_SELECT, ACT_SELECT, false, false, 'A' },
+-	{ KEY_RED, ACT_BACK, ACT_BACK, false, false, 'D' },
+-	{ KEY_UP, ACT_NAV_UP, ACT_NAV_UP, false, true, 'B' },
+-	{ KEY_DOWN, ACT_NAV_DOWN, ACT_NAV_DOWN, false, true, 'C' },
+-	{ KEY_LEFT, ACT_NAV_LEFT, ACT_USER_1, false, true, 0 },
+-	{ KEY_RIGHT, ACT_NAV_RIGHT, ACT_USER_4, false, true, 0 },
+-	{ KEY_STAR, ACT_QUICK, ACT_QUICK, false, false, '*' },
+-	{ KEY_HASH, ACT_CONTEXT, ACT_CONTEXT, false, false, '#' },
+-	{ KEY_0, ACT_DIGIT_0, ACT_DIGIT_0, false, false, 0 },
+-	{ KEY_1, ACT_DIGIT_1, ACT_DIGIT_1, false, false, 0 },
+-	{ KEY_2, ACT_DIGIT_2, ACT_DIGIT_2, false, false, 0 },
+-	{ KEY_3, ACT_DIGIT_3, ACT_DIGIT_3, false, false, 0 },
+-	{ KEY_4, ACT_DIGIT_4, ACT_DIGIT_4, false, false, 0 },
+-	{ KEY_5, ACT_DIGIT_5, ACT_DIGIT_5, false, false, 0 },
+-	{ KEY_6, ACT_DIGIT_6, ACT_DIGIT_6, false, false, 0 },
+-	{ KEY_7, ACT_DIGIT_7, ACT_DIGIT_7, false, false, 0 },
+-	{ KEY_8, ACT_DIGIT_8, ACT_DIGIT_8, false, false, 0 },
+-	{ KEY_9, ACT_DIGIT_9, ACT_DIGIT_9, false, false, 0 },
+-#if CONFIG_SIDE_MENU
+-	{ KEY_SK1, ACT_MENU_UP, ACT_MONITOR_TOGGLE, false, false, 0 },
+-	{ KEY_SK2, ACT_MENU_DOWN, ACT_SCAN, false, false, 0 },
+-#else
+-	{ KEY_SK1, ACT_MONITOR, ACT_MONITOR, true, false, 0 },
+-	{ KEY_SK2, ACT_AB, ACT_USER_2, false, false, 0 },
+-#endif
+-	{ KEY_PTT, ACT_PTT, ACT_PTT, true, false, 0 },
+-};
+-
+-// Reassignable in Settings > Keys and the codeplug (core/input/keyassign.h): the side keys top to bottom
+-static const uint8_t side_keys[] = { KEY_SK1, KEY_SK2 };
+-static const char *const side_key_names[] = { "SK1", "SK2" };
+-// The arrows left and right of the 4-way key are printed P1 and P2: programmable on Home, arrows in the menus
+-static const uint8_t home_keys[] = { KEY_LEFT, KEY_RIGHT };
+-static const char *const home_key_names[] = { "P1", "P2" };
++#include "board_keys.h"
+ 
+ #if CONFIG_DMR_REPLAY
+ static uint8_t dmr_replay[AMBE_REPLAY_BYTES] __attribute__((section(".dmr_replay"), aligned(4)));
+@@ -102,74 +71,9 @@ static uint8_t dmr_replay[AMBE_REPLAY_BYTES] __attribute__((section(".dmr_replay
+ 
+ const board_t board = {
+ 	.name = "DM-32UV",
+-	// CAP_DTMF_SIDE_ON_AIR: a digit takes the microphone off the analog FM path, and then what the codec plays goes on
+-	// air too (radio_dm32.c, tx_tone_side; hardware-dm32.md 9)
+-	.caps = CAP_KEYPAD | CAP_ENCODER | (CONFIG_GPS ? CAP_GPS : 0) | (CONFIG_DMR ? CAP_DMR | CAP_BEEP_NOT_ON_AIR : 0) |
+-		(CONFIG_AM_RX ? CAP_AM_RX : 0) | (CONFIG_BCAST_FM ? CAP_BCAST_FM : 0) | CAP_DTMF_SIDE_ON_AIR,
+-	.bands = bands,
+-	.band_count = sizeof(bands) / sizeof(bands[0]),
+-	.manual_fm_tx_band = &bands[BENCH_TX_BAND],
+-#if CONFIG_FM
+-	.nfm_rx_band = &bands[LOW_NFM_BAND],
+-#endif
+-#if CONFIG_RX_EXT
+-	.rx_ext_count = 3,
+-	.rx_ext_on = &rx_ext_on,
+-#endif
+-	.power_count = sizeof(power_names) / sizeof(power_names[0]),
+-	.power_names = power_names,
+-	.quick_low = 1, .quick_mid = 2,	// L, M, H. Preserve the five calibrated levels.
+-	.power_default = 1,	// low
+-	.display = &dm32_display,
+-	.input = &dm32_input,
+-	.keymap = keymap,
+-	.keymap_len = sizeof(keymap) / sizeof(keymap[0]),
+-	.side_keys = side_keys,
+-	.side_key_names = side_key_names,
+-	.side_key_count = sizeof(side_keys),
+-	.home_keys = home_keys,
+-	.home_key_names = home_key_names,
+-	.home_key_count = sizeof(home_keys),
+-	.radio = &dm32_radio,
+-	.power = &dm32_power,
+-	.flash = &hrc_flash_spi0,
+-#if CONFIG_DIAG || (CONFIG_DEBUGLINK && CONFIG_DMR)
+-	.diag_line = dm32_diag_line,
+-#endif
+-#if CONFIG_DIAG
+-	.diag_reset = dm32_diag_reset,
+-#endif
+-#if CONFIG_DMR
+-	.dmr = &hrc_dmr,
+-	.audio = &hrc_audio_pcm,
+-	.vocoder = &hrc_vocoder,
+-#if CONFIG_DMR_REPLAY
+-	.dmr_replay = dmr_replay,
+-#endif
+-#if CONFIG_AIR
+-	.air = &hrc_air,		// the physical layer and the receive copy (modem-hrc7000.md 10)
+-	.baseband = &hrc_baseband,
+-#endif
+-#endif
+-#if CONFIG_APRS_AFSK || CONFIG_CW
+-	.afsk = &hrc_afsk,
+-#endif
+-#if CONFIG_HOSTLINK
+-	.host_port = &hrc_host_uart_stream,
+-#endif
+-#if CONFIG_NET_PPP
+-	.netif = &hostlink_ppp_netif,	// IPv4 over PPP on the programming cable's UART (docs/spec/ppp.md)
+-#endif
+-#if CONFIG_GPS
+-	.gps = &hrc_gps,	// CAP_GPS: the module is fitted, but say so only once it has been heard
+-#endif
+-	.system = &hrc_system,
+-	.chip_reg = dm32_chip_reg,
+-#if CONFIG_BCAST_FM
+-	.bcast = &rda5807m_hal,
+-	.bcast_rx_band = &bands[BCAST_BAND],
+-#endif
++#include "board_fields.h"
+ };
++#endif
+ 
+ static SemaphoreHandle_t lcdbus;
+ 
+@@ -209,13 +113,18 @@ static void io_init(void)
+ 	hrc_pin_out(PIN_UHF_LNA, false);
+ 	hrc_pin_out(PIN_VHF_LNA, false);
+ 	hrc_pin_out(PIN_MIC_PATH, true);
+-	hrc_pin_out(PIN_SPK_SOURCE, false);	// the codec until FM receive opens the squelch
++	hrc_pin_out(PIN_SPK_SOURCE, !SPK_SOURCE_FD6818);	// the codec until FM receive opens the squelch
+ 	hrc_pin_out(PIN_AMP_EN, false);
+ 	hrc_pin_out(PIN_LED_RED, false);
+ 	hrc_pin_out(PIN_LED_GREEN, false);
+ 	hrc_pin_out(PIN_KEY_BACKLIGHT, false);
+ 	hrc_pin_out(PIN_LCD_BACKLIGHT, false);
++#ifdef PIN_GPS_POWER
+ 	hrc_pin_out(PIN_GPS_POWER, !GPS_POWER_ON_LEVEL);	// GPS off until something wants it
++#endif
++#ifdef PIN_BT_ENABLE
++	hrc_pin_out(PIN_BT_ENABLE, false);
++#endif
+ 	hrc_pin_out(PIN_LCD_RESET, true);
+ 	hrc_pin_out(PIN_LCD_RD, true);
+ 	for (uint8_t r = 0; r < KEY_ROWS; r++) {
+@@ -234,6 +143,9 @@ static void io_init(void)
+ 	hrc_pin_in(PIN_FD_GPIO0);
+ 	hrc_pin_in(PIN_FD_GPIO1);
+ 	hrc_pin_in(PIN_FD_DATA);
++#ifdef BOARD_IO_HEADER
++	board_io_init();
++#endif
+ }
+ 
+ // Transmitter off from any context (board.h, docs/spec/crash-log.md 8; hardware-dm32.md 5): both PA selects and the PA
+@@ -257,7 +169,8 @@ void board_early_init(void)
+ // and the sector journal after it, optional satellite snapshots at 0x71B000..0x71DFFF, the stub write-test sectors at
+ // 0x71E000..0x71FFFF, the 1 MB open-firmware "flash" image at 0x720000 with room above it for the DMR ID database, the
+ // native codeplug in the last 1 MB. The factory calibration is read only, so the open-firmware CPS gets no calibration window
+-static const hal_flash_map_t flash_map = {
++#ifndef BOARD_EXTERNAL_DESCRIPTOR
++const hal_flash_map_t board_flash_map = {
+ 	.settings_addr = 0x711000u,
+ 	.settings_size = 0x008000u,	// 8 sectors
+ 	.journal_addr = 0x719000u,	// 2 sectors
+@@ -273,10 +186,14 @@ static const hal_flash_map_t flash_map = {
+ 	.native_addr = 0xF00000u,
+ 	.native_size = 0x100000u,
+ };
++#endif
+ static const hrc_flash_cfg_t flash_cfg = {
+ 	.cs_pin = PIN_FLASH_CS,
+ 	.write_floor = 0x700000u,	// hardware-dm32.md 10.1
+-	.map = &flash_map,
++#ifdef BOARD_FLASH_WRITE_END
++	.write_end = BOARD_FLASH_WRITE_END,
++#endif
++	.map = &board_flash_map,
+ };
+ 
+ #if CONFIG_GPS
+@@ -295,7 +212,11 @@ static const hrc_gps_cfg_t gps_cfg = {
+ // amplifier as on the other FD6818 radio (bring-up B4)
+ static const hrc_bcast_cfg_t bcast_cfg = {
+ 	.sda_pin = PIN_BCAST_SDA, .scl_pin = PIN_BCAST_SCL,
++#ifdef PIN_BCAST_EN
++	.enable_pin = PIN_BCAST_EN, .enable_level = BCAST_EN_ON_LEVEL,
++#else
+ 	.enable_pin = HRC_BCAST_NO_PIN,
++#endif
+ 	.audio_path = dm32_bcast_audio,
+ };
+ #endif
+@@ -304,7 +225,7 @@ void board_init(void)
+ {
+ 	hrc_flash_spi0_configure(&flash_cfg);
+ 	lcdbus = xSemaphoreCreateRecursiveMutex();
+-	dm32_power.init();
++	board_power.init();
+ 	dm32_flash.init();
+ 	bf_cal_load(&hrc_flash_spi0, 0x710000u);	// other firmware may keep a decoded copy there
+ #if CONFIG_GPS
+diff --git a/boards/dm32/board_fields.h b/boards/dm32/board_fields.h
+new file mode 100644
+index 0000000..032eb1d
+--- /dev/null
++++ b/boards/dm32/board_fields.h
+@@ -0,0 +1,69 @@
++// SPDX-License-Identifier: MIT
++// Copyright (c) 2026 The RadioFoundry Authors
++// Copyright (c) 2026 OE4JHW (EasyDV)
++// The DM-32UV's board_t fields after .name, shared with a board built on its sources (boards/dm36)
++	.caps = CAP_KEYPAD | CAP_ENCODER | (CONFIG_GPS ? CAP_GPS : 0) | (CONFIG_DMR ? CAP_DMR | CAP_BEEP_NOT_ON_AIR : 0) |
++		(CONFIG_AM_RX ? CAP_AM_RX : 0) | (CONFIG_BCAST_FM ? CAP_BCAST_FM : 0) | CAP_DTMF_SIDE_ON_AIR,
++	.bands = bands,
++	.band_count = sizeof(bands) / sizeof(bands[0]),
++#ifndef BOARD_NO_BENCH_TX
++	.manual_fm_tx_band = &bands[BENCH_TX_BAND],
++#endif
++#if CONFIG_FM
++	.nfm_rx_band = &bands[LOW_NFM_BAND],
++#endif
++#if CONFIG_RX_EXT
++	.rx_ext_count = 3,
++	.rx_ext_on = &rx_ext_on,
++#endif
++	.power_count = sizeof(power_names) / sizeof(power_names[0]),
++	.power_names = power_names,
++	.quick_low = 1, .quick_mid = 2,	// L, M, H. Preserve the five calibrated levels.
++	.power_default = 1,	// low
++	.display = &dm32_display,
++	.input = &dm32_input,
++	.keymap = keymap,
++	.keymap_len = sizeof(keymap) / sizeof(keymap[0]),
++	.side_keys = side_keys,
++	.side_key_names = side_key_names,
++	.side_key_count = sizeof(side_keys),
++	BOARD_HOME_KEYS
++	.radio = &dm32_radio,
++	.power = &board_power,
++	.flash = &hrc_flash_spi0,
++#if CONFIG_DIAG || (CONFIG_DEBUGLINK && CONFIG_DMR)
++	.diag_line = dm32_diag_line,
++#endif
++#if CONFIG_DIAG
++	.diag_reset = dm32_diag_reset,
++#endif
++#if CONFIG_DMR
++	.dmr = &hrc_dmr,
++	.audio = &hrc_audio_pcm,
++	.vocoder = &hrc_vocoder,
++#if CONFIG_DMR_REPLAY
++	.dmr_replay = dmr_replay,
++#endif
++#if CONFIG_AIR
++	.air = &hrc_air,		// the physical layer and the receive copy (modem-hrc7000.md 10)
++	.baseband = &hrc_baseband,
++#endif
++#endif
++#if CONFIG_APRS_AFSK || CONFIG_CW
++	.afsk = &hrc_afsk,
++#endif
++#if CONFIG_HOSTLINK
++	.host_port = &hrc_host_uart_stream,
++#endif
++#if CONFIG_NET_PPP
++	.netif = &hostlink_ppp_netif,	// IPv4 over PPP on the programming cable's UART (docs/spec/ppp.md)
++#endif
++#if CONFIG_GPS
++	.gps = &hrc_gps,	// CAP_GPS: the module is fitted, but say so only once it has been heard
++#endif
++	.system = &hrc_system,
++	.chip_reg = dm32_chip_reg,
++#if CONFIG_BCAST_FM
++	.bcast = &rda5807m_hal,
++	.bcast_rx_band = &bands[BCAST_BAND],
++#endif
+diff --git a/boards/dm32/board_keys.h b/boards/dm32/board_keys.h
+new file mode 100644
+index 0000000..3fae26f
+--- /dev/null
++++ b/boards/dm32/board_keys.h
+@@ -0,0 +1,50 @@
++// SPDX-License-Identifier: MIT
++// Copyright (c) 2026 The RadioFoundry Authors
++// Copyright (c) 2026 lyra XE1POC (changes)
++// Copyright (c) 2026 OE4JHW (EasyDV)
++// The DM-32UV's keys, shared with a board built on its sources (boards/dm36): BOARD_NO_LR_KEYS for one without the
++// 4-way key's left and right
++// docs/ux/information-architecture.md 7.1 (the DM-32 has no top key; SK1 / SK2 are the side keys below the PTT)
++static const keymap_entry_t keymap[] = {
++	{ KEY_GREEN, ACT_SELECT, ACT_SELECT, false, false, 'A' },
++	{ KEY_RED, ACT_BACK, ACT_BACK, false, false, 'D' },
++	{ KEY_UP, ACT_NAV_UP, ACT_NAV_UP, false, true, 'B' },
++	{ KEY_DOWN, ACT_NAV_DOWN, ACT_NAV_DOWN, false, true, 'C' },
++#ifndef BOARD_NO_LR_KEYS
++	{ KEY_LEFT, ACT_NAV_LEFT, ACT_USER_1, false, true, 0 },
++	{ KEY_RIGHT, ACT_NAV_RIGHT, ACT_USER_4, false, true, 0 },
++#endif
++	{ KEY_STAR, ACT_QUICK, ACT_QUICK, false, false, '*' },
++	{ KEY_HASH, ACT_CONTEXT, ACT_CONTEXT, false, false, '#' },
++	{ KEY_0, ACT_DIGIT_0, ACT_DIGIT_0, false, false, 0 },
++	{ KEY_1, ACT_DIGIT_1, ACT_DIGIT_1, false, false, 0 },
++	{ KEY_2, ACT_DIGIT_2, ACT_DIGIT_2, false, false, 0 },
++	{ KEY_3, ACT_DIGIT_3, ACT_DIGIT_3, false, false, 0 },
++	{ KEY_4, ACT_DIGIT_4, ACT_DIGIT_4, false, false, 0 },
++	{ KEY_5, ACT_DIGIT_5, ACT_DIGIT_5, false, false, 0 },
++	{ KEY_6, ACT_DIGIT_6, ACT_DIGIT_6, false, false, 0 },
++	{ KEY_7, ACT_DIGIT_7, ACT_DIGIT_7, false, false, 0 },
++	{ KEY_8, ACT_DIGIT_8, ACT_DIGIT_8, false, false, 0 },
++	{ KEY_9, ACT_DIGIT_9, ACT_DIGIT_9, false, false, 0 },
++#if CONFIG_SIDE_MENU
++	{ KEY_SK1, ACT_MENU_UP, ACT_MONITOR_TOGGLE, false, false, 0 },
++	{ KEY_SK2, ACT_MENU_DOWN, ACT_SCAN, false, false, 0 },
++#else
++	{ KEY_SK1, ACT_MONITOR, ACT_MONITOR, true, false, 0 },
++	{ KEY_SK2, ACT_AB, ACT_USER_2, false, false, 0 },
++#endif
++	{ KEY_PTT, ACT_PTT, ACT_PTT, true, false, 0 },
++};
++
++// Reassignable in Settings > Keys and the codeplug (core/input/keyassign.h): the side keys top to bottom
++static const uint8_t side_keys[] = { KEY_SK1, KEY_SK2 };
++static const char *const side_key_names[] = { "SK1", "SK2" };
++#ifndef BOARD_NO_LR_KEYS
++// The arrows left and right of the 4-way key are printed P1 and P2: programmable on Home, arrows in the menus
++static const uint8_t home_keys[] = { KEY_LEFT, KEY_RIGHT };
++static const char *const home_key_names[] = { "P1", "P2" };
++#define BOARD_HOME_KEYS		.home_keys = home_keys, .home_key_names = home_key_names, .home_key_count = sizeof(home_keys),
++#else
++#define BOARD_HOME_KEYS		// a board without them: the knob does their part
++#endif
++
+diff --git a/boards/dm32/diag_dm32.c b/boards/dm32/diag_dm32.c
+index d2c7f74..8814b79 100644
+--- a/boards/dm32/diag_dm32.c
++++ b/boards/dm32/diag_dm32.c
+@@ -178,10 +178,18 @@ bool dm32_diag_line(uint8_t i, char *buf, uint8_t len)
+ #endif
+ 		break;
+ 	}
+-	case 9:	// key scans with the PTT pin low taken for host serial data (hardware-dm32.md 6.2)
++	case 9: {	// key scans with the PTT pin low taken for host serial data, the gate's state (0 up, 1 low, 2 pressed,
++			// 3 released by noise) and the held presses a flagged character ended (hardware-dm32.md 6.2)
++		uint8_t st, nr;
++		dm32_input_ptt_gate(&st, &nr);
+ 		put(&o, "ptt ign ");
+ 		put_u(&o, dm32_input_ptt_ignored());
++		put(&o, " st ");
++		put_u(&o, st);
++		put(&o, " nr ");
++		put_u(&o, nr);
+ 		break;
++	}
+ #if CONFIG_DMR
+ 	case 10: {
+ 		uint32_t b, ov, un;
+diff --git a/boards/dm32/display_dm32.c b/boards/dm32/display_dm32.c
+index 436736a..2269ea1 100644
+--- a/boards/dm32/display_dm32.c
++++ b/boards/dm32/display_dm32.c
+@@ -8,7 +8,7 @@
+ // pins to the controller itself, so the key scan may leave them as GPIOs when it unlocks.
+ #include "dm32.h"
+ #include "config.h"
+-#include "pins.h"
++#include <pins.h>
+ #include "platform.h"
+ #include "hal_time.h"
+ #include "display/st7789/st7789.h"
+diff --git a/boards/dm32/dm32.h b/boards/dm32/dm32.h
+index 59c49ff..9587190 100644
+--- a/boards/dm32/dm32.h
++++ b/boards/dm32/dm32.h
+@@ -22,11 +22,14 @@ extern const hal_display_t dm32_display;
+ extern const hal_input_t dm32_input;
+ // Key scans with the PTT pin low that were ignored as host serial data (hardware-dm32.md 6.2)
+ uint32_t dm32_input_ptt_ignored(void);
++// The shared-line gate's state (SHARED_PTT_*) and its count of held presses ended by a flagged character
++void dm32_input_ptt_gate(uint8_t *state, uint8_t *noise_releases);
+ bool dm32_radio_transmitting(void);	// the radio is keyed (the shared PTT line's gate)
+ extern const hal_radio_t dm32_radio;
+ // The debug link's CHIP_REG for the FD6818 (board.chip_reg)
+ bool dm32_chip_reg(uint8_t chip, uint8_t page, uint8_t reg, uint32_t *val, bool write);
+-extern const hal_power_t dm32_power;
++extern const hal_power_t board_power;
++extern const hal_flash_map_t board_flash_map;
+ 
+ // Physical key bits returned by dm32_input.scan() (matrix in docs/spec/hardware-dm32.md 6.1, 6.2)
+ enum {
+diff --git a/boards/dm32/input_dm32.c b/boards/dm32/input_dm32.c
+index a2d59d2..1ddb830 100644
+--- a/boards/dm32/input_dm32.c
++++ b/boards/dm32/input_dm32.c
+@@ -4,7 +4,7 @@
+ // The keypad rows are LCD DB0-DB4: a scan takes them back from the LCD controller under the LCD bus lock. SK1 / SK2
+ // pull columns 3 / 4 low with no row driven (keymatrix.h).
+ #include "dm32.h"
+-#include "pins.h"
++#include <pins.h>
+ #include "platform.h"
+ #include "hal_time.h"
+ #include "input/keymatrix/keymatrix.h"
+@@ -14,15 +14,24 @@
+ #define DIPLEX2_DB0_DB6_GPIO	(0x7Fu << 9)	// IO_DIPLEX2 bits 9-15: DB0-DB6 as GPIOs
+ #define N			KEYMATRIX_NONE
+ 
+-// [row][column 1..4] (6.1)
+-static const uint8_t map[KEY_ROWS * KEY_COLS] = {
++// [row][column 1..4] (6.1); a board on these sources with its keys elsewhere on the same matrix gives BOARD_KEY_MAP
++static const uint8_t map[KEY_ROWS * KEY_COLS] =
++#ifdef BOARD_KEY_MAP
++	BOARD_KEY_MAP;
++#else
++{
+ 	KEY_GREEN, KEY_3, KEY_2, KEY_1,
+ 	KEY_LEFT, KEY_6, KEY_5, KEY_4,
+ 	KEY_RIGHT, KEY_9, KEY_8, KEY_7,
+ 	KEY_RED, KEY_HASH, KEY_0, KEY_STAR,
+ 	KEY_UP, KEY_DOWN, N, N,
+ };
++#endif
++#ifdef PIN_SK1
++static const uint8_t direct[KEY_COLS] = { N, N, N, N };	// the side keys have their own pins (scan())
++#else
+ static const uint8_t direct[KEY_COLS] = { N, N, KEY_SK1, KEY_SK2 };
++#endif
+ static const keymatrix_t matrix = { .rows = KEY_ROWS, .cols = KEY_COLS, .map = map, .direct = direct };
+ 
+ static uint32_t last_raw, stable;
+@@ -108,6 +117,9 @@ static uint32_t scan(void)
+ {
+ 	hrc_gpio_watch_scan();
+ 	uint32_t raw = scan_matrix();
++#ifdef PIN_SK1
++	raw |= (hrc_pin_read(PIN_SK1) ? 0u : 1u << KEY_SK1) | (hrc_pin_read(PIN_SK2) ? 0u : 1u << KEY_SK2);	// low = pressed
++#endif
+ 	shared_ptt_line_t line = { .flagged = hrc_host_uart_line_errors(), .keyed = dm32_radio_transmitting() };
+ 	line.rx_seen = hrc_host_uart_last_rx(&line.rx_ms);
+ 	line.tx_seen = hrc_host_uart_last_tx(&line.tx_ms);
+@@ -154,3 +166,10 @@ uint32_t dm32_input_ptt_ignored(void)
+ {
+ 	return ptt_gate.ignored;
+ }
++
++// The gate's state (SHARED_PTT_*) and the held presses a flagged character ended (diag line)
++void dm32_input_ptt_gate(uint8_t *state, uint8_t *noise_releases)
++{
++	*state = ptt_gate.state;
++	*noise_releases = ptt_gate.noise_releases;
++}
+diff --git a/boards/dm32/pins.h b/boards/dm32/pins.h
+index f9ba647..ffc3917 100644
+--- a/boards/dm32/pins.h
++++ b/boards/dm32/pins.h
+@@ -4,6 +4,10 @@
+ #ifndef DM32_PINS_H
+ #define DM32_PINS_H
+ 
++// Meter-calibrated ADC counts per 10 V (hardware-dm32.md 3.7).
++#define BAT_RAW_PER_10V		832u
++#define KNOB_ADC_CH		0u		// the volume knob on a board with an ADC pot: ADC0_IN, PTC15
++
+ #define PIN_FD_CLK		0x07	// FD6818 serial clock (bit-banged)
+ #define PIN_FD_DATA		0x08	// FD6818 serial data, bidirectional
+ #define PIN_GPS_RXD		0x09	// UART1 RXD (peripheral)
+@@ -29,6 +33,7 @@
+ #define GPS_POWER_ON_LEVEL	false	// low = GPS on (hardware-dm32.md 12)
+ #define PIN_MIC_PATH		0x2E	// 1 = mic to the analog FM path, 0 = to the DMR codec
+ #define PIN_SPK_SOURCE		0x2F	// 1 = the FD6818's audio to the speaker, 0 = into the HR_C7000 (DMR receive)
++#define SPK_SOURCE_FD6818	1	// the level of PIN_SPK_SOURCE that gives the speaker the FD6818's audio
+ #define PIN_KEY_COL1		0x31	// keypad columns 1-4 (0x31-0x34), low = key closed
+ #define PIN_KEY_COL4		0x34
+ #define PIN_AMP_EN		0x35	// audio power amplifier, high = on
+diff --git a/boards/dm32/power_dm32.c b/boards/dm32/power_dm32.c
+index fef0a1f..3c0fa30 100644
+--- a/boards/dm32/power_dm32.c
++++ b/boards/dm32/power_dm32.c
+@@ -1,27 +1,28 @@
+ // SPDX-License-Identifier: MIT
+ // Copyright (c) 2026 The RadioFoundry Authors
+ // DM-32UV power latch and switch, battery on ADC channel C, status LEDs (docs/spec/hardware-dm32.md 3.7, 6.4, 6.5).
+-// The volume knob isn't read by any firmware seen (it is on the audio amplifier), so volume() is -1.
+ #include "dm32.h"
+-#include "pins.h"
++#include <pins.h>
+ #include "platform.h"
+ #include "audio_pcm.h"
+ #include "hal_time.h"
+ #include "power/battery/battery.h"
+ 
+-// 2S Li-ion: raw / 8.32 = volts x 10. The port's raw / 8.2 read 8.21 V where a meter on the pack read 8.09 V (radio
+-// on vs. off, about 30 mV of load), so 8.32 (hardware-dm32.md 3.7). 6.4 V is where the old port warned
+-#define BAT_RAW_PER_10V		832u		// ADC counts per 10 V
+ #define BAT_FULL_MV		8200u
+ #define BAT_EMPTY_MV		6400u
+ #define SWITCH_SAMPLES		3
+ 
++#define DIPLEX2_ADC0_GPIO	(1u << 19)	// IO_DIPLEX2: 1 = PTC15 a GPIO, 0 = ADC0_IN (hardware-dm32.md 3.7)
++
+ static battery_avg_t bat;
+ static uint8_t off_count;
+ 
+ static void init(void)
+ {
+ 	hrc_adc_init();
++#ifdef KNOB_CURVE
++	IO_DIPLEX2 &= ~DIPLEX2_ADC0_GPIO;
++#endif
+ 	hrc_pin_out(PIN_POWER_LATCH, true);
+ 	hrc_pin_in(PIN_POWER_SWITCH);
+ 	bat.valid = false;
+@@ -50,7 +51,24 @@ static uint8_t battery_pct(void)
+ 
+ static int8_t volume(void)
+ {
++#ifdef KNOB_CURVE
++	// The knob's raw reading at equal fractions of its travel (a tapered pot): interpolate back to travel, so equal
++	// turns give equal volume steps. The ADC's noise is about one count, under the core's 2 % filter everywhere
++	static const uint16_t curve[] = KNOB_CURVE;
++	enum { N = sizeof curve / sizeof curve[0] - 1 };
++	unsigned raw = hrc_adc_read(KNOB_ADC_CH);
++	int now = 100;
++	if (raw < curve[N]) {
++		unsigned i = 0;
++		while (raw >= curve[i + 1]) {
++			i++;
++		}
++		now = (int)((i * 100u + (raw - curve[i]) * 100u / (curve[i + 1] - curve[i])) / N);
++	}
++	return (int8_t)now;
++#else
+ 	return -1;
++#endif
+ }
+ 
+ // GPIO 0x10 reads 1 once the knob is turned off; three readings in a row before believing it
+@@ -71,7 +89,7 @@ static void led(uint8_t which, bool on)
+ 	hrc_pin_write(which == LED_RED ? PIN_LED_RED : PIN_LED_GREEN, on);
+ }
+ 
+-const hal_power_t dm32_power = {
++const hal_power_t board_power = {
+ 	.init = init,
+ 	.latch = latch,
+ 	.battery_mv = battery_mv,
+diff --git a/boards/dm32/radio_dm32.c b/boards/dm32/radio_dm32.c
+index 0c1e9f3..047cb85 100644
+--- a/boards/dm32/radio_dm32.c
++++ b/boards/dm32/radio_dm32.c
+@@ -8,13 +8,17 @@
+ // interrupts off (the bus's crit_enter); a frame takes about 50 us.
+ #include "dm32.h"
+ #include "config.h"
+-#include "pins.h"
++#include <pins.h>
++#ifdef BOARD_VOLUME_HEADER
++#include BOARD_VOLUME_HEADER
++#endif
+ #include "platform.h"
+ #include "hal_time.h"
+ #include "hal_dtmf.h"
+ #include "rf/fd6818/fd6818.h"
+ #include "modem/hrc7000/hrc7000.h"
+ #include "fm_rx_audio.h"
++#include "audio_route.h"
+ #include "hrc_afsk.h"
+ #include "radio/ref_trim.h"
+ #include "radio/pa_keyup.h"
+@@ -63,10 +67,17 @@ _Static_assert(SWITCH_AHEAD_US + KEYUP_PA_US_VHF <= SWITCH_AHEAD_SIMPLEX_MAX_US
+ 	       SWITCH_AHEAD_US + KEYUP_PA_US_UHF <= SWITCH_AHEAD_SIMPLEX_MAX_US,
+ 	       "the simplex switch to TX must come after the inbound burst before ours");
+ #if CONFIG_DMR
++// BOARD_KEYUP_VHF / BOARD_KEYUP_UHF (knee, slope in us): another board's PA with the dead zone's key-up
++#ifndef BOARD_KEYUP_VHF
++#define BOARD_KEYUP_VHF		520, 600
++#define BOARD_KEYUP_UHF		500, 1350	// measured: pa_cal.py, pa_shape.py
++#endif
++#define KEYUP_KS_(knee, slope)	.knee_us = (knee), .slope_us = (slope)
++#define KEYUP_KS(ks)		KEYUP_KS_(ks)	// expands the pair first
+ static const pa_keyup_cfg_t keyup_cfg[2] = {
+-	{ .dead_pm = 650, .knee_us = 520, .slope_us = 600, .window_us = KEYUP_BOOST_US,
++	{ .dead_pm = 650, KEYUP_KS(BOARD_KEYUP_VHF), .window_us = KEYUP_BOOST_US,
+ 	  .settle_us = KEYUP_DRIVE_US_VHF, .pa_us = KEYUP_PA_US_VHF },
+-	{ .dead_pm = 793, .knee_us = 500, .slope_us = 1350, .window_us = KEYUP_BOOST_US,	// measured: pa_cal.py, pa_shape.py
++	{ .dead_pm = 793, KEYUP_KS(BOARD_KEYUP_UHF), .window_us = KEYUP_BOOST_US,
+ 	  .settle_us = KEYUP_DRIVE_US_UHF, .pa_us = KEYUP_PA_US_UHF },
+ };
+ #endif
+@@ -135,6 +146,26 @@ static radio_status_t last_rx_status = { .rssi_dbm = -160, .noise = UINT8_MAX };
+ static bool pcm_on;		// a beep or DMR voice plays through the codec
+ static bool rx_audio;		// the squelch is open (the radio's audio hook)
+ static bool asleep;		// the receiver is powered down between listen windows (rx_sleep)
++#ifdef BOARD_VOLUME_HEADER
++static uint8_t vol_step = RADIO_VOLUME_DEFAULT;
++static bool vol_muted;
++#endif
++
++// A board's own stock audio usages (audio_route.h): BOARD_PATH_PIN_BY_MODE, PTB14 by the mode (FM low, DMR high, never
++// by a transmission or a tone) instead of as PTB15's complement; BOARD_FM_AF_GATED, the FD6818's AF output muted in FM
++// while a tone plays or the squelch is closed
++#ifndef BOARD_PATH_PIN_BY_MODE
++#define BOARD_PATH_PIN_BY_MODE	0
++#endif
++#ifndef BOARD_FM_AF_GATED
++#define BOARD_FM_AF_GATED	0
++#endif
++#ifndef SPK_SOURCE_FD6818
++#define SPK_SOURCE_FD6818	1
++#endif
++
++// A PCM callback may write the FM output only after RF setup has finished.
++static volatile bool fm_af_ready;
+ static bool aprs_listen;	// APRS takes the HR_C7000's FM audio (aprs_listen_route)
+ static bool afsk_tx;		// APRS tones play through the prompt FIFO into the modulator (afsk_tx_route)
+ 
+@@ -152,7 +183,9 @@ static void fm_signal_mic_route(void)
+ {
+ 	bool muted = dtmf_mic_muted || afsk_tx;
+ 	hrc7000_codec_mute(&modem, muted, false);
+-	hrc_pin_write(PIN_MIC_PATH, !muted);
++	if (!BOARD_PATH_PIN_BY_MODE) {
++		hrc_pin_write(PIN_MIC_PATH, !muted);
++	}
+ }
+ #endif
+ 
+@@ -163,6 +196,10 @@ static int8_t fm_mic_on;		// what the transmission that runs has
+ #endif
+ static void rx_gate(void);
+ static void ring_play(void);
++static void audio(bool on);
++#ifdef BOARD_VOLUME_HEADER
++static void vol_apply(void);
++#endif
+ static void amp(uint8_t who, bool on);
+ static void tx_tone_side(bool on);
+ 
+@@ -463,10 +500,13 @@ static void aprs_listen_route(bool on);
+ // PCM amplitude 450, about 3.2 kHz peak with Bell 202 tones at 25 kHz channel width. The transmit audio rises with
+ // frequency: at equal PCM the 2200 Hz tone deviates 3.5 dB more than the 1200 Hz one (2.16 against 3.23 kHz at level
+ // 50, measured off air), so the 1200 Hz tone is played 1.5 times louder and both reach the 2200 Hz tone's deviation
++#ifndef BOARD_AFSK_AMP_PER_LEVEL
++#define BOARD_AFSK_AMP_PER_LEVEL 9
++#endif
+ static const hrc_afsk_board_t afsk_board = {
+ 	.listen = aprs_listen_route,
+ #if CONFIG_APRS_AFSK
+-	.tx_route = afsk_tx_route, .amp_per_level = 9, .mark_q12 = 6129,
++	.tx_route = afsk_tx_route, .amp_per_level = BOARD_AFSK_AMP_PER_LEVEL, .mark_q12 = 6129,
+ #endif
+ };
+ #endif
+@@ -476,9 +516,13 @@ static const hrc_afsk_board_t afsk_board = {
+ // Which RF section the radio has (hardware-dm32.md 8.10): the default set-up, tuned, locks the classic section's
+ // synthesizer and never the newer one's; set-up B locks both, so the default goes first (fd6818_detect). Neither
+ // locking leaves the default and blocks transmitting: on the wrong set-up the newer section transmitted 74 MHz off
++#ifndef BOARD_FD6818_VARIANT_B
++#define BOARD_FD6818_VARIANT_B	fd6818_variant_b_dmr6943
++#endif
++
+ static void rf_detect(void)
+ {
+-	static const fd6818_variant_t *const v[] = { &fd6818_variant_default, &fd6818_variant_b_dmr6943 };
++	static const fd6818_variant_t *const v[] = { &fd6818_variant_default, &BOARD_FD6818_VARIANT_B };
+ 	uint8_t i = fd6818_detect(&fd, &fd_bus.bus, v, 2, RF_PROBE_HZ, RF_LOCK_MS);
+ 	rf_b = i == 1;
+ #if CONFIG_DSTAR_TX_GMSK
+@@ -514,8 +558,10 @@ static void init(void)
+ 	hrc_pin_out(PIN_FD_CS, true);
+ 	hrc_pin_out(PIN_FD_CLK, false);
+ 	rfbus_3w_attach(&fd_bus, &fd_bus_pins);
++	fm_af_ready = false;
+ 	rf_detect();
+ 	mode = RADIO_MODE_FM;
++	fm_af_ready = BOARD_FM_AF_GATED;
+ 
+ 	hrc_dmr_board_init(&modem, &dmr_board);
+ 	hrc_audio_pcm_attach(&modem, dm32_speaker_pcm);
+@@ -549,6 +595,7 @@ static void set_mode(radio_mode_t m)
+ 	if (m == mode) {
+ 		return;
+ 	}
++	fm_af_ready = false;	// the mode table owns 0x47 even if a beep ends during the switch
+ 	if (m == RADIO_MODE_DMR && CONFIG_DMR) {
+ 		fd6818_set_mode(&fd, FD6818_MODE_DMR);	// the FM channel's receive tone off (0x51 would key it on the 4FSK)
+ 		css_words(false);
+@@ -563,7 +610,11 @@ static void set_mode(radio_mode_t m)
+ 		fd6818_set_mode(&fd, FD6818_MODE_FM);
+ 		hrc7000_fm_idle(&modem);
+ 		mode = RADIO_MODE_FM;
++		fm_af_ready = BOARD_FM_AF_GATED;
+ 	}
++#ifdef BOARD_VOLUME_HEADER
++	vol_apply();		// the mode tables wrote 0x48 back
++#endif
+ 	have_rx = false;	// the next rx() retunes everything
+ }
+ 
+@@ -608,6 +659,9 @@ static bool rx_tune(uint32_t hz, radio_bw_t bw, const subtone_t *tone, bool am,
+ 		css_words(tone != NULL && (tone->type == TONE_DCS || tone->type == TONE_DCS_INV));
+ #if CONFIG_AM_RX
+ 		fd6818_set_am(&fd, am);	// every AM tune: full gain again for the new channel; FM: AM off
++#endif
++#ifdef BOARD_VOLUME_HEADER
++		vol_apply();
+ #endif
+ 	}
+ 	rx_hz = hz;
+@@ -724,7 +778,9 @@ static bool tx(uint32_t hz, radio_bw_t bw, uint8_t power, const subtone_t *tone)
+ 		// 8.5 "Enter DMR TX": the PA select and drive wait for each burst's sequence. Between bursts the radio
+ 		// receives: the FD6818 in RX and the LNA on until the RF task switches to the first burst (burst_on). In TX
+ 		// here, the hotspot, which keys to listen, heard nothing until its first burst
+-		hrc_pin_write(PIN_MIC_PATH, false);
++		if (!BOARD_PATH_PIN_BY_MODE) {
++			hrc_pin_write(PIN_MIC_PATH, false);
++		}
+ 		lna(have_rx ? rx_hz : hz, true);
+ 		fd6818_set_bandwidth(&fd, fd.variant->bw_dmr);
+ 		fd6818_set_state(&fd, FD6818_STATE_RX);
+@@ -749,7 +805,9 @@ static bool tx(uint32_t hz, radio_bw_t bw, uint8_t power, const subtone_t *tone)
+ 		hrc7000_set_mic_gain(&modem, hrc7000_mic_db(MIC_GAIN_DB, fm_mic_on));	// tx_end puts it back
+ #endif
+ 		hrc7000_fm_tx(&modem, tx_wide);
+-		hrc_pin_write(PIN_MIC_PATH, true);
++		if (!BOARD_PATH_PIN_BY_MODE) {
++			hrc_pin_write(PIN_MIC_PATH, true);
++		}
+ 		fd6818_set_bandwidth(&fd, fm_bw_reg(bw));
+ 		fd6818_set_state(&fd, FD6818_STATE_TX);
+ 		fd6818_tx_audio(&fd, true);
+@@ -974,19 +1032,27 @@ static int mic_test(bool on)
+ #endif
+ #endif
+ 
++// BOARD_FM_AF_GATED: the mute comes before PTB15 turns to the codec, the unmute after it turns to the FD6818
+ static void speaker_source(void)
+ {
+-	// The FD6818's output is squelched noise while the squelch is closed: the speaker listens to it only while it is open
+-	bool fm_open = mode == RADIO_MODE_FM && !transmitting && !pcm_on && rx_audio;
+-	bool analog = fm_open && !aprs_listen;
+-	hrc_pin_write(PIN_SPK_SOURCE, analog);
++	dm32_audio_route_t r = dm32_audio_route((dm32_audio_state_t){
++		.fm = mode == RADIO_MODE_FM, .transmitting = transmitting, .pcm = pcm_on, .rx_audio = rx_audio,
++		.aprs_listen = aprs_listen,
++	}, BOARD_PATH_PIN_BY_MODE, BOARD_FM_AF_GATED);
++	bool gate = BOARD_FM_AF_GATED && fm_af_ready && !transmitting && fd.bus != NULL;
++	if (gate && !r.af_on) {
++		fd6818_af_mute(&fd, true);
++	}
++	hrc_pin_write(PIN_SPK_SOURCE, r.fd6818_spk ? SPK_SOURCE_FD6818 : !SPK_SOURCE_FD6818);
+ 	if (!transmitting) {
+-		hrc_pin_write(PIN_MIC_PATH, !analog);
++		hrc_pin_write(PIN_MIC_PATH, r.path_pin);
++	}
++	if (gate && r.af_on) {
++		fd6818_af_mute(&fd, false);
+ 	}
+ 	if (mode == RADIO_MODE_FM && !transmitting) {
+-		bool play = fm_open && aprs_listen;
+ 		uint32_t s = hrc_irq_save();	// the AUDIO_CONTROL shadow is shared with the audio task
+-		hrc7000_audio_bits(&modem, play ? C7_AUDIO_FM_PLAY : 0, play ? 0 : C7_AUDIO_FM_PLAY);
++		hrc7000_audio_bits(&modem, r.fm_play ? C7_AUDIO_FM_PLAY : 0, r.fm_play ? 0 : C7_AUDIO_FM_PLAY);
+ 		hrc_irq_restore(s);
+ 	}
+ }
+@@ -1001,10 +1067,15 @@ static void aprs_listen_route(bool on)
+ 	if (rx_audio) {
+ 		amp(AMP_RADIO, false);	// the source changes under an open squelch: no click
+ 	}
++#ifdef BOARD_VOLUME_HEADER
++	vol_apply();
++	audio(rx_audio);
++#else
+ 	speaker_source();
+ 	if (rx_audio) {
+ 		amp(AMP_RADIO, true);
+ 	}
++#endif
+ 	hrc_irq_restore(s);
+ }
+ #endif
+@@ -1021,12 +1092,44 @@ static void amp(uint8_t who, bool on)
+ // RF-B routes FM audio to the demodulator even with the speaker squelched during APRS.
+ static void rx_gate(void)
+ {
+-	if (rf_b && mode == RADIO_MODE_FM) {
++	if (rf_b && mode == RADIO_MODE_FM && !BOARD_FM_AF_GATED) {	// a gated board mutes 0x47 instead (speaker_source)
+ 		bool open = !transmitting && (rx_audio || aprs_listen);
+ 		fd6818_write(&fd, FD_REG_RX_GATE, open ? FD_RX_GATE_OPEN : FD_RX_GATE_CLOSED);
+ 	}
+ }
+ 
++#ifdef BOARD_VOLUME_HEADER
++// The speaker's level: the FD6818's fine AF gain in FM (the amplifier is fixed), the codec's line out for PCM
++static void vol_apply(void)
++{
++	if (fd.bus == NULL || asleep) {
++		return;		// wake() and the next tune apply it
++	}
++	if (mode != RADIO_MODE_FM) {
++		return;		// DMR: 0x48 is the level into the HR_C7000's demodulator, the mode table's
++	}
++	fd6818_write(&fd, 0x48, board_volume_fm(vol_step, aprs_listen));
++}
++
++static void volume(uint8_t percent)
++{
++	unsigned step = (percent * RADIO_VOLUME_MAX + 50u) / 100u;
++	if (step > RADIO_VOLUME_MAX) {
++		step = RADIO_VOLUME_MAX;
++	}
++	vol_muted = step == 0;
++	vol_step = (uint8_t)step;
++	uint8_t code = hrc7000_dac_code(hrc7000_volume_db(step, RADIO_VOLUME_DEFAULT, RADIO_VOLUME_MAX, 12));
++	if (fd.bus != NULL) {
++		hrc7000_set_dac_gain(&modem, code);
++	} else {
++		modem.dac_gain = code;	// before init(): its codec set-up writes the kept gain
++	}
++	vol_apply();
++	audio(rx_audio);	// step 0 and back: the amplifier
++}
++#endif
++
+ static void audio(bool on)
+ {
+ 	rx_audio = on;
+@@ -1034,6 +1137,9 @@ static void audio(bool on)
+ #if CONFIG_AM_RX
+ 	if (on)
+ 		fd6818_am_unmute(&fd);
++#endif
++#ifdef BOARD_VOLUME_HEADER
++	on = on && !vol_muted;
+ #endif
+ 	if (!on) {
+ 		amp(AMP_RADIO, false);	// before the source switch, so the switch doesn't click
+@@ -1227,7 +1333,12 @@ const hal_radio_t dm32_radio = {
+ #if CONFIG_DSTAR
+ 	.dstar_mic_preamp_q8 = 8192u,	// D-STAR only, +30 dB before the per-block peak limiter
+ #endif
++#ifdef BOARD_VOLUME_HEADER
++	.volume = volume,
++	.volume_pcm = true,	// the line out gain scales DMR voice and beeps
++#else
+ 	.volume = NULL,
++#endif
+ 	.fm_squelch_l1_margin = 3,	// open below raw 42, use two polls to confirm a loss
+ 	.digital_scan_l1_margin_db = 1,
+ 	.fm_squelch_min_close_polls = 2,	// an isolated FD6818 noise spike must not cut received FM voice
+diff --git a/boards/dm36/bands.h b/boards/dm36/bands.h
+new file mode 100644
+index 0000000..3ed36e3
+--- /dev/null
++++ b/boards/dm36/bands.h
+@@ -0,0 +1,31 @@
++// SPDX-License-Identifier: MIT
++// Copyright (c) 2026 The RadioFoundry Authors
++// Copyright (c) 2026 OE4JHW (EasyDV)
++// The DM-36's bands (hardware-dm36.md 8), in the order of the DM-32UV's board_fields.h: rated 136-174 / 400-470 MHz,
++// the UHF tuning table to 480 MHz; no bench transmit band
++enum {
++	LOW_NFM_BAND = 2,
++	BCAST_BAND = LOW_NFM_BAND + CONFIG_FM,
++	LOW_NFM_HI_HZ = CONFIG_BCAST_FM ? 87500000 - 1 : 88000000,
++};
++#define BOARD_NO_BENCH_TX
++
++static const band_t bands[] = {
++	{ 136000000, 174000000, true },
++	{ 400000000, 480000000, true },
++#if CONFIG_FM
++	[LOW_NFM_BAND] = { 65000000, LOW_NFM_HI_HZ, false },
++#endif
++#if CONFIG_BCAST_FM
++	[BCAST_BAND] = { CONFIG_FM ? LOW_NFM_HI_HZ + 1u : 65000000u, 108000000, false },
++#endif
++#if CONFIG_AM_RX
++	{ 108000000, 136000000, false },
++#endif
++#if CONFIG_RX_EXT
++	// Receive only past the rated bands, while the user turns it on. Keep these last
++	{ 16000000, 65000000, false },
++	{ 174000000, 400000000, false },
++	{ 480000000, 740000000, false },
++#endif
++};
+diff --git a/boards/dm36/board.c b/boards/dm36/board.c
+new file mode 100644
+index 0000000..c7daae0
+--- /dev/null
++++ b/boards/dm36/board.c
+@@ -0,0 +1,60 @@
++// SPDX-License-Identifier: MIT
++// Copyright (c) 2026 The RadioFoundry Authors
++// Copyright (c) 2026 OE4JHW (EasyDV)
++// Baofeng DM-36 (hardware-dm36.md): the DM-32UV's sources (boards/dm32) with this board's pins, keys, bands and flash
++// layout
++#include "board.h"
++#include "config.h"
++#if CONFIG_GPS
++#error "This board has no GPS module"
++#endif
++#if CONFIG_DMR_REPLAY
++#include "dmr/ambe/ambeVoice.h"
++#endif
++#include "dm32.h"
++#include "platform.h"
++#include "hrc_afsk.h"
++#include "hrc_bcast.h"
++#if CONFIG_BCAST_FM
++#include "bcast/rda5807m/rda5807m_hal.h"
++#endif
++#if CONFIG_NET_PPP
++#include "hostlink/hostlink_ppp.h"
++#endif
++#include <pins.h>
++
++#if CONFIG_RX_EXT
++static bool rx_ext_on;
++#endif
++#include "bands.h"
++// Five of the calibration's nine power steps (BOARD_POWER_CAL_STEPS in pins.h). Labels are nominal: absolute output
++// power at each setting needs a wattmeter (hardware-dm36.md 8)
++static const char *const power_names[] = { "L-", "L", "M", "M+", "H" };
++// BOARD_NO_LR_KEYS (board.mk): no left and right on the 4-way key (hardware-dm36.md 5.2)
++#include "../dm32/board_keys.h"
++
++#if CONFIG_DMR_REPLAY
++static uint8_t dmr_replay[AMBE_REPLAY_BYTES] __attribute__((section(".dmr_replay"), aligned(4)));
++#endif
++
++// hardware-dm36.md 10.3: RadioFoundry writes the data flash from 0x700000 to 0xE00000 only: the firmware too
++// (BOARD_FLASH_WRITE_END in pins.h; the floor is the DM-32UV's 0x700000)
++const hal_flash_map_t board_flash_map = {
++	.settings_addr = 0x711000u,
++	.settings_size = 0x008000u,	// 8 sectors
++	.journal_addr = 0x719000u,	// 2 sectors
++	.satellite_addr = CONFIG_SATELLITE_TLE ? 0x71B000u : 0u,
++	.satellite_size = CONFIG_SATELLITE_TLE ? 0x003000u : 0u,
++	.openfw_eeprom = 0x700000u,
++	.openfw_flash = 0x720000u,
++	.openfw_end = 0xE00000u,
++	.calibration_addr = 0,
++	.calibration_size = 0,
++	.native_addr = 0xF00000u,
++	.native_size = 0x100000u,
++};
++
++const board_t board = {
++	.name = "Baofeng DM-36",
++#include "../dm32/board_fields.h"
++};
+diff --git a/boards/dm36/board.mk b/boards/dm36/board.mk
+new file mode 100644
+index 0000000..ef728ec
+--- /dev/null
++++ b/boards/dm36/board.mk
+@@ -0,0 +1,10 @@
++# SPDX-License-Identifier: MIT
++# Copyright (c) 2026 The RadioFoundry Authors
++# Board wiring and layout: docs/spec/hardware-dm36.md.
++include boards/dm32/board.mk
++BOARD_DIRS := boards/dm36 $(BOARD_DIRS)
++MCU_DEFS += -DBOARD_EXTERNAL_DESCRIPTOR -DRADIO_TUNE_CLOSES_SPEAKER -DBOARD_NO_LR_KEYS -Iboards/dm36 -Iboards/dm32
++LDSCRIPT := boards/dm36/memory.ld
++# Preserve the 48 KiB stock bootloader (hardware-dm36.md 2).
++APP_BASE := 0x0300C000
++# The board flash map reserves 0xE00000..0xEFFFFF before the native codeplug (hardware-dm36.md 10.3).
+diff --git a/boards/dm36/board.toml b/boards/dm36/board.toml
+new file mode 100644
+index 0000000..c5ae6c2
+--- /dev/null
++++ b/boards/dm36/board.toml
+@@ -0,0 +1,111 @@
++# SPDX-License-Identifier: MIT
++# Copyright (c) 2026 The RadioFoundry Authors
++id = "dm36"
++name = "Baofeng DM-36"
++maker = "Baofeng"
++model = "DM-36"
++also = ["DM36UV", "DM36PRO", "DM36 PLUS", "DM36Ultra", "MD36UV", "AT36D", "GT36D"]
++kind = "handheld"
++order = 21
++
++[docs]
++hardware = "docs/spec/hardware-dm36.md"
++
++[hardware]
++bands = "136-174 / 400-470 MHz rated, UHF tuning to 480 MHz"
++power = "4.4 W VHF / 4.1 W UHF (FCC); the levels are the factory calibration's, checked on frequency at the lowest only"
++display = "2.0 inch 240x320 color, ST7789-class"
++# Shared renderer; bezel-safe insets remain unverified.
++gallery = "240x320i10x5"
++clock = { rtc = "backed", note = "RTC coin cell visible in the board photo; wiring unverified" }
++unconfirmed = { BT_PTT = "whether a Bluetooth module is fitted is not known (docs/spec/hardware-dm36.md)" }
++
++[status]
++level = "bring-up"
++summary = "Boot and debug link verified over the programming cable. Two-way FM and DMR voice checks are pending on this build."
++release = "testing"
++
++# The codec source is the handset backup. There is no release container.
++[flash]
++family = "serial-loader"
++keep_codec = false
++stock_versions = []
++backup = { stock = "none", rfoundry = "none", spi_size = 0x1000000 }
++notice = "Bring-up only; no release offered. First write requires owner supervision through the boot ROM stub, verified backups of both flashes, and a recovery plan. Preserve the bootloader; data flash writes only from 0x700000 (hardware-dm36.md 10.3). DMR voice uses the stock codec from a program flash read of the radio (hardware-dm36.md 2.1). Do not use the stock updater."
++
++[[flash.protect]]
++mem = "data"
++start = 0x000000
++end = 0x0C9000
++what = "radio-owned header and native codeplug pool, including factory calibration (hardware-dm36.md 10)"
++
++[[flash.protect]]
++mem = "data"
++start = 0x0C9000
++end = 0x149000
++what = "dense radio-owned data (hardware-dm36.md 10)"
++
++[[flash.protect]]
++mem = "data"
++start = 0x150000
++end = 0x176000
++what = "boot images (hardware-dm36.md 10)"
++
++[[flash.protect]]
++mem = "data"
++start = 0x180000
++end = 0x1FA000
++what = "radio-owned tables and fonts (hardware-dm36.md 10)"
++
++[[flash.protect]]
++mem = "data"
++start = 0x201000
++end = 0x27E000
++what = "radio-owned data and voice prompts (hardware-dm36.md 10)"
++
++[[flash.protect]]
++mem = "data"
++start = 0x6DC000
++end = 0x6E8000
++what = "sparse radio-owned sectors (hardware-dm36.md 10)"
++
++[flash.bootloader]
++keys = "PTT + SK1 (reported)"
++hold = ["ptt", "sk1"]
++steps = [
++    "With the owner supervising, verify complete program- and data-flash backups and the recovery procedure before any write.",
++    "Enter the SoC boot ROM and load the universal stub with this board profile; do not use the stock updater.",
++    "Confirm the target, image bounds and readback plan; write only the reviewed application at program offset 0xC000, preserving 0x0000-0xBFFF.",
++    "Keep data flash read-only. Read back and compare the application before attempting a supervised first boot.",
++]
++id = "BFUV36-V1"
++
++# The universal HR_C7000 stub's board profile: the radio's backup was read through it (hardware-dm36.md 2); no
++# data flash write test region until a writable area is established (hardware-dm36.md 10)
++[flash.stub]
++id = 7
++hold_power = false
++progmem = 0x100000
++tested = false
++# Read-only page-pool scan; the physical page can move (hardware-dm36.md 10.1).
++calibration = { area = 0xC9000, page_id = 2 }
++
++[codec]
++tool = "hrc7000_codec"
++profile = "dm36-020"
++sources = ["a program flash read of the radio"]
++
++[frame]
++shape = "handheld-tall"
++body = "#22252a"
++accent = "#e0a526"
++lens = [24, 34]
++
++[hil]
++display = "240x320x4"
++features = ["HOSTLINK", "DEBUGLINK"]
++no_features = ["USB", "GPS"]
++flash_jedec = ["852018"]
++calibration = true
++# Battery scale measured on one handset (hardware-dm36.md 9.4).
++battery_mv = [5500, 8800]
+diff --git a/boards/dm36/config.mk b/boards/dm36/config.mk
+new file mode 100644
+index 0000000..021d60c
+--- /dev/null
++++ b/boards/dm36/config.mk
+@@ -0,0 +1,16 @@
++# SPDX-License-Identifier: MIT
++# Copyright (c) 2026 The RadioFoundry Authors
++# USRP's 8 kHz 16-bit PCM (128 kbit/s plus headers) doesn't fit the 115200 baud host port, the radio's only IP link
++# (PPP, ppp.md 6): on the bench 81 of 180 frames of a call got out
++CONFIG_NET_USRP ?= n
++include boards/dm32/config.mk
++CONFIG_VIBRATE ?= n
++BOARD_NOT_WRITTEN += VIBRATE # the motor is held off at boot
++CONFIG_GPS ?= n
++BOARD_UNSUPPORTED += GPS # no GPS module in the photos or manual
++BOARD_UNSUPPORTED += GPS_SKY # no GPS receiver
++CONFIG_DMR_CONTROL_STATION ?= n
++BOARD_UNSUPPORTED += DMR_CONTROL_STATION # control station mode is the USB network adapter's; no USB data port
++BOARD_NOT_WRITTEN += NET_USRP # USRP needs 155 kbit/s (mu-law 91); the 115200 baud PPP link carried 72 kbit/s
++CONFIG_VOX ?= n
++BOARD_NOT_WRITTEN += VOX # the microphone path follows the mode here (pins.h BOARD_PATH_PIN_BY_MODE): not checked
+diff --git a/boards/dm36/freertos_board.h b/boards/dm36/freertos_board.h
+new file mode 100644
+index 0000000..296732e
+--- /dev/null
++++ b/boards/dm36/freertos_board.h
+@@ -0,0 +1,5 @@
++// SPDX-License-Identifier: MIT
++// Copyright (c) 2026 The RadioFoundry Authors
++// Copyright (c) 2026 OE4JHW (EasyDV)
++// The DM-32UV's heap and task stacks: the same sources and the same side menu
++#include "../dm32/freertos_board.h"
+diff --git a/boards/dm36/io_init.h b/boards/dm36/io_init.h
+new file mode 100644
+index 0000000..8cd6add
+--- /dev/null
++++ b/boards/dm36/io_init.h
+@@ -0,0 +1,24 @@
++// SPDX-License-Identifier: MIT
++// Copyright (c) 2026 The RadioFoundry Authors
++#ifndef BOARD_IO_INIT_H
++#define BOARD_IO_INIT_H
++
++// hardware-dm36.md 4.1: latch output levels before applying the final directions.
++static void board_io_init(void)
++{
++	IO_DIPLEX1 = 0xFFEFFE07u;
++	hrc_pin_out(0x19, false);
++	hrc_pin_out(0x1A, false);
++	hrc_pin_out(0x1D, true);
++	hrc_pin_out(0x38, false);
++	hrc_pin_out(0x39, true);
++	hrc_pin_out(0x3D, true);
++	hrc_pin_out(0x52, false);
++	hrc_pin_in(0x25);
++	hrc_pin_in(0x29);
++	hrc_pin_in(0x36);
++	REG32(GPIOA_BASE + GPIO_DDR) = 0x270604E0u;
++	REG32(GPIOB_BASE + GPIO_DDR) = 0x23A1D11Fu;	// keep the module enable and keypad backlight driven low
++	REG32(GPIOC_BASE + GPIO_DDR) = 0x00047FC4u;
++}
++#endif
+diff --git a/boards/dm36/memory.ld b/boards/dm36/memory.ld
+new file mode 100644
+index 0000000..d06b7d1
+--- /dev/null
++++ b/boards/dm36/memory.ld
+@@ -0,0 +1,47 @@
++/* SPDX-License-Identifier: MIT */
++/* Copyright (c) 2026 The RadioFoundry Authors */
++/* Copyright (c) 2026 OE4JHW (EasyDV) */
++/* Baofeng DM-36: the DM-32UV's layout (below), with this radio's codec table window (hardware-dm36.md 2.1): the tables
++ * load at 0x18000EFC..0x18003E74 (NRFB.01.020) or 0x18000F8C..0x18003F04 (NRFB.01.026). The modem SRAM above them
++ * holds the replay and the UI's scratch as on the DM-32UV: the same HR_C7000.
++ *
++ * Baofeng DM-32UV, HR_C7000 (CK803S), application behind the Baofeng bootloader (docs/spec/hardware-dm32.md 2).
++ *
++ * Program flash (XIP, 1 MB at 0x03000000): bootloader 0x03000000..0x0300C000 (never written), the application from
++ * 0x0300C000 (board.mk APP_BASE), the codec slot 0x030E8000..0x03100000 (docs/spec/codec-dm32.md "Recommended
++ * hosting": the stock codec code and tables are merged there on the user's machine; never linked into).
++ *
++ * SRAM (288 KB at 0x10000): RadioFoundry's region from 0x10000, and at the top the codec window 0x43A00..0x58000 (83,456 B, the
++ * 049 code). The modem SRAM window the codec's tables are copied to, 0x18000E48..0x18003E38, is reserved (046 puts its
++ * tables lowest, the 049 NRF and fanti builds 8 bytes above 049, the NRFB 050 build 16 bytes above NRF; codec-dm32.md).
++ *
++ * The layout is the platform's (platform/hrc7000/common.ld). */
++
++__codec_slot = 0x030E8000;
++__codec_slot_end = 0x03100000;
++/* The codec window (platform/hrc7000/codec_slot.h: the slot's code runs at its start; the size is the largest code
++ * among the board's codec maps; tools/boards.py reads these symbols for the codec tools) and the modem SRAM table
++ * window, the union of the builds' stock table addresses */
++__codec_run_lo = 0x00043A00;
++__codec_run_hi = 0x00058000;
++__codec_tab_lo = 0x18000E48;
++__codec_tab_hi = 0x18003F04;
++
++MEMORY
++{
++	FLASH  (rx)  : ORIGIN = __app_start, LENGTH = __codec_slot - __app_start
++	RAM    (rwx) : ORIGIN = 0x00010000, LENGTH = __codec_run_lo - 0x00010000	/* up to the codec window */
++	DMR_REPLAY (rw) : ORIGIN = 0x18005000, LENGTH = 0x2EF0	/* modem AHB SRAM, below the retained crash area */
++}
++
++INCLUDE common.ld
++
++SECTIONS
++{
++	.dmr_replay (NOLOAD) : { *(.dmr_replay) } > DMR_REPLAY
++	.ui_recent (NOLOAD) : { *(.ui_recent) } > DMR_REPLAY
++	.ysf_wiresx (NOLOAD) : { *(.ysf_wiresx) } > DMR_REPLAY
++	.ui_zone_work (NOLOAD) : { *(.ui_zone_work) } > DMR_REPLAY
++	ASSERT(ORIGIN(DMR_REPLAY) >= __codec_tab_hi, "replay RAM overlaps the codec tables")
++	ASSERT(ORIGIN(DMR_REPLAY) + LENGTH(DMR_REPLAY) <= 0x18007EF0, "replay RAM overlaps the crash area")
++}
+diff --git a/boards/dm36/pins.h b/boards/dm36/pins.h
+new file mode 100644
+index 0000000..0bfe4f2
+--- /dev/null
++++ b/boards/dm36/pins.h
+@@ -0,0 +1,71 @@
++// SPDX-License-Identifier: MIT
++// Copyright (c) 2026 The RadioFoundry Authors
++// Shared assignments: docs/spec/hardware-dm36.md 4. Unresolved nets stay unused.
++#ifndef DM36_PINS_H
++#define DM36_PINS_H
++#include "../dm32/pins.h"
++
++// Copyright (c) 2026 OE4JHW (EasyDV): the end of what the firmware writes in the data flash (hardware-dm36.md 10.3)
++#define BOARD_FLASH_WRITE_END	0xE00000u
++
++// The keypad on the shared matrix (hardware-dm36.md 5.2): [row 0x47..0x4B][column 0x31..0x34]; no Left/Right keys,
++// no keys on the fifth row
++#define BOARD_KEY_MAP { \
++	KEY_STAR, KEY_3, KEY_2, KEY_1, \
++	KEY_0, KEY_6, KEY_5, KEY_4, \
++	KEY_HASH, KEY_9, KEY_8, KEY_7, \
++	KEY_GREEN, KEY_UP, KEY_DOWN, KEY_RED, \
++	KEYMATRIX_NONE, KEYMATRIX_NONE, KEYMATRIX_NONE, KEYMATRIX_NONE, \
++}
++
++// The side keys on their own inputs, low when pressed (hardware-dm36.md 5.2): SK1 is the boot key on 0x29; SK2 the
++// other direct input, 0x25 (0x28 is the keypad backlight). io_init.h makes both inputs
++#define PIN_SK1                  0x29u
++#define PIN_SK2                  0x25u
++
++// On the DM-36, PTB15 is high during a tone and low for direct FM receive (hardware-dm36.md 9.1).
++// PTB14 follows the mode: low for FM, high for DMR. A key beep played loud static on the handset speaker
++// unless the FD6818 output was muted before the tone and kept muted until the squelch opened.
++#undef SPK_SOURCE_FD6818
++#define SPK_SOURCE_FD6818        0
++#define BOARD_PATH_PIN_BY_MODE   1
++#define BOARD_AFSK_AMP_PER_LEVEL 55u // retain the DM-36 level with its mode-selected microphone path
++#define BOARD_FM_AF_GATED        1
++
++// DMR key-up: the PA comes up from its own drive without a boost, from one drive write (hardware-dm36.md 8.3).
++// At the lowest UHF power setting the SDR measured 0.4 dB overshoot, up 0.86 ms before the first symbol, where the
++// shared boost gave 7.9 dB. VHF not measured yet
++#define BOARD_KEYUP_VHF          1, 900
++#define BOARD_KEYUP_UHF          1, 900
++// The five power levels: steps of the calibration's nine. Not set with a wattmeter (hardware-dm36.md 8), so the PA
++// keys up and down at once, without the levels in watts and the ramps of power_levels.h
++#define BOARD_POWER_CAL_STEPS    { 0, 1, 4, 6, 8 }
++
++// Set-up B with the DM-36's DMR level into the HR_C7000 (0x48 = B2F8) and its air band entry
++// (drivers/rf/fd6818/fd6818_setup_b.c)
++#define BOARD_FD6818_VARIANT_B   fd6818_variant_b_dmr_b2f8
++
++// shortcut: this handset's K = 774 gives 103 raw per volt; read factory K when another handset needs a different scale.
++#undef BAT_RAW_PER_10V
++#define BAT_RAW_PER_10V          1030u
++
++// The volume/power knob on ADC0 (hardware-dm36.md 9.5): its raw reading at 0, 1/8, ... 8/8 of the travel, from a
++// two-slope (audio) taper fitted by least squares to 18 even sweeps of the DM-36 potentiometer: the knee at
++// 51.8 % of travel and raw 118, the top 676. The top point is a little under it so the end always reads 100 %
++#define KNOB_CURVE { 0, 29, 57, 86, 114, 243, 387, 532, 672 }
++
++#undef PIN_GPS_RXD
++#undef PIN_GPS_POWER
++#undef GPS_POWER_ON_LEVEL
++// The broadcast receiver on the inherited PIN_BCAST_SDA / PIN_BCAST_SCL (0x19 / 0x1A), its enable on PTA29, low = on
++// (hardware-dm36.md 4, 9.6)
++#define PIN_BCAST_EN             0x1Du
++#define BCAST_EN_ON_LEVEL        false
++#define PIN_BT_ENABLE           0x30 // high enabled; held low at boot
++
++// Board hooks keep the shared implementation independent of radio identity.
++#define BOARD_IO_HEADER "io_init.h"
++#define BOARD_VOLUME_HEADER "volume.h"
++// The control nets have known initial states, but their electrical functions remain unverified.
++// Battery ADC2/scaling, JTAG and RTC wiring remain unverified (sections 1 and 9.3).
++#endif
+diff --git a/boards/dm36/tests/host.mk b/boards/dm36/tests/host.mk
+new file mode 100644
+index 0000000..7de737e
+--- /dev/null
++++ b/boards/dm36/tests/host.mk
+@@ -0,0 +1,35 @@
++# SPDX-License-Identifier: MIT
++# Copyright (c) 2026 The RadioFoundry Authors
++HERE := $(dir $(lastword $(MAKEFILE_LIST)))
++TESTS += txBandsTest
++txBandsTest: $(HERE)txBandsTest.c $(HERE)../bands.h $(HERE)../pins.h $(HERE)../../dm32/pins.h $(ROOT)/hal/board.h fuzz.h
++	$(CC) $(CFLAGS) -I$(ROOT)/hal -I. -o $@ $<
++run-boards:: txBandsTest
++	./txBandsTest
++
++TESTS += preflashTest
++preflashTest: $(HERE)preflashTest.c $(HERE)../io_init.h $(HERE)../volume.h $(HERE)../pins.h $(ROOT)/drivers/input/quadrature/quadrature.c fuzz.h
++	$(CC) $(CFLAGS) -I$(dir $<).. -I. -I$(ROOT)/hal -o $@ $< $(ROOT)/drivers/input/quadrature/quadrature.c
++run-boards:: preflashTest
++	./preflashTest
++
++# LTO drops unused board hardware before the host sanitizers register its globals.
++# Linux Clang can use its own linker when the system linker lacks the LLVM plugin.
++DM36_TEST_LD := $(if $(and $(findstring clang,$(CC)),$(filter Linux,$(shell uname -s)),$(shell command -v ld.lld)),-fuse-ld=lld)
++TESTS += receiveControlTest
++receiveControlTest: $(HERE)receiveControlTest.c $(HERE)../../dm32/power_dm32.c $(HERE)../../dm32/radio_dm32.c \
++		$(HERE)../../dm32/audio_route.h $(HERE)../pins.h $(HERE)../volume.h
++	$(CC) $(CFLAGS) -U__attribute__ -O2 -flto $(DM36_TEST_LD) \
++		-I$(dir $<).. -I$(ROOT)/boards/dm32 -I$(ROOT)/hal -I$(ROOT)/platform/hrc7000 -o $@ $(wordlist 1,2,$^)
++run-boards:: receiveControlTest
++	./receiveControlTest
++
++# Copyright (c) 2026 OE4JHW (EasyDV)
++# The side menu without P1 / P2: the channel knob steps the channel, a heard station's volume and, under the PTT, the
++# mic gain; the hints name the knob
++DM36_SIDE := --geom 240x320i10x5 --map M --scale 1 --out /dev/null --script
++run-boards:: uiSideSimDm36
++	./uiSideSimDm36 $(DM36_SIDE) "expect:shows=KNOB_CHAN enc+ expect:shows=CH4 enc- expect:shows=CH3 \
++		rx:2620001,262,g,OE4JHW_Hans wait:200 expect:shows=KNOB_VOLUME enc+ enc+ wait:100 expect:shows=+6_dB rxend wait:300 \
++		pttdown wait:200 expect:shows=KNOB_MIC_GAIN enc+ expect:toast=MIC_GAIN_DMR_6 enc- enc- expect:toast=MIC_GAIN_DMR_4 pttup"
++	./uiSideSimDm36 $(DM36_SIDE) "down expect:hides=P1/P2"
+diff --git a/boards/dm36/tests/preflashTest.c b/boards/dm36/tests/preflashTest.c
+new file mode 100644
+index 0000000..eb6a836
+--- /dev/null
++++ b/boards/dm36/tests/preflashTest.c
+@@ -0,0 +1,75 @@
++// SPDX-License-Identifier: MIT
++// Copyright (c) 2026 The RadioFoundry Authors
++#include <assert.h>
++#include <stdbool.h>
++#include <stdint.h>
++#include <stdio.h>
++#include "fuzz.h"
++#include "input/quadrature/quadrature.h"
++#include "../pins.h"
++
++static uint32_t mux, ddr[3], levels[3], outs[3], ins[3];
++#define IO_DIPLEX1 mux
++#define GPIOA_BASE 0
++#define GPIOB_BASE 1
++#define GPIOC_BASE 2
++#define GPIO_DDR 0
++#define REG32(a) ddr[a]
++static void hrc_pin_out(uint8_t pin, bool on)
++{
++	uint32_t bit = 1u << (pin % 32);
++	outs[pin / 32] |= bit;
++	ddr[pin / 32] |= bit;
++	levels[pin / 32] = (levels[pin / 32] & ~bit) | (on ? bit : 0);
++}
++static void hrc_pin_in(uint8_t pin)
++{
++	ins[pin / 32] |= 1u << (pin % 32);
++	ddr[pin / 32] &= ~(1u << (pin % 32));
++}
++#include BOARD_IO_HEADER
++#include BOARD_VOLUME_HEADER
++
++int main(void)
++{
++	fuzz_t f;
++	fuzz_init(&f, 0x3621);
++	for (long n = 0; n < fuzz_iters(1000); n++) {
++		mux = fuzz_next(&f);
++		for (unsigned i = 0; i < 3; i++) {
++			ddr[i] = fuzz_next(&f);
++			levels[i] = fuzz_next(&f);
++			outs[i] = ins[i] = 0;
++		}
++		// Shared initialization drives both low before the board applies its final directions.
++		hrc_pin_out(PIN_BT_ENABLE, false);
++		hrc_pin_out(PIN_KEY_BACKLIGHT, false);
++		uint32_t held_low = outs[1];
++		board_io_init();
++		assert((ddr[1] & held_low) == held_low && (levels[1] & held_low) == 0);
++		assert(mux == 0xFFEFFE07u);
++		assert(ddr[0] == 0x270604E0u && ddr[1] == 0x23A1D11Fu && ddr[2] == 0x00047FC4u);
++		assert(outs[0] == 0x26000000u && outs[1] == (0x23000000u | held_low) && outs[2] == 0x40000u);
++		assert((levels[0] & outs[0]) == 0x20000000u);
++		assert((levels[1] & outs[1]) == 0x22000000u);
++		assert((levels[2] & outs[2]) == 0);
++		assert(ins[0] == 0 && ins[1] == 0x00400220u && ins[2] == 0);
++	}
++	assert(board_volume_fm(0, false) == board_volume_fm(1, false));	// the amplifier gate mutes step 0
++	for (unsigned step = 1; step <= RADIO_VOLUME_MAX; step++) {
++		assert(board_volume_fm(step, false) == 0xB031u + 0x40u * (step - 1u));
++	}
++	assert(board_volume_fm(255, false) == 0xB3F1);
++	assert(board_volume_fm(0, true) == 0xB281);
++	assert(board_volume_fm(1, true) == 0xB281);
++	assert(board_volume_fm(8, true) == 0xB287);
++	assert(board_volume_fm(255, true) == 0xB28F);
++	quad_dec_t q;
++	quad_init(&q, 2, QUAD_REST_EQUAL, QUAD_AB(0, 0));
++	assert(quad_sample(&q, QUAD_AB(0, 1)) == 0); // B leads A
++	assert(quad_sample(&q, QUAD_AB(1, 1)) == 1);
++	assert(quad_sample(&q, QUAD_AB(0, 1)) == 0); // A leads B
++	assert(quad_sample(&q, QUAD_AB(0, 0)) == -1);
++	printf("preflashTest: %ld seeded pin states, the volume steps and encoder directions passed\n", fuzz_iters(1000));
++	return 0;
++}
+diff --git a/boards/dm36/tests/receiveControlTest.c b/boards/dm36/tests/receiveControlTest.c
+new file mode 100644
+index 0000000..34ebc90
+--- /dev/null
++++ b/boards/dm36/tests/receiveControlTest.c
+@@ -0,0 +1,134 @@
++// SPDX-License-Identifier: MIT
++// Copyright (c) 2026 The RadioFoundry Authors
++// Run the board's mode switch with a beep completion injected immediately after the RF table writes register 0x47.
++#include <assert.h>
++#include <stdio.h>
++#include "platform.h"
++#include "dm32.h"
++
++static uint32_t irq_save(void) { return 0; }
++static void irq_restore(uint32_t s) { (void)s; }
++static uint32_t dac;
++#define hrc_irq_save irq_save
++#define hrc_irq_restore irq_restore
++#undef DAC_DATA_B
++#define DAC_DATA_B dac
++#include "../../dm32/radio_dm32.c"
++
++static uint16_t af, adc;
++static uint32_t regs[64];
++static bool end_beep, amplifier;
++
++void fd6818_set_mode(fd6818_t *dev, fd6818_mode_t next)
++{
++	uint16_t table_af = next == FD6818_MODE_DMR ? 0x6943 : 0x6042;
++	af = table_af;
++	if (end_beep) {
++		assert(pcm_on);
++		dm32_speaker_pcm(false);
++		assert(af == table_af);
++	}
++}
++
++void fd6818_af_mute(fd6818_t *dev, bool mute) { af = mute ? 0x6042 : 0x6142; }
++void fd6818_write(fd6818_t *dev, uint8_t reg, uint16_t val)
++{
++	if (rf_b && reg == FD_REG_RX_GATE) {
++		assert(val == FD_RX_GATE_OPEN || val == FD_RX_GATE_CLOSED);
++		return;
++	}
++	assert(reg == 0x48 || (rf_b && (reg == FD_REG_CSS_A || reg == FD_REG_CSS_B)));
++}
++void fd6818_rx_sleep(fd6818_t *dev, bool sleep, fd6818_mode_t m) {}
++void hrc7000_fm_idle(hrc7000_t *d) {}
++void hrc7000_dmr_enter(hrc7000_t *d, uint32_t bias, uint8_t gain) {}
++void hrc7000_audio_bits(hrc7000_t *d, uint32_t set, uint32_t clear) {}
++void hrc_audio_pcm_ring(hrc7000_t *d, bool on) {}
++uint8_t hrc_audio_pcm_mic_level(void) { return 0; }
++void hrc_pin_write(uint8_t pin, bool level) { if (pin == PIN_AMP_EN) amplifier = level; }
++void hrc_dac_b_power(bool on) {}
++void hrc_dmr_enter(void) {}
++void hrc_dmr_leave(void) {}
++void hrc_rfburst_disarm(void) {}
++bool hrc_rfburst_armed(void) { return false; }
++uint8_t bf_cal_tx_center(void) { return 128; }
++uint16_t bf_cal_modcal(uint32_t hz) { return 0; }
++
++void hrc_adc_init(void) {}
++void hrc_pin_in(uint8_t pin) {}
++void hrc_pin_out(uint8_t pin, bool on) {}
++uint32_t hal_millis(void) { return 0; }
++uint16_t hrc_adc_read(uint8_t ch) { assert(ch == KNOB_ADC_CH); return adc; }
++
++static void test_mode_change(void)
++{
++	modem.regs = regs;
++	fd.bus = &fd_bus.bus;
++	rx_audio = true;
++	set_mode(RADIO_MODE_DMR);
++	set_mode(RADIO_MODE_FM);
++	rf_b = true;	// the newer section keeps its start-up gain
++	dm32_speaker_pcm(true);
++	assert(af == 0x6042);
++	end_beep = true;
++	set_mode(RADIO_MODE_DMR);
++	end_beep = false;
++	assert(!pcm_on && af == 0x6943);
++	dm32_speaker_pcm(true);
++	dm32_speaker_pcm(false);
++	assert(af == 0x6943);
++	dm32_speaker_pcm(true);
++	end_beep = true;
++	set_mode(RADIO_MODE_FM);
++	end_beep = false;
++	assert(!pcm_on && af == 0x6042);
++	dm32_speaker_pcm(true);
++	dm32_speaker_pcm(false);
++	assert(af == 0x6142);
++}
++
++static void test_aprs_receive_mute(void)
++{
++	for (unsigned muted = 0; muted < 2; muted++) {
++		vol_muted = muted;
++		audio(true);
++		assert(amplifier == !muted);
++		aprs_listen_route(true);
++		assert(amplifier == !muted && af == 0x6142);
++		aprs_listen_route(false);
++		assert(amplifier == !muted && af == 0x6142);
++	}
++	audio(false);
++	aprs_listen_route(true);
++	assert(!amplifier && af == 0x6142);
++	aprs_listen_route(false);
++	assert(!amplifier && af == 0x6042);
++}
++
++static void test_volume_knob(void)
++{
++	// Endpoints, calibration knots, interpolation on both slopes, and saturation above the last knot.
++	static const struct { uint16_t raw; int percent; } points[] = {
++		{ 0, 0 }, { 29, 12 }, { 43, 18 }, { 57, 25 }, { 86, 37 }, { 114, 50 }, { 178, 56 },
++		{ 243, 62 }, { 387, 75 }, { 459, 81 }, { 532, 87 }, { 671, 99 }, { 672, 100 }, { 1023, 100 },
++	};
++	for (unsigned i = 0; i < sizeof(points) / sizeof(points[0]); i++) {
++		adc = points[i].raw;
++		assert(board_power.volume() == points[i].percent);
++	}
++	int previous = 0;
++	for (adc = 0; adc <= 1023; adc++) {
++		int now = board_power.volume();
++		assert(now >= previous && now <= previous + 1 && now <= 100);
++		previous = now;
++	}
++}
++
++int main(void)
++{
++	test_mode_change();
++	test_aprs_receive_mute();
++	test_volume_knob();
++	puts("receiveControlTest: mode change, APRS receive mute and volume knob passed");
++	return 0;
++}
+diff --git a/boards/dm36/tests/txBandsTest.c b/boards/dm36/tests/txBandsTest.c
+new file mode 100644
+index 0000000..23b5409
+--- /dev/null
++++ b/boards/dm36/tests/txBandsTest.c
+@@ -0,0 +1,60 @@
++// SPDX-License-Identifier: MIT
++// Copyright (c) 2026 The RadioFoundry Authors
++#include <assert.h>
++#include <stdio.h>
++#include "board.h"
++#include "fuzz.h"
++#include "../pins.h"
++#if defined(PIN_GPS_POWER) || defined(PIN_GPS_RXD)
++#error "Unresolved board nets must not inherit peripheral assignments"
++#endif
++_Static_assert(PIN_BCAST_SDA == 0x19 && PIN_BCAST_SCL == 0x1A, "Broadcast receiver bus");
++_Static_assert(PIN_BCAST_EN == 0x1D && !BCAST_EN_ON_LEVEL, "Broadcast receiver enable, low = on");
++_Static_assert(PIN_BT_ENABLE == 0x30, "Bluetooth enable");
++_Static_assert(PIN_ENC_A == 0x27 && PIN_ENC_B == 0x26, "Channel encoder inputs");
++_Static_assert(PIN_LCD_RESET == 0x42 && PIN_LCD_RD == 0x46 && PIN_KEY_ROW0 == 0x47, "Shared LCD bus");
++#define CONFIG_FM 1
++#define CONFIG_AM_RX 1
++#define CONFIG_BCAST_FM 1
++#define CONFIG_RX_EXT 1
++#include "../bands.h"
++static bool rx_ext_on;
++const board_t board = {
++	.bands = bands, .band_count = sizeof bands / sizeof bands[0],
++	.rx_ext_count = 3, .rx_ext_on = &rx_ext_on,
++};
++// Transmit only inside the two rated bands (hardware-dm36.md 8), edges included; never in the receive-only bands
++static bool rated(uint32_t hz)
++{
++	return (hz >= 136000000u && hz <= 174000000u) || (hz >= 400000000u && hz <= 480000000u);
++}
++
++int main(void)
++{
++	fuzz_t f;
++	fuzz_init(&f, 0x36);
++	unsigned checks = 0;
++	for (unsigned ext = 0; ext < 2; ext++) {
++		board_rx_ext_set(ext != 0);
++		for (unsigned i = 0; i < board.band_count; i++) {
++			assert(bands[i].tx == rated(bands[i].lo_hz / 2 + bands[i].hi_hz / 2));	// an edge can be shared
++			const uint32_t edge[] = { bands[i].lo_hz - 1, bands[i].lo_hz, bands[i].hi_hz, bands[i].hi_hz + 1 };
++			for (unsigned j = 0; j < sizeof edge / sizeof edge[0]; j++) {
++				assert(board_in_band(edge[j], true) == rated(edge[j]));
++				assert((board_tx_band(edge[j]) >= 0) == rated(edge[j]));
++				checks += 2;
++			}
++		}
++		assert(board_in_band(146520000, true) && board_in_band(446000000, true));
++		assert(!board_in_band(121500000, true) && !board_in_band(98000000, true));
++		assert(!board_in_band(0, true) && !board_in_band(UINT32_MAX, true));
++		for (long i = 0; i < fuzz_iters(10000); i++) {
++			uint32_t hz = fuzz_next(&f);
++			assert(board_in_band(hz, true) == rated(hz));
++			assert((board_tx_band(hz) >= 0) == rated(hz));
++			checks += 2;
++		}
++	}
++	printf("txBandsTest: %u TX checks plus edge assertions passed\n", checks);
++	return 0;
++}
+diff --git a/boards/dm36/volume.h b/boards/dm36/volume.h
+new file mode 100644
+index 0000000..c1e503a
+--- /dev/null
++++ b/boards/dm36/volume.h
+@@ -0,0 +1,18 @@
++// SPDX-License-Identifier: MIT
++// Copyright (c) 2026 The RadioFoundry Authors
++#ifndef BOARD_VOLUME_H
++#define BOARD_VOLUME_H
++#include "radio/radio.h"	// RADIO_VOLUME_MAX
++
++// The speaker uses fine gain at DAC 1 for quiet low steps. APRS keeps the DAC curve its decoder was tuned on.
++static uint16_t board_volume_fm(unsigned step, bool aprs)
++{
++	unsigned s = step > RADIO_VOLUME_MAX ? RADIO_VOLUME_MAX : step;
++	unsigned index = s == 0 ? 0 : s - 1u;	// the amplifier gate mutes step 0
++	if (aprs) {
++		return (uint16_t)(0xB281u + index * 14u / (RADIO_VOLUME_MAX - 1u));
++	}
++	// Hold the DAC at 1 and advance the measured AF fine gain (bits 9:4) from 3 to 63.
++	return (uint16_t)(0xB001u | ((3u + 4u * index) << 4));
++}
++#endif
+diff --git a/core/position/position.c b/core/position/position.c
+index 666aa0f..4076ed4 100644
+--- a/core/position/position.c
++++ b/core/position/position.c
+@@ -331,6 +331,7 @@ void position_clock_tick(uint32_t now_ms)
+ 	(void)hal_rtc_set(s);
+ }
+ 
++#if CONFIG_GPS
+ // What a GPS said at heard_ms
+ static void clock_gps(uint32_t date, uint32_t hms, uint32_t heard_ms)
+ {
+@@ -344,6 +345,7 @@ static void clock_gps(uint32_t date, uint32_t hms, uint32_t heard_ms)
+ 	}
+ 	p.clock.from = POSITION_CLOCK_GPS;
+ }
++#endif
+ 
+ static void clock_fields(uint32_t s, uint32_t *date_ddmmyy, uint32_t *utc_hms)
+ {
+diff --git a/core/radio/radio_sm.c b/core/radio/radio_sm.c
+index 2178023..f7a1235 100644
+--- a/core/radio/radio_sm.c
++++ b/core/radio/radio_sm.c
+@@ -1138,6 +1138,9 @@ static bool tune(radio_sm_t *sm, uint32_t now_ms)
+ 	cw_cancel(sm);		// the repeater's ID: the board is set up for the channel below
+ #endif
+ 	end_reception(sm, now_ms);
++#ifdef RADIO_TUNE_CLOSES_SPEAKER
++	outputs(sm);		// the speaker closes before the receiver leaves the channel (a gated FM audio path, boards/dm36)
++#endif
+ #if CONFIG_AM_RX
+ 	sm->view.vfo_am = sm->view.vfo && (sm->vfo_am_mask & (1u << sm->view.vfo_index));
+ 	if (sm->view.vfo)
+diff --git a/core/ui/ui_app.c b/core/ui/ui_app.c
+index 0891015..6323fd4 100644
+--- a/core/ui/ui_app.c
++++ b/core/ui/ui_app.c
+@@ -3320,6 +3320,14 @@ void ui_app_key(const input_event_t *ev)
+ 			ui_side_tx_mic(view, ev->action == ACT_NAV_RIGHT ? 1 : -1);
+ 		return;
+ 	}
++#ifdef BOARD_NO_LR_KEYS
++	// No P1 / P2 on this radio (boards/dm36): the channel knob under the PTT, a detent a step
++	if (ptt_held && view->state == RS_TX && ev->action == ACT_ENC_STEP && ui_side_on(view)) {
++		for (int n = ev->value < 0 ? -ev->value : ev->value; n > 0; n--)
++			ui_side_tx_mic(view, ev->value > 0 ? 1 : -1);
++		return;
++	}
++#endif
+ #endif
+ 	if ((ev->gesture == GESTURE_PRESS || ev->gesture == GESTURE_LONG)
+ #if CONFIG_CW
+diff --git a/core/ui/ui_side.c b/core/ui/ui_side.c
+index 3a9a7d7..145bc9c 100644
+--- a/core/ui/ui_side.c
++++ b/core/ui/ui_side.c
+@@ -3664,7 +3664,13 @@ static void draw_stations_vol(int y)
+ 	text_right(s, w - 4, y + 4, t, C_GR);
+ 	y += s->h + 8;
+ 	if (station_count() == 0) {
+-		static const char *const how[] = { "NO STATION YET.", "P1 / P2 WHILE ONE", "IS HEARD MAKES IT", "QUIETER OR LOUDER" };
++		static const char *const how[] = { "NO STATION YET.",
++#ifdef BOARD_NO_LR_KEYS
++			"KNOB WHILE ONE",
++#else
++			"P1 / P2 WHILE ONE",
++#endif
++			 "IS HEARD MAKES IT", "QUIETER OR LOUDER" };
+ 		for (int i = 0; i < 4; i++)
+ 			gfx_text(s, BOX_X + 4, y + 6 + i * (s->h + 6), how[i], C_GR);
+ 		return;
+@@ -3745,7 +3751,7 @@ static void draw_hint(const radio_view_t *v, int y, int h)
+ 	field_t fl = field();
+ 	if (v->state == RS_TX) {
+ 		l = "ON AIR";
+-		r = mode_nav(v->ch.mode) < SIDE_MODES ? "P1/P2 MIC GAIN" : "";
++		r = mode_nav(v->ch.mode) < SIDE_MODES ? SIDE_LR " MIC GAIN" : "";
+ 	} else if (ui_st.locked) {
+ 		l = "LOCKED";
+ 		r = "HOLD * OPENS";
+@@ -3767,13 +3773,13 @@ static void draw_hint(const radio_view_t *v, int y, int h)
+ 		l = "OK OPENS";
+ 		r = "BACK";
+ 	} else if (own_page()) {
+-		l = sd.page == 2 ? station_count() != 0 ? "OK DELETES" : "" : sd.test ? "SPEAK NOW" : "1-9 OR P1/P2";
++		l = sd.page == 2 ? station_count() != 0 ? "OK DELETES" : "" : sd.test ? "SPEAK NOW" : "1-9 OR " SIDE_LR;
+ 		r = sd.test ? "OK STOPS" : "BACK";
+ 	} else if (sd.keys) {
+-		l = key_fixed(sd.cur) ? "FIXED" : "P1/P2 CHANGE";
++		l = key_fixed(sd.cur) ? "FIXED" : SIDE_LR " CHANGE";
+ 		r = "BACK";
+ 	} else if (sd.nav == NAV_SETUP) {
+-		l = fl == F_IDS || fl == F_KEYS || fl == F_MIC || fl == F_VOL || fl == F_MENU || fl == F_MORE ? "OK OPENS" : fl == F_HINTS || fl == F_MDC ? "OK OR P1/P2" : "TYPE OR P1/P2";
++		l = fl == F_IDS || fl == F_KEYS || fl == F_MIC || fl == F_VOL || fl == F_MENU || fl == F_MORE ? "OK OPENS" : fl == F_HINTS || fl == F_MDC ? "OK OR " SIDE_LR : "TYPE OR " SIDE_LR;
+ 		r = "BACK";
+ 	} else if (fl == F_STATION) {
+ 		l = "OK TUNES";
+@@ -3782,10 +3788,10 @@ static void draw_hint(const radio_view_t *v, int y, int h)
+ 		l = "TYPE FREQ";
+ 		r = "HOLD: SAVE";
+ 	} else if (station_keys(v)) {
+-		l = "P1/P2 VOLUME";
++		l = SIDE_LR " VOLUME";
+ 		r = "* QUICK";
+ 	} else if (sd.cur == 0) {
+-		l = v->vfo ? "TYPE FREQ" : "P1/P2 CHAN";
++		l = v->vfo ? "TYPE FREQ" : SIDE_LR " CHAN";
+ 		r = "* QUICK";
+ 	}
+ 	int w = gfx_width();
+diff --git a/core/ui/ui_side.h b/core/ui/ui_side.h
+index b88b811..de1f4b7 100644
+--- a/core/ui/ui_side.h
++++ b/core/ui/ui_side.h
+@@ -15,6 +15,15 @@
+ #if CONFIG_SIDE_MENU
+ // What the radio forgets when it is switched off, kept in the codeplug's settings area. Little endian, packed by hand
+ #define SIDE_MODES	7
++// The keys that step a value, as the hints name them: P1 / P2, the arrows left and right of the 4-way key, or the
++// channel knob on a radio without those arrows (BOARD_NO_LR_KEYS, boards/dm36)
++#ifdef BOARD_NO_LR_KEYS
++#define SIDE_LR		"KNOB"
++#define SIDE_NO_LR	1
++#else
++#define SIDE_LR		"P1/P2"
++#define SIDE_NO_LR	0
++#endif
+ #define SIDE_KV_KEY	0x7E01u		// VFO A; VFO B the next
+ #define SIDE_KV_VERSION	1u
+ #define SIDE_KV_OLD	(2u + SIDE_MODES * 8u + 12u + 12u + 10u + 24u)	// up to 0.5: without the channel
+diff --git a/core/ui/ui_side_sat.c b/core/ui/ui_side_sat.c
+index a4cdba6..adf1052 100644
+--- a/core/ui/ui_side_sat.c
++++ b/core/ui/ui_side_sat.c
+@@ -650,7 +650,7 @@ static void track_draw(void)
+ 		pass_draw(foot, &sky);
+ 	}
+ 	sb_init(&b, txt, sizeof txt);
+-	sb_str(&b, arm ? "SQUELCH " : "P1/P2 SQUELCH ");
++	sb_str(&b, arm ? "SQUELCH " : SIDE_LR " SQUELCH ");
+ 	sb_u32(&b, v->squelch, 1);
+ 	sb_str(&b, arm ? "  HOLD OK: ARM" : "  BACK");
+ 	bottom(txt);
+@@ -990,7 +990,7 @@ static void utc_draw(void)
+ 	gfx_text(t, 4, y, "UTC, NOT YOUR LOCAL TIME.", C_WH);
+ 	gfx_text(t, 4, y + t->h + 4, "OK SETS IT, TO THE SECOND.", C_GR);
+ 	gfx_text(t, 4, y + 2 * (t->h + 4), "GPS AND USB SET IT TOO.", C_GR);
+-	bottom(in.on ? "OK SETS  BACK DELETES" : f == 1 && have ? "TYPE IT  P1/P2 1 SECOND" : "TYPE IT  BACK");
++	bottom(in.on ? "OK SETS  BACK DELETES" : f == 1 && have && !SIDE_NO_LR ? "TYPE IT  P1/P2 1 SECOND" : "TYPE IT  BACK");
+ }
+ 
+ static void utc_commit(void)
+diff --git a/docs/spec/hardware-dm36.md b/docs/spec/hardware-dm36.md
+new file mode 100644
+index 0000000..6392f2e
+--- /dev/null
++++ b/docs/spec/hardware-dm36.md
+@@ -0,0 +1,106 @@
++<!-- SPDX-License-Identifier: MIT -->
++<!-- Copyright (c) 2026 The RadioFoundry Authors -->
++
++# Baofeng DM-36 hardware
++
++## 1. Board
++
++The board marked DM36-C7000-V2.0 uses an HR_C7000, an FD6818B and a 240 × 320 color panel. The owner’s handset reported stock version DM36.NRFB.01.020 and bootloader BFUV36-V1. The programming jack carries the wired host link. USB-C on the battery supplies charging power. [HR_C7000 platform](platform-hrc7000.md)
++
++## 2. Reset and program flash
++
++The application starts at 0x0300C000. The first 48 KiB of the 1 MiB program flash contain the factory bootloader. The linker reserves program flash from 0x030E8000 for the codec slot. A codec-free build boots and can exercise the user interface and debug link.
++
++### 2.1 Codec windows
++
++The NRFB.01.020 codec profile identifies the code and tables by hash. Tables load at 0x18000EFC and end at 0x18003E74. The NRFB.01.015 profile has the same code length, entry points and table addresses. The NRFB.01.026 profile has the same code length and entry points; its tables load at 0x18000F8C and end at 0x18003F04, where the linker script's table window ends. For DMR voice the owner can merge the codec from their matching program-flash backup. The repository contains the placement map and hashes. [Codec placement](codec-placement.md#hr_c7000-radios)
++
++## 3. Wired programming
++
++The programming jack uses UART0 at 115200 baud. Power up on the cable and use the debug link to read the board name and revision. The battery's USB-C socket provides no data link. For the first install, use the supervised boot-ROM stub procedure with verified backups of both flashes. The DM-36 board profile excludes the factory updater. [Board installation instructions](../../boards/dm36/board.toml)
++
++## 4. GPIO
++
++### 4.1 Boot state
++
++The common initialization latches power, disables both PA selects, and mutes the amplifier. The board then applies its reset levels before setting the three final GPIO direction registers. The module enable at PTB16 and keypad backlight at PTB8 stay configured as outputs with their latches low. The board preflash host test exercises initial GPIO values and verifies the resulting levels and directions. [Board initialization](../../boards/dm36/io_init.h)
++
++## 5. Controls
++
++### 5.1 Knobs
++
++The top channel encoder uses PTB7 and PTB6, with two transitions per detent. The separate volume/power knob is a potentiometer on ADC0. The firmware maps its measured taper to the speaker volume steps.
++
++### 5.2 Keys
++
++The keypad shares pins with the display. The two side keys have their own active-low inputs. The board pin definitions give the matrix ordering and GPIO assignments. [Board pins](../../boards/dm36/pins.h)
++
++## 6. Module power
++
++Firmware drives PTB16 low during board initialization to disable the fitted module. The board uses the programming cable for host traffic.
++
++## 7. Display
++
++The shared ST7789-class display driver drives the 240 × 320 panel over the i8080 bus. Verify the visible edges and backlight on the handset. [Panel reset and initialization](display-st7789.md#reset-and-initialization)
++
++## 8. Radio
++
++The FD6818B provides the RF path for the HR_C7000 baseband. The rated bands are 136–174 and 400–470 MHz. The board's UHF tuning table extends to 480 MHz. Airband, broadcast and extended coverage entries are receive-only. The extended coverage beside the synthesizer's gap follows the RF section start-up finds: 480-628 and 761-880 MHz on set-up A, 480-584 and 740-880 MHz on set-up B ([synthesizer lock](rf-fd6818.md#synthesizer-lock)). These are the DM-32UV's measured edges: the DM-36 has the same FD6818 RF sections, and no DM-36 has been measured. [FD6818 bus timing](rf-fd6818.md#bus-timing)
++
++### 8.3 DMR receive and key-up
++
++The measured UHF receive setting on the owner's handset is FD6818 register 0x48 = 0xB2F8 in DMR mode. The FD6818's AFC is off in DMR (0x73 = 0x6691); FM keeps the power-on word 0x6681. With no signal the AFC follows noise to one of its limits, and which limit changed through a day on the bench. Test calls came from an SDR at -61 dBm, 144 voice frames each. A continuous carrier (a repeater's outbound) decoded alike with the AFC off, at its power-on range and at its widest range (0x4681): no voice frame failed at offsets to ±2 kHz (17 calls with it off). A burst-mode call (30 ms bursts with gaps, as a handheld sends direct) is where the AFC matters, because the gaps pull it back toward the limit it rests at. Resting at one limit, burst-mode calls decoded: in 21 interleaved calls per setting at offsets to ±1.5 kHz the widest range lost 6 frames and the power-on range 37 and 5 openings. Resting at the other, the AFC sat about 2 kHz off through the call and calls lost their opening and 5–36 frames each at every offset, with either range. With the AFC off, burst-mode calls decode the same every time: within about 500 Hz of the receiver's center no frame fails (0–46 bit errors), at 1 kHz 5–37 fail, and that center moved about 650 Hz in an hour as the handset warmed. P25 (2–5 of 270 frames failed) and NXDN (0–1 of 272), continuous carriers, decoded alike with all three settings at offsets to 1 kHz. The board sets the PA drive once at key-up without an initial boost. Absolute output power at each setting requires a wattmeter. The earlier conducted measurements used a build with a software PA drive ceiling. A bench that relies on that ceiling requires the image that implements and reports it.
++
++### 8.4 Airband entry
++
++On set-up B, airband entry writes bandwidth register 0x43 = 0x0048, then 0x47 = 0x6740, 0x4A = 0x5450 and 0x13 = 0x03FF. The sequence preserves volume register 0x48. In FM the gated AF word is 0x6042 when muted and 0x6142 when open.
++
++### 8.5 P25 Phase 1 receive filter
++
++On set-up B, the 4800-symbol/s C4FM receive path uses 0x43 = 0x3028. At a −2 kHz offset on one UHF handset, the
++narrower 0x3048 setting split a single transmission into multiple calls. Opening the session selects the filter
++after the initial tune. Retunes keep it, and closing the session restores the digital receive bandwidth. FM uses
++the channel bandwidth. DMR, NXDN and P25 Phase 2 keep 0x3048. The AF level (0x48 = 0xB2F8), tracking (0x7E =
++0xB03F) and transmit settings stay the same.
++
++## 9. Audio and power
++
++### 9.1 Speaker route
++
++PTB15 selects the audio source and PTB14 follows the radio mode. The FD6818 AF output is gated during FM receive. For direct analog speaker audio, FD6818 register 0x48 keeps its low nibble at 1 and advances bits 9–4 from 3 to 63 in increments of 4. All 16 settings produced increasing levels at the modem input in a receive-only bench sweep. When APRS takes that input, the firmware restores the APRS gain map. At step 0 the receive path keeps the speaker amplifier off, including when the APRS listener starts or stops with squelch open. DMR listening volume uses the HR_C7000 line-out gain and preserves the modem input level. A hop from an open FM signal onto a quiet frequency closed the speaker with no noise burst on 4 of 4 hops; the close leaves a 100 ms transient about 16 dB under the audio.
++
++### 9.2 Digital voice audio
++
++Measured on the speaker line at the accessory jack during DMR test calls, with the amplifier on for the whole call. Gaps the decoder plays as silence stay at the recorder's floor (-97 dBFS) at DAC gains from -31 to 0 dB: the FD6818's AF output, which stays on for the modem, adds nothing measurable to the speaker. Noise in a call's gaps and under its speech comes from voice frames that failed. At -16 dB DAC gain, calls with failed frames measured -37 to -60 dBFS in the gaps in 300–3400 Hz and up to -36 dBFS in the 5–7.8 kHz band under speech; calls without (8.3) measured -85 dBFS to the floor in the gaps and -60 dBFS in that band. The amplifier stays on through a call: switching it off in the gaps put a full-scale click on the first word after each gap, 10 dB over the speech peaks. One such click remains at the start of a call, when the amplifier turns on.
++
++### 9.3 ADC connections
++
++ADC0 measures the volume knob and ADC2 measures the battery. This board does not supply a VOX hook. [Platform microphone level](platform-hrc7000.md#microphone-level)
++
++### 9.4 Battery scale
++
++The owner's handset gave 103 ADC counts per volt. Verify the reading against a meter on another handset.
++
++### 9.5 Volume taper
++
++The board uses nine points from sweeps of the volume knob to interpolate its position. The host test checks the FM gain steps and the mute end of the range.
++
++### 9.6 Broadcast receiver
++
++The receiver uses PTA25 and PTA26 for the control bus and an active-low enable on PTA29.
++
++## 10. Data flash
++
++The owner's 16 MiB SPI NOR reported JEDEC ID 85 20 18. Populated stock ranges extended through 0x6E7FFF.
++
++### 10.1 Calibration
++
++The factory calibration is in the page pool below 0xC9000. The owner's handset had one page tagged 2 at 0x78000. A calibration reading from an earlier build is evidence for that handset only.
++
++### 10.3 RadioFoundry storage
++
++The DM-36 uses the [16 MiB data flash layout](platform-hrc7000.md#data-flash-layout). Its open-firmware region ends at 0xE00000. The next MiB stays reserved before the native codeplug at 0xF00000.
++
++## 11. Bring-up checks
++
++Keep complete program- and data-flash backups before installing an image. The owner's integrated build has separate handset results. On this standalone build, check the wired link, display, keypad, both knobs, battery reading and calibration before any RF test. Check FM and DMR receive and transmit with a second receiver, voice with an owner-supplied codec, and power on a meter. [Handset results from the integrated build](https://github.com/RadioFoundry/RadioFoundry/pull/607#issuecomment-6942014561)
+diff --git a/drivers/input/sharedptt/shared_ptt.c b/drivers/input/sharedptt/shared_ptt.c
+index b6cff0c..23c9205 100644
+--- a/drivers/input/sharedptt/shared_ptt.c
++++ b/drivers/input/sharedptt/shared_ptt.c
+@@ -25,7 +25,9 @@ bool shared_ptt_pressed(shared_ptt_t *s, bool pin_low, const shared_ptt_line_t *
+ 	bool data = line->rx_seen && (uint32_t)(now_ms - line->rx_ms) < SHARED_PTT_QUIET_MS;
+ 	if (data || (line->keyed && s->state != SHARED_PTT_PRESSED)) {
+ 		s->ignored++;	// serial data, or the radio's own transmission on the line
+-		s->state = SHARED_PTT_UP;
++		// A held press ended while keyed is the radio's own RF on the line, not a let-go key: released until it reads
++		// high, as after noise (no re-press into its own RF, and the radio's answer to the garbage isn't the latch)
++		s->state = (line->keyed && s->state == SHARED_PTT_PRESSED) ? SHARED_PTT_NOISE : SHARED_PTT_UP;
+ 		if (data) {
+ 			s->stuck_timing = false;	// good bytes arrive: the line isn't clamped
+ 		}
+diff --git a/drivers/input/sharedptt/shared_ptt.h b/drivers/input/sharedptt/shared_ptt.h
+index 8981228..044b5c2 100644
+--- a/drivers/input/sharedptt/shared_ptt.h
++++ b/drivers/input/sharedptt/shared_ptt.h
+@@ -13,7 +13,9 @@
+ // the radio transmitting: a latch that held a radio keyed for a minute with nothing touched. So, while the radio
+ // transmits, no new press starts on the line (one held when it keyed stays held). And a held press ends, keyed or
+ // not, at a good byte or at a flagged character after its own break and bounce: a finger on the key grounds the line,
+-// and a grounded line receives nothing more, so a character means the key is up and the line is picking up noise or
++// and a grounded line receives nothing. A good byte that ends a held press while the radio transmits is the radio's
++// own RF as well. The press then counts as released until the pin reads high, so the radio neither keys again into its
++// own RF nor reads the line as latched. A character therefore means the key is up and the line is picking up noise or
+ // data. After noise the pin counts as released until it reads high.
+ // RF that holds a released line steadily low, with no character, still reads as held: the TX time-out ends that.
+ //
+diff --git a/drivers/rf/fd6818/fd6818.c b/drivers/rf/fd6818/fd6818.c
+index 118083c..7b4c053 100644
+--- a/drivers/rf/fd6818/fd6818.c
++++ b/drivers/rf/fd6818/fd6818.c
+@@ -470,7 +470,6 @@ fd6818_tone_t fd6818_scan_dcs(fd6818_t *dev, const uint16_t *codes, unsigned cou
+ 	return type;
+ }
+ 
+-#if CONFIG_AM_RX
+ static bool last_in(const regval_t *t, uint16_t n, uint8_t reg, uint16_t *val)
+ {
+ 	for (uint16_t i = n; i > 0; i--) {
+@@ -482,6 +481,16 @@ static bool last_in(const regval_t *t, uint16_t n, uint8_t reg, uint16_t *val)
+ 	return false;
+ }
+ 
++// Unmuting selects FM on the output while retaining the other fields from FM entry.
++static uint16_t fm_af_on(const fd6818_t *dev)
++{
++	uint16_t word = FD6818_AF_FM;
++	last_in(dev->variant->fm, dev->variant->fm_n, FD6818_REG_AF, &word);
++	return (uint16_t)((word & ~FD6818_AF_TYPE) | (FD6818_AF_FM & FD6818_AF_TYPE));
++}
++
++#if CONFIG_AM_RX
++
+ // What FM receive has in reg: the FM table's last write, else post-init's, else init's
+ static bool fm_value(const fd6818_variant_t *v, uint8_t reg, uint16_t *val)
+ {
+@@ -511,16 +520,20 @@ void fd6818_set_am(fd6818_t *dev, bool am)
+ 			}
+ 			dev->am_noise_off = fd6818_am_noise_offset(r4f);
+ 		}
+-		fd6818_write(dev, FD6818_REG_AF, FD6818_AF_AM);
+-		if (dev->variant->am_af_gain != 0u) {
+-			fd6818_write(dev, FD6818_REG_VOLUME, dev->variant->am_af_gain);
++		if (dev->variant->am != NULL) {		// the board's own AM entry (its set-up B)
++			write_table(dev, dev->variant->am, dev->variant->am_n);
++		} else {
++			fd6818_write(dev, FD6818_REG_AF, FD6818_AF_AM);
++			if (dev->variant->am_af_gain != 0u) {
++				fd6818_write(dev, FD6818_REG_VOLUME, dev->variant->am_af_gain);
++			}
++			fd6818_write(dev, FD6818_REG_GAIN, FD6818_GAIN_AM_FULL);
++			fd6818_write(dev, FD6818_REG_AM_4A, FD6818_AM_4A);
+ 		}
+-		fd6818_write(dev, FD6818_REG_GAIN, FD6818_GAIN_AM_FULL);
+-		fd6818_write(dev, FD6818_REG_AM_4A, FD6818_AM_4A);
+ 		fd6818_agc_reset(&dev->agc);
+ 	} else if (dev->am) {
+ 		fd6818_write(dev, FD6818_REG_GAIN, dev->r13);
+-		fd6818_write(dev, FD6818_REG_AF, FD6818_AF_FM);
++		fd6818_write(dev, FD6818_REG_AF, fm_af_on(dev));
+ 		if (dev->variant->am_af_gain != 0u) {
+ 			fd6818_write(dev, FD6818_REG_VOLUME, dev->r48);
+ 		}
+@@ -611,6 +624,12 @@ uint8_t fd6818_agc_atten_db(const fd6818_agc_t *a)
+ }
+ #endif	// CONFIG_AM_RX
+ 
++void fd6818_af_mute(fd6818_t *dev, bool mute)
++{
++	uint16_t on = fd6818_am_on(dev) ? FD6818_AF_AM : fm_af_on(dev);
++	fd6818_write(dev, FD6818_REG_AF, mute ? (uint16_t)(on & ~FD6818_AF_TYPE) : on);
++}
++
+ void fd6818_rx_sleep(fd6818_t *dev, bool sleep, fd6818_mode_t mode)
+ {
+ 	const fd6818_variant_t *v = dev->variant;
+diff --git a/drivers/rf/fd6818/fd6818.h b/drivers/rf/fd6818/fd6818.h
+index 4cfd076..6d7b5d5 100644
+--- a/drivers/rf/fd6818/fd6818.h
++++ b/drivers/rf/fd6818/fd6818.h
+@@ -51,6 +51,9 @@ typedef struct {
+ 	bool (*band_words)(uint32_t freq_10hz, uint16_t *r1a, uint16_t *r40);
+ 	// AM audio gain in 0x48 where the board's own AM set-up documents it; 0 keeps the variant's FM word
+ 	uint16_t am_af_gain;
++	// fd6818_set_am's entry writes in order (0x47, 0x13, 0x4A at their AM words); NULL = the default's order
++	const fd6818_regval_t *am;
++	uint16_t am_n;
+ 	uint16_t r40_tx;		// FM TX reg 0x40 base for the factory calibration byte
+ } fd6818_variant_t;
+ 
+@@ -59,6 +62,8 @@ extern const fd6818_variant_t fd6818_variant_default;
+ // receive words
+ extern const fd6818_variant_t fd6818_variant_b;
+ extern const fd6818_variant_t fd6818_variant_b_dmr6943;
++// Set-up B with DMR 0x48 = B2F8 (a lower AF level) and the air band entry of the radio that needs it (fd6818_setup_b.c)
++extern const fd6818_variant_t fd6818_variant_b_dmr_b2f8;
+ 
+ // The AM receiver's gain loop (fd6818_am_status): an index into the 0x13 gain table, the hold before the gain goes up
+ // again, and the last 0x67 reading
+@@ -129,6 +134,7 @@ typedef struct {
+ // write (checked on the radio). FD6818_AF_AM is the radio's own air band word (hardware-dm32.md 8.7)
+ #define FD6818_AF_FM		0x0140u
+ #define FD6818_AF_AM		0x6740u
++#define FD6818_AF_TYPE		0x0F00u	// bits 11:8; 0 = no demodulator on the output (muted)
+ // Stock's default AM AF gain. AM previously retained FM's 0xBBBF instead of completing the stock AM audio set-up
+ #define FD6818_AF_GAIN_AM	0x31EDu
+ // The rest of the radio's own AM set-up (hardware-dm32.md 8.7): 0x13 at full gain (the top of the gain loop's table)
+@@ -244,6 +250,9 @@ static inline void fd6818_am_unmute(fd6818_t *dev)
+ // nothing and returns false
+ bool fd6818_am_status(fd6818_t *dev, uint16_t r65, uint16_t r67, int16_t *rssi_dbm, uint8_t *noise);
+ #endif
++// FM receive's AF output off (bits 11:8 cleared) or back on (FD6818_AF_FM, or FD6818_AF_AM in AM), for a board that
++// keeps it muted while the speaker isn't playing receive audio. Not for DMR, whose tables write their own 0x47
++void fd6818_af_mute(fd6818_t *dev, bool mute);
+ static inline bool fd6818_am_on(const fd6818_t *dev)
+ {
+ #if CONFIG_AM_RX
+diff --git a/drivers/rf/fd6818/fd6818_setup_b.c b/drivers/rf/fd6818/fd6818_setup_b.c
+index 0e91c72..f752ff1 100644
+--- a/drivers/rf/fd6818/fd6818_setup_b.c
++++ b/drivers/rf/fd6818/fd6818_setup_b.c
+@@ -24,12 +24,16 @@ static const fd6818_regval_t init_table[] = {
+ 	{ 0x21, 0x06D8 }, { 0x24, 0x8C7E },
+ };
+ 
+-// Analog FM, then the 0x2B mode word. 0x48 is its power-on value again, since the DMR set changes it. 0x47 = 0x0140
+-// puts the demodulated audio on the chip's output (checked on the radio: the 0x6042 the radio's FM sequence writes left
+-// the speaker silent on a strong station)
+-static const fd6818_regval_t fm_table[] = {
+-	{ 0x30, 0x0000 }, { 0x32, 0x0244 }, { 0x47, 0x0140 }, { 0x48, 0xB386 }, { 0x7E, 0x302E }, { 0x2B, 0xC000 },
+-};
++// 0x73 bit 4 turns the chip's AFC off (hardware-dm1801pro.md 5.7); the power-on word above has it on
++#define AFC_ON		0x6681u
++#define AFC_OFF		0x6691u
++
++// The gated FM output begins muted. The other set-ups enter FM with the output open. The gated table is the partner of
++// the DMR table that turns the AFC off, so it turns it back on
++#define FM_WORDS(af) \
++	{ 0x30, 0x0000 }, { 0x32, 0x0244 }, { 0x47, (af) }, { 0x48, 0xB386 }, { 0x7E, 0x302E }, { 0x2B, 0xC000 }
++static const fd6818_regval_t fm_table[] = { FM_WORDS(FD6818_AF_FM) };
++static const fd6818_regval_t fm_gated[] = { FM_WORDS(0x6042), { 0x73, AFC_ON } };
+ 
+ // 5.3: DMR is these five registers (0x28 is its power-on value, written again), then 0x3F = 0: the radio writes it
+ // in every DMR receive set-up and at every burst end (5.4), so in DMR it never has the power-on 07FE
+@@ -51,6 +55,19 @@ static const fd6818_regval_t dmr_table_6943[] = {
+ 	{ 0x47, 0x6943 }, { 0x48, 0xB2FF }, { 0x7E, 0xB03F }, { 0x2B, 0x0700 }, { 0x28, 0x0A40 }, { 0x3F, 0x0000 },
+ };
+ 
++// 0x48 = B2F8: a lower DMR level into the HR_C7000, for a board where B2FD (the table above) overdrives its AF input. On
++// such a board (its hardware page) B2FD decoded about 70% of the voice bursts and no header; B2F6-B2F8 decoded every
++// burst and the headers (B2F9 every burst, headers on some calls); B2F5 and below lost sync. B2F8 keeps two steps from
++// that edge. The AFC is off: with no signal it rests at one of its limits, and the gaps of a burst-mode call pull it
++// back there. Resting at one limit that board decoded such calls, at the other it lost their openings and voice frames
++// at every offset, and which limit changed through a day on the bench. Off, a burst-mode call decodes the same every
++// time (within about 500 Hz of the receiver's center) and a continuous carrier as well as with the AFC on (its
++// hardware page has the counts)
++static const fd6818_regval_t dmr_table_b2f8[] = {
++	{ 0x47, 0x6943 }, { 0x48, 0xB2F8 }, { 0x7E, 0xB03F }, { 0x2B, 0x0700 }, { 0x28, 0x0A40 }, { 0x3F, 0x0000 },
++	{ 0x73, AFC_OFF },
++};
++
+ // 5.4: 0x37 first, the other HR_C7000 boards' 0x30 steps with a 0x0200 between idle and the final word
+ static const fd6818_regval_t rx_seq[] = { { 0x37, 0x9D1F }, { 0x30, 0x0200 }, { 0x30, 0xBFF1 } };
+ static const fd6818_regval_t tx_seq[] = { { 0x37, 0x9D1F }, { 0x52, 0x028F }, { 0x30, 0x0200 }, { 0x30, 0xC1FE } };
+@@ -61,6 +78,13 @@ static const fd6818_regval_t tx_seq[] = { { 0x37, 0x9D1F }, { 0x52, 0x028F }, {
+ static const fd6818_regval_t burst_rx[] = { { 0x30, 0xBFF1 } };
+ static const fd6818_regval_t burst_tx[] = { { 0x52, 0x028F }, { 0x30, 0xC1FE } };
+ 
++// Air band entry for this set-up with B2F8 (the radio's hardware page, 108-136 MHz
++// receive): after 0x43 = 0x0048 (the caller's FD6818_BW_AM), the same three AM words as the default's, 0x4A before 0x13.
++// No 0x48 write
++static const fd6818_regval_t am_b2f8[] = {
++	{ FD6818_REG_AF, FD6818_AF_AM }, { FD6818_REG_AM_4A, FD6818_AM_4A }, { FD6818_REG_GAIN, FD6818_GAIN_AM_FULL },
++};
++
+ // 5.2: no 0x1A word. 0x40 is 0x3480 plus a calibration byte: the power-on 0x70 here, the band's byte in FM transmit
+ // (r40_tx, fd6818_fm_tx_cal)
+ static bool band_words(uint32_t freq_10hz, uint16_t *r1a, uint16_t *r40)
+@@ -71,9 +95,9 @@ static bool band_words(uint32_t freq_10hz, uint16_t *r1a, uint16_t *r40)
+ 	return true;
+ }
+ 
+-#define SETUP_B(dmr_tbl) \
++#define SETUP_B(fm_tbl, dmr_tbl) \
+ 	.init = init_table, .init_n = TBL_N(init_table), \
+-	.fm = fm_table, .fm_n = TBL_N(fm_table), \
++	.fm = fm_tbl, .fm_n = TBL_N(fm_tbl), \
+ 	.dmr = dmr_tbl, .dmr_n = TBL_N(dmr_tbl), \
+ 	.rx = rx_seq, .rx_n = TBL_N(rx_seq), \
+ 	.tx = tx_seq, .tx_n = TBL_N(tx_seq), \
+@@ -86,5 +110,8 @@ static bool band_words(uint32_t freq_10hz, uint16_t *r1a, uint16_t *r40)
+ 	.band_words = band_words, \
+ 	.r40_tx = 0x3480u
+ 
+-const fd6818_variant_t fd6818_variant_b = { SETUP_B(dmr_table) };
+-const fd6818_variant_t fd6818_variant_b_dmr6943 = { SETUP_B(dmr_table_6943) };
++const fd6818_variant_t fd6818_variant_b = { SETUP_B(fm_table, dmr_table) };
++const fd6818_variant_t fd6818_variant_b_dmr6943 = { SETUP_B(fm_table, dmr_table_6943) };
++const fd6818_variant_t fd6818_variant_b_dmr_b2f8 = {
++	SETUP_B(fm_gated, dmr_table_b2f8), .am = am_b2f8, .am_n = TBL_N(am_b2f8)
++};
+diff --git a/platform/hrc7000/flash_spi0.c b/platform/hrc7000/flash_spi0.c
+index fec3624..f01980d 100644
+--- a/platform/hrc7000/flash_spi0.c
++++ b/platform/hrc7000/flash_spi0.c
+@@ -97,7 +97,7 @@ static bool rd(uint32_t addr, void *buf, uint32_t len)
+ 
+ static bool wr(uint32_t addr, const void *buf, uint32_t len)
+ {
+-	if (!in_range(addr, len) || addr < cfg->write_floor) {
++	if (!in_range(addr, len) || addr < cfg->write_floor || (cfg->write_end != 0 && addr + len > cfg->write_end)) {
+ 		return false;
+ 	}
+ 	take();
+@@ -108,7 +108,7 @@ static bool wr(uint32_t addr, const void *buf, uint32_t len)
+ 
+ static bool er(uint32_t addr)
+ {
+-	if (!in_range(addr, 1) || addr < cfg->write_floor) {
++	if (!in_range(addr, 1) || addr < cfg->write_floor || (cfg->write_end != 0 && addr >= cfg->write_end)) {
+ 		return false;
+ 	}
+ 	take();
+diff --git a/platform/hrc7000/platform.h b/platform/hrc7000/platform.h
+index 6ef1b6f..e6fbc46 100644
+--- a/platform/hrc7000/platform.h
++++ b/platform/hrc7000/platform.h
+@@ -226,6 +226,7 @@ bool hrc_ssi_xfer(uint32_t base, const uint8_t *tx, uint8_t *rx, uint32_t len);
+ typedef struct {
+ 	uint8_t cs_pin;			// GPIO pin index of the chip select, low = selected
+ 	uint32_t write_floor;		// first byte the firmware may write or erase
++	uint32_t write_end;		// the byte after the last it may, 0 = the chip's end
+ 	const hal_flash_map_t *map;	// the core's areas
+ } hrc_flash_cfg_t;
+ 
+diff --git a/tests/host/Makefile b/tests/host/Makefile
+index a26ec72..0932e35 100644
+--- a/tests/host/Makefile
++++ b/tests/host/Makefile
+@@ -939,6 +939,9 @@ uiSideTest: uiSideTest.c $(UIDEPS) $(CORE)/ui/ui_side.c $(CORE)/ui/ui_side_sat.c
+ 	$(CC) $(SIDE_FLAGS) -o $@ uiSideTest.c $(SIDE_SRC) -lz -lm
+ uiSideSim: uiSim.c $(UIDEPS) $(CORE)/ui/ui_side.c $(CORE)/ui/ui_side_sat.c $(CORE)/ui/ui_side_station.c $(CORE)/ui/ui_side.h
+ 	$(CC) $(SIDE_FLAGS) -o $@ uiSim.c $(SIDE_SRC) -lz -lm
++# ... and a radio without P1 / P2 (the DM-36): the channel knob takes their part
++uiSideSimDm36: uiSim.c $(UIDEPS) $(CORE)/ui/ui_side.c $(CORE)/ui/ui_side_sat.c $(CORE)/ui/ui_side_station.c $(CORE)/ui/ui_side.h
++	$(CC) $(SIDE_FLAGS) -DBOARD_NO_LR_KEYS -o $@ uiSim.c $(SIDE_SRC) -lz -lm
+ 
+ uiFlowTest: uiFlowTest.c $(UIDEPS)
+ 	$(CC) $(UIFLAGS) -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_NXDN=1 -DCONFIG_YSF=1 -o $@ uiFlowTest.c $(UIAPP) -lz -lm
+diff --git a/tests/host/sim/ui_sim.c b/tests/host/sim/ui_sim.c
+index 981fe52..68d175c 100644
+--- a/tests/host/sim/ui_sim.c
++++ b/tests/host/sim/ui_sim.c
+@@ -367,7 +367,9 @@ static const keymap_entry_t map_k[] = {	// DM-1701 (7.1)
+ static const keymap_entry_t map_m[] = {	// GD-77 (7.3)
+ 	{ K_GREEN, ACT_SELECT, ACT_SELECT, false, false, 0 }, { K_RED, ACT_BACK, ACT_BACK, false, false, 0 },
+ 	{ K_UP, ACT_NAV_UP, ACT_NAV_UP, false, true, 0 }, { K_DOWN, ACT_NAV_DOWN, ACT_NAV_DOWN, false, true, 0 },
++#ifndef BOARD_NO_LR_KEYS	// the DM-36 (boards/dm36): no left and right, the channel knob instead
+ 	{ K_LEFT, ACT_NAV_LEFT, ACT_NAV_LEFT, false, true, 0 }, { K_RIGHT, ACT_NAV_RIGHT, ACT_NAV_RIGHT, false, true, 0 },
++#endif
+ 	{ K_STAR, ACT_QUICK, ACT_QUICK, false, false, 0 }, { K_HASH, ACT_CONTEXT, ACT_CONTEXT, false, false, 0 },
+ 	{ K_0, ACT_DIGIT_0, ACT_DIGIT_0, false, false, 0 }, { K_0 + 1, ACT_DIGIT_1, ACT_DIGIT_1, false, false, 0 },
+ 	{ K_0 + 2, ACT_DIGIT_2, ACT_DIGIT_2, false, false, 0 }, { K_0 + 3, ACT_DIGIT_3, ACT_DIGIT_3, false, false, 0 },
+@@ -424,7 +426,11 @@ static const struct {
+ 	const char *const *names;
+ } maps[SIM_MAP_COUNT] = {
+ 	{ map_k, sizeof map_k / sizeof map_k[0], CAP_KEYPAD | CAP_ENCODER | CAP_DMR, side_k, 3, side_names },	// the DM-1701 has the channel knob
++#ifdef BOARD_NO_LR_KEYS
++	{ map_m, sizeof map_m / sizeof map_m[0], CAP_KEYPAD | CAP_ENCODER | CAP_DMR, side_m, 2, side_names },
++#else
+ 	{ map_m, sizeof map_m / sizeof map_m[0], CAP_KEYPAD | CAP_DMR, side_m, 2, side_names },
++#endif
+ 	{ map_v, sizeof map_v / sizeof map_v[0], CAP_KEYPAD | CAP_ENCODER | CAP_DMR, side_m, 2, side_names },
+ 	{ map_f, sizeof map_f / sizeof map_f[0], CAP_ENCODER | CAP_DMR, NULL, 0, NULL },
+ 	{ map_p, sizeof map_p / sizeof map_p[0], CAP_ENCODER | CAP_DMR, side_k, 3, side_names_p },
+diff --git a/tools/boards.py b/tools/boards.py
+index 72f28f1..91f21db 100644
+--- a/tools/boards.py
++++ b/tools/boards.py
+@@ -472,9 +472,12 @@ def flash_map(board_dir):
+             found = {k: int(v, 0) for k, v in re.findall(r"\.(\w+)\s*=\s*(0[xX][0-9A-Fa-f]+|\d+)[uUlL]*",
+                                                         _braced(text, m.end())) if k in FLASH_MAP_FIELDS}
+             if where is not None and found != out:
++                if not isinstance(board_dir, str):
++                    continue	# the board's own map (its directory comes first) wins over a family's
+                 raise RegistryError("%s: hal_flash_map_t in %s and %s differ" % (os.path.relpath(board_dir, ROOT),
+                                                                                  where, f))
+-            out, where = found, f
++            if where is None:
++                out, where = found, f
+     return out
+ 
+ 
