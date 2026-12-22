@@ -10,7 +10,8 @@ screen, worked with the knob. In the web flasher choose the radio at the left. S
 
 And, as a test version, for the **Baofeng DM-36** (EasyDV 0.1.1 for the DM-36): the DM-32UV's EasyDV, with the channel
 knob where the DM-32UV has P1 / P2. It is installed with RadioFoundry's tools on the computer, not yet with the web
-flasher. See [docs/DM36.md](docs/DM36.md).
+flasher. See [docs/DM36.md](docs/DM36.md). **Testers wanted:** please try it on your DM-36 and report what works and what
+doesn't in the [issues](https://github.com/AlpineRadioWaves/EasyDV/issues).
 
 ![The ten pages of the side menu](docs/modes.png)
 
