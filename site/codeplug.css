@@ -156,3 +156,7 @@ body.ce-filling, body.ce-filling * { cursor: crosshair !important; }
 .devz select { font: var(--sm) var(--sans); min-width: 0; width: 100%; padding: 4px 6px; border: 1px solid var(--line2); border-radius: 6px; background: var(--bg); color: var(--tx); }
 .rs-sub { margin-top: 10px; }
 #rText { white-space: pre-line; }
+
+/* EasyDV: the FM radio and air band stations on the Radio tab */
+.st-row { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr) auto; gap: 6px; align-items: center; margin: 4px 0; }
+.st-row .btn-icon { padding: 2px 8px; }

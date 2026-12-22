@@ -103,7 +103,7 @@ async function startCodeplug() {
   editor = lang;
   const box = document.querySelector("#t-codeplug .ced");
   box.textContent = "…";
-  try { await import("./codeplug.js?v=7"); } catch (e) { editor = null; box.textContent = t("cp_fail", e.message); }
+  try { await import("./codeplug.js?v=8"); } catch (e) { editor = null; box.textContent = t("cp_fail", e.message); }
 }
 
 LANGS.forEach(l => {
@@ -130,11 +130,13 @@ function showTab() {
   if (tab === "codeplug") startCodeplug();
   if (tab === "satellites") import("./satellites.js?v=2");
   if (tab === "mirror") import("./mirror.js?v=1");
-  if (tab === "ids") import("./ids.js?v=3");
+  if (tab === "ids") import("./ids.js?v=4");
   if (tab === shown) return;
   shown = tab;
   for (const s of TABS) $("t-" + s).hidden = s !== tab;
+  // the top of the tab: "#flasher" is also the flasher's own box, which the browser scrolls to after the hash changes
   window.scrollTo(0, 0);
+  requestAnimationFrame(() => window.scrollTo(0, 0));
   document.querySelectorAll(".tabs a").forEach(a => {
     a.classList.toggle("on", a.dataset.tab === tab);
     if (a.dataset.tab === tab) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");

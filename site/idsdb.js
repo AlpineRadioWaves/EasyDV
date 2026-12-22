@@ -68,4 +68,9 @@ export function write(list, end) {
 	return { image, ...iddb.write(image, list, { format: "C", end, fresh: true }) };
 }
 
+// The bytes the database has up to the image address end (area 1, then area 2 to the end), and about how many entries
+// that is: RadioFoundry's compact format took 12 bytes an entry for 300,000 DMR IDs with call sign and first name
+export const room = end => iddb.AREA1_SIZE + Math.max(0, end - iddb.AREA2);
+export const BYTES_PER_ID = 12;
+
 export const iddbSize = ({ image }) => iddb.readHeader(image.bytes)?.size || 0;

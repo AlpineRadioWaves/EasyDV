@@ -1,5 +1,12 @@
 # Changelog
 
+## Website, 2026-12-22
+
+- Web Flasher: switching to its tab no longer scrolls the page down.
+- DMR/NXDN IDs: "Ask the radio" says how much room the radio on the cable has for IDs, about how many entries that is,
+  and how many of the selection fit.
+- Codeplug editor, Radio tab: the FM RADIO and AIR BAND stations, 20 each, read from the radio and written to it.
+
 ## 0.12.5 (DM-32UV) and DM-36 0.1.4
 
 - FM: hold the PTT, then hold SK1, and the radio sends the 1750 Hz tone for as long as SK1 is held, for repeaters that
