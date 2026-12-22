@@ -11,6 +11,7 @@
 #include "input/keyassign.h"
 #include "ui/ui_app.h"
 #include "ui/ui_side.h"
+#include "ui/ui_nav.h"
 
 #define GEOM "240x320i10x5"
 static int fails, runs;
@@ -71,8 +72,8 @@ static const struct { const char *name, *script; } flows[] = {
 	  "expect:freq=433475000" },
 	{ "timeslot, talkgroup and color code", "down down 2 expect:ts=2 down 2 3 2 ok expect:talk=232 down 7 ok "
 	  "expect:cc=7 expect:writes=0" },
-	{ "NXDN talkgroup", "menu+ menu+ menu+ menu+ wait:600 down down down down 9 0 ok expect:airtalk=90" },
-	{ "P25 NAC in hex, * for A to F", "menu- menu- menu- menu- menu- wait:600 expect:mode=p25 down down 2 9 "
+	{ "NXDN talkgroup", "menu+ menu+ menu+ menu+ wait:600 down down down down down 9 0 ok expect:airtalk=90" },
+	{ "P25 NAC in hex, * for A to F", "menu- menu- menu- menu- menu- wait:600 expect:mode=p25 down down down 2 9 "
 	  "quick quick quick ok expect:aircode=29C" },
 	{ "a channel edited is a copy", "4 3 8 9 5 ok expect:vfo=1 expect:shows=DMR_CH3* expect:writes=0" },
 	{ "undo edits", "4 3 8 9 5 ok long:ok up ok wait:200 expect:vfo=0 expect:pos=3 expect:writes=0" },
@@ -375,6 +376,18 @@ int main(void)
 		fail("P1 on the air, stored after it", "not stored");
 	if (start("P1/P2 off the air: as before", "wait:900 right wait:100") && LV(DMR) != 5)
 		fail("P1/P2 off the air: as before", "mic gain changed");
+	// STEP in every mode's VFO, beside the shift; a stored channel steps through its zone, it has none
+	if (start("STEP from the list", "menu+ menu+ wait:1500 down down ok down down ok wait:200 expect:shows=5_KHZ") &&
+	    (ui_view()->vfo_step_hz != 5000u || ui_view()->vfo_step_auto))
+		fail("STEP from the list", "not 5 kHz");
+	if (start("STEP with P1/P2", "menu+ menu+ wait:1500 down down right right right left wait:200 expect:shows=5_KHZ "
+		  "up up right wait:200 expect:freq=453630000") && ui_view()->vfo_step_hz != 5000u)
+		fail("STEP with P1/P2", "not 5 kHz");
+	if (start("STEP: back to AUTO", "menu+ menu+ wait:1500 down down right left left wait:200 expect:shows=AUTO_25_KHZ") &&
+	    !ui_view()->vfo_step_auto)
+		fail("STEP: back to AUTO", "not auto");
+	(void)start("STEP in DMR's VFO too", "menu- menu+ wait:1500 long:back wait:300 expect:vfo=1 expect:shows=STEP");
+	(void)start("no STEP on a stored channel", "wait:900 expect:vfo=0 expect:hides=STEP");
 	if (start("no test on this radio", SET_MIC "ok wait:200") && sim_rec.mic_test)
 		fail("no test on this radio", "it runs");
 	if (start("mic test", "mic:60 " SET_MIC "ok wait:200") && !sim_rec.mic_test)

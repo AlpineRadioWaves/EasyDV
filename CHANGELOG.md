@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.4
+
+- Every mode's VFO has a STEP row under SHIFT: AUTO, 2.5, 5, 6.25, 8.33, 10, 12.5, 20, 25, 50 or 100 kHz. P1/P2 on
+  the frequency then move by it, so repeaters off the usual grid (5 or 6.25 kHz) are easy to reach. It is the same
+  setting as VFO STEP in the main menu.
+- A VFO no longer has the VFO A / VFO B row: the top line already says it, and the row is needed for STEP.
+
 ## 0.12.3
 
 - FM: the MDC-1200 ID of the radio heard is on the Home screen, HEARING MDC ID and afterwards LAST MDC ID. It was decoded but

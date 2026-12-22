@@ -56,13 +56,13 @@ static const char *const menu_name[NAV_COUNT] = { "DMR", "DST", "FM", "M17", "NX
 typedef enum {
 	F_NONE, F_FREQ, F_SHIFT, F_TS, F_TG, F_CC, F_LISTEN, F_POWER, F_TXTONE, F_RXTONE, F_WIDTH, F_STEP, F_SQUELCH,
 	F_CAN, F_DEST, F_RATE, F_RAN, F_NAC, F_TYPE, F_DGID, F_UR, F_RPT1, F_RPT2,
-	F_CALL, F_IDS, F_DMRID, F_NXDNID, F_P25ID, F_KEYS, F_LIGHT, F_MIC, F_VOL, F_HINTS, F_MDC, F_MENU, F_MORE, F_STATION, F_COUNT
+	F_CALL, F_IDS, F_DMRID, F_NXDNID, F_P25ID, F_KEYS, F_LIGHT, F_MIC, F_VOL, F_HINTS, F_MDC, F_MENU, F_MORE, F_STATION, F_VSTEP, F_COUNT
 } field_t;
 static const char *const label[F_COUNT] = {
 	"", "", "SHIFT", "TIMESLOT", "TALKGROUP", "COLOR CODE", "LISTEN", "POWER", "TX TONE", "RX TONE", "WIDTH", "STEP",
 	"SQUELCH", "CAN", "DEST", "RATE", "RAN", "NAC", "TYPE", "DG-ID", "URCALL", "RPT1", "RPT2",
 	"CALLSIGN", "RADIO IDS", "DMR ID", "NXDN ID", "P25 ID", "KEYS", "LIGHT", "MIC GAIN", "STATION VOL", "START HINTS", "MDC ID", "MAIN MENU", "ALL SETTINGS",
-	"STATION",
+	"STATION", "STEP",
 };
 #define FIELDS_MAX	12
 static const uint8_t fields[NAV_COUNT][FIELDS_MAX] = {
@@ -205,11 +205,56 @@ static const char *mode_name(const channel_t *ch)
 #endif
 }
 
+// The VFO's step, in 10 Hz as the setting keeps it; 0 is AUTO (by the width, D-STAR's 6.25 kHz)
+static const int16_t vstep[] = { 0, 250, 500, 625, 833, 1000, 1250, 2000, 2500, 5000, 10000 };
+#define VSTEPS	(sizeof vstep / sizeof vstep[0])
+
+// A mode's VFO also has its STEP, after the shift: odd repeater frequencies (5 or 6.25 kHz off the grid) are reached
+// with the arrows too. A stored channel's arrows go through the zone, so it has none
 static const uint8_t *page_fields(const radio_view_t *v)
 {
+	static uint8_t with[FIELDS_MAX];
 	if (sd.nav == NAV_SETUP && sd.page == PAGE_IDS)
 		return id_fields;
-	return v->am && sd.nav == mode_nav(RADIO_MODE_FM) ? am_fields : fields[sd.nav];
+	if (v->am && sd.nav == mode_nav(RADIO_MODE_FM))
+		return am_fields;
+	const uint8_t *f = fields[sd.nav];
+	if (!v->vfo || sd.nav >= SIDE_MODES || f[1] != F_SHIFT)
+		return f;
+	with[0] = f[0];
+	with[1] = f[1];
+	with[2] = F_VSTEP;
+	memcpy(&with[3], &f[2], FIELDS_MAX - 3u);
+	return with;
+}
+
+// From the radio core's view: it keeps the setting and saves it, the settings store has it only later
+static uint8_t vstep_at(const radio_view_t *v)
+{
+	if (v->vfo_step_auto)
+		return 0;
+	for (uint8_t i = 1; i < VSTEPS; i++)
+		if ((vstep[i] == 833 ? 8333u : (uint32_t)vstep[i] * 10u) == v->vfo_step_hz)
+			return i;
+	return 0;
+}
+
+static void vstep_set(uint8_t i)
+{
+	ui_svc_setting_set(UI_SET_VFO_STEP, vstep[i]);
+	ui_svc_apply(UI_SET_VFO_STEP, vstep[i]);	// the radio core takes it and saves it
+}
+
+// "12.5 KHZ", "6.25 KHZ", "8.33 KHZ"
+static void sb_step(sbuf_t *b, uint32_t hz)
+{
+	uint32_t c = hz == 8333u ? 833u : (hz + 5u) / 10u;	// 10 Hz
+	sb_u32(b, c / 100u, 1);
+	if (c % 100u != 0) {
+		sb_chr(b, '.');
+		sb_u32(b, c % 10u != 0 ? c % 100u : c % 100u / 10u, c % 10u != 0 ? 2 : 1);
+	}
+	sb_str(b, " KHZ");
 }
 
 // Setup's mic gain or station volumes: a list of its own, no fields
@@ -1458,6 +1503,11 @@ static void field_text(const radio_view_t *v, field_t f, char *out, size_t len)
 	}
 	case F_WIDTH: sb_str(&b, v->ch.bw == RADIO_BW_25K ? "25 KHZ" : "12.5 KHZ"); break;
 	case F_STEP: sb_str(&b, ui_svc_setting_get(UI_SET_AIRBAND_STEP) == 833 ? "8.33 KHZ" : "25 KHZ"); break;
+	case F_VSTEP:
+		if (v->vfo_step_auto)
+			sb_str(&b, "AUTO ");
+		sb_step(&b, v->vfo_step_hz);
+		break;
 	case F_SQUELCH: sb_u32(&b, v->squelch, 1); break;
 #if CONFIG_M17
 	case F_CAN: sb_u32(&b, v->m17.tx_can, 1); break;
@@ -1819,6 +1869,11 @@ static void step(const radio_view_t *v, int dir)
 		break;
 	case F_WIDTH: radio_req_bandwidth(v->ch.bw == RADIO_BW_25K ? RADIO_BW_12K5 : RADIO_BW_25K); break;
 	case F_STEP: am_step(ui_svc_setting_get(UI_SET_AIRBAND_STEP) == 833); break;
+	case F_VSTEP: {
+		int i = (int)vstep_at(v) + dir;
+		vstep_set((uint8_t)(i < 0 ? 0 : i >= (int)VSTEPS ? VSTEPS - 1u : (unsigned)i));
+		break;
+	}
 	case F_SQUELCH:
 		if ((dir > 0 && v->squelch < 9) || (dir < 0 && v->squelch > 0))
 			radio_req_squelch((int8_t)dir);
@@ -2099,6 +2154,7 @@ static uint16_t list_count(const radio_view_t *v)
 	case F_TS: case F_LISTEN: case F_WIDTH: case F_STEP: case F_RATE: case F_STATION: return 2;
 	case F_POWER: return board.power_count;
 	case F_TYPE: return 3;
+	case F_VSTEP: return VSTEPS;
 	default: return 0;
 	}
 }
@@ -2127,6 +2183,12 @@ static void list_text(const radio_view_t *v, uint16_t i, char *out, size_t len)
 	case F_LISTEN: sb_str(&b, i ? "TG ONLY" : "ALL TGS"); break;
 	case F_WIDTH: sb_str(&b, i ? "25 KHZ" : "12.5 KHZ"); break;
 	case F_STEP: sb_str(&b, i ? "25 KHZ" : "8.33 KHZ"); break;
+	case F_VSTEP:
+		if (i == 0)
+			sb_str(&b, "AUTO");
+		else
+			sb_step(&b, (uint32_t)vstep[i] * 10u);
+		break;
 	case F_RATE: sb_str(&b, i ? "NXDN96" : "NXDN48"); break;
 	case F_TYPE: sb_str(&b, i == 0 ? "DN" : i == 1 ? "VW" : "V/D-1"); break;
 	case F_POWER: sb_str(&b, ui_power_name((uint8_t)i, v->ch.tx_hz)); break;
@@ -2221,6 +2283,7 @@ static void list_take(const radio_view_t *v)
 #endif
 	case F_LISTEN: set_listen(v, i == 0); break;
 	case F_STEP: am_step(i != 0); break;
+	case F_VSTEP: vstep_set((uint8_t)i); break;
 	case F_WIDTH: radio_req_bandwidth(i ? RADIO_BW_25K : RADIO_BW_12K5); break;
 	case F_POWER:
 		for (int n = i - v->power; n != 0; n += n > 0 ? -1 : 1)
@@ -3774,8 +3837,11 @@ void __attribute__((noinline)) ui_side_draw(const radio_view_t *v)
 			if (radio_page(v)) {
 				draw_stations(v, top + fh, end);
 			} else {
-				draw_channel_name(v, top + fh + 1, ROW_H - 1);
-				draw_fields(v, top + fh + ROW_H, end);
+				// A VFO says so in the strip: its row goes to the fields, which have the STEP there
+				bool name = !v->vfo || sd.src != 0;
+				if (name)
+					draw_channel_name(v, top + fh + 1, ROW_H - 1);
+				draw_fields(v, top + fh + (name ? ROW_H : 0), end);
 				if (end == heard && !v->vfo && v->zone_name[0] != 0) {
 					int rh = (y1 - top - 2) / NAV_COUNT;
 					draw_name(top + NAV_ZONES * rh + 2, rh - 1, v->zone_name, C_GR);
