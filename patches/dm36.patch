@@ -1275,10 +1275,10 @@ index 0000000..d06b7d1
 +}
 diff --git a/boards/dm36/pins.h b/boards/dm36/pins.h
 new file mode 100644
-index 0000000..0bfe4f2
+index 0000000..50c86ac
 --- /dev/null
 +++ b/boards/dm36/pins.h
-@@ -0,0 +1,71 @@
+@@ -0,0 +1,72 @@
 +// SPDX-License-Identifier: MIT
 +// Copyright (c) 2026 The RadioFoundry Authors
 +// Shared assignments: docs/spec/hardware-dm36.md 4. Unresolved nets stay unused.
@@ -1299,10 +1299,11 @@ index 0000000..0bfe4f2
 +	KEYMATRIX_NONE, KEYMATRIX_NONE, KEYMATRIX_NONE, KEYMATRIX_NONE, \
 +}
 +
-+// The side keys on their own inputs, low when pressed (hardware-dm36.md 5.2): SK1 is the boot key on 0x29; SK2 the
-+// other direct input, 0x25 (0x28 is the keypad backlight). io_init.h makes both inputs
-+#define PIN_SK1                  0x29u
-+#define PIN_SK2                  0x25u
++// The side keys on their own inputs, low when pressed (hardware-dm36.md 5.2; 0x28 is the keypad backlight), io_init.h
++// makes both inputs. Named top to bottom as on the DM-32UV (EasyDV, checked on the radio: the upper key is on 0x25), so
++// the side menu's up is the upper key; hardware-dm36.md's boot key "SK1" on 0x29 is the lower one here
++#define PIN_SK1                  0x25u
++#define PIN_SK2                  0x29u
 +
 +// On the DM-36, PTB15 is high during a tone and low for direct FM receive (hardware-dm36.md 9.1).
 +// PTB14 follows the mode: low for FM, high for DMR. A key beep played loud static on the handset speaker
