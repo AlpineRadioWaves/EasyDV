@@ -5,6 +5,7 @@
 
   python3 tools/make_site.py flasher DIR   copy the flasher from a clone of dm32-web-cps-flasher (FLASHER_PIN), cut down
                                            to the DM-32UV and to the image in this repository
+  python3 tools/make_site.py dm36 RFDIR     the Baofeng DM-36 from a clone of RadioFoundry (after its #607)
   python3 tools/make_site.py release       after tools/build.sh: the image, its manifest and the flasher's catalog
 
 The flasher is MIT: RadioFoundry's, changed by lyra XE1POC. Every file keeps its header; what this script changes is in
@@ -209,13 +210,16 @@ EDITS = {
         ('	return [link("#sim", t("flash.sim.try")), ...(open ? [" · ", link(`#sim=${open.id}-openfw`, t("flash.sim.try_openfw"))] : []),\n'
          '		...(c7 ? [" · ", link(`#sim=${c7.id}-stock`, t("flash.sim.try_c7000", { name: c7.model })),\n'
          '			" · ", link(`#sim=${c7.id}`, t("flash.sim.try_c7000_rfoundry"))] : [])];',
-         '	if (sideRadio() === "db25d") return [];	// the simulation has no codec of the DB25-D\n'
+         '	if (sideRadio() !== "dm32") return [];	// the simulation is the DM-32UV\'s\n'
          '	return [link(`#flasher&sim=${c7.id}-stock`, t("flash.sim.try_c7000", { name: c7.model })),\n'
          '		" · ", link(`#flasher&sim=${c7.id}`, t("flash.sim.try_c7000_rfoundry"))];'),
         # the command line kit isn't part of this site: say which browser works instead
         ('		: kitView(missing))) ||', '		: panel(t("flash.support.none")))) ||'),
         ('	if (support.length) support.push(notice(t("flash.kit.start"), "info"));\n', ''),
         ('	if (S.sim || !S.radio) return null;\n	if (S.radio.id === "dm36")', '	if (S.radio?.id !== "dm36" || S.sim) return null;\n	if (S.radio.id === "dm36")'),
+        # the DM-36 (python3 tools/make_site.py dm36): its guide is EasyDV's
+        ('h("a", { href: ROOT + "firmware/dm36/source/dm36.md" }, t("flash.dm36.guide"))',
+         'h("a", { href: S.radio.flash.experimental_guide, target: "_blank", rel: "noopener" }, t("flash.dm36.guide"))'),
         ('location.hash = ""; location.reload();', 'location.hash = "flasher"; location.reload();'),
         *OWN_FILE,
         # EasyDV: the radio chosen in the sidebar (site/main.js) says which tasks there are; the DB25-D PRO gets RadioFoundry's
@@ -225,10 +229,11 @@ EDITS = {
          'const sideRadio = () => globalThis.easydvRadio?.() || "dm32";\n'
          'const sideRadioData = () => S.data.radios.find((r) => r.id === sideRadio()) || S.data.radios[0];\n'
          'const RF_DB25D = "https://radiofoundry.org/flash/index.html#radio=db25d";\n\n'
-         'function startView() {\n	const db25d = sideRadio() === "db25d";\n'),
+         'function startView() {\n	const db25d = sideRadio() === "db25d", dm36 = sideRadio() === "dm36";\n'),
         ('	const choice = (task, icon) => h("button", { class: "choice", type: "button", onclick: () => { S.task = task; S.step = 0; render(); } },\n'
          '		h("strong", {}, `${icon} ${t(`flash.task.${task}`)}`), h("span", { class: "small muted" }, t(`flash.task.${task}.text`)));',
-         '	const text = (task) => (db25d ? tOr(`flash.task.${task}.text_db25d`, t(`flash.task.${task}.text`)) : t(`flash.task.${task}.text`));\n'
+         '	const own = db25d ? "db25d" : dm36 ? "dm36" : null;\n'
+         '	const text = (task) => (own ? tOr(`flash.task.${task}.text_${own}`, t(`flash.task.${task}.text`)) : t(`flash.task.${task}.text`));\n'
          '	// a task that starts by asking for the radio takes the sidebar\'s\n'
          '	const go = (task) => { S.task = task; S.step = 0; if (STEPS[task]?.[0] === "radio") { selectRadio(sideRadioData()); if (stepsFor()[0] === "radio") S.step = 1; } render(); };\n'
          '	const choice = (task, icon) => h("button", { class: "choice", type: "button", onclick: () => go(task) },\n'
@@ -237,7 +242,7 @@ EDITS = {
          '		h("strong", {}, `⤓ ${t("flash.task.install")}`), h("span", { class: "small muted" }, t("flash.task.install.text_db25d")));'),
         ('choice("update", "⟳"), choice("install", "⤓"), choice("file", "▤"), choice("backup", "⎘"), choice("restore", "↺"), choice("restart", "⏻"),\n				choice("help", "?"))),',
          '...(db25d ? [choice("update", "⟳"), rfInstall, choice("file", "▤"), choice("restart", "⏻")]\n'
-         '				: [choice("update", "⟳"), choice("install", "⤓"), choice("file", "▤"), choice("backup", "⎘"), choice("restore", "↺"), choice("restart", "⏻")]),\n'
+         '				: [choice("update", "⟳"), choice("install", "⤓"), choice("file", "▤"), choice("backup", "⎘"), choice("restore", "↺"), dm36 ? null : choice("restart", "⏻")]),\n'
          '				choice("help", "?"))),'),
     ],
 }
@@ -292,7 +297,7 @@ TEXTS = {
 PROGRESS = {"en": "Progress", "es": "Progreso", "ru": "Ход работы", "ja": "進行状況", "ko": "진행률"}
 # strings of tools and radios that are not here
 DROP = ("editor.", "feature.", "state.", "flash.md9600", "flash.dm1701", "flash.uv390", "flash.rt950",
-        "flash.rt10", "flash.dm36", "flash.dm1801pro", "flash.md380", "flash.extended",
+        "flash.rt10", "flash.dm1801pro", "flash.md380", "flash.extended",
         "flash.phase2", "flash.tle", "flash.module")
 
 
@@ -372,7 +377,9 @@ def flasher(src):
     c7["codec_maps"] = maps(c7["codec_maps"])
     fb["f4stub"]["boards"] = {}
     put("flash-boards.json", fb)
-    put("flash-dm36.json", {"boards": {}, "c7000": {"boards": {}, "profiles": [], "codec_maps": {}}})
+    # the DM-36's part comes from RadioFoundry's own tree: python3 tools/make_site.py dm36 RFDIR
+    if not (data / "flash-dm36.json").exists():
+        put("flash-dm36.json", {"boards": {}, "c7000": {"boards": {}, "profiles": [], "codec_maps": {}}})
     for n in ("c7000-stub.json", "features.json", "variants.json"):
         put(n, get(n))
     put("firmware-languages.json", {})
@@ -394,6 +401,56 @@ def flasher(src):
         text["flash.progress.label"] = PROGRESS[code]
         (OUT / "i18n" / f"{code}.json").write_text(json.dumps(
             {k: v for k, v in text.items() if not k.startswith(DROP)}, ensure_ascii=False, indent=0) + "\n")
+
+
+def dm36(rf):
+    """The Baofeng DM-36 in the web flasher, from a clone of RadioFoundry (rf) at or after its DM-36 bring-up (#607): the
+    board's flash data (flash-dm36.json: its program flash, codec slot, stub profile and protected areas, and the codec
+    maps of its NRFB.01.015 / .020 / .026 firmware), its radios.json entry after the DM-32UV, and its drawings. The
+    switches are EasyDV's DM-36 tree's (.work/dm36, tools/build_dm36.sh prepare). As a radio in testing the flasher
+    asks for a full backup before it writes anything (flash.experimental)."""
+    sys.path.insert(0, str(rf / "site"))
+    from rfoundrysite import repo, device
+    fb = repo.flash_boards()
+    c7 = fb["c7000"]
+    put = lambda n, d: (OUT / "data" / n).write_text(json.dumps(d, ensure_ascii=False, separators=(",", ":")) + "\n")
+    put("flash-dm36.json", {"boards": {"dm36": fb["boards"]["dm36"]}, "c7000": {
+        "boards": {"dm36": c7["boards"]["dm36"]}, "profiles": [p for p in c7["profiles"] if p.get("board") == "dm36"],
+        "codec_maps": {k: v for k, v in c7["codec_maps"].items() if v.get("board") == "dm36"}}})
+    reg = json.loads(subprocess.run([sys.executable, str(rf / "tools/boards.py"), "json", "--for", "site"], cwd=rf,
+                                    capture_output=True, text=True, check=True).stdout)
+    b = next(x for x in reg["boards"] if x["id"] == "dm36")
+    tree = ROOT / ".work/dm36"
+    query = lambda *a: subprocess.run(["make", "-s", "--no-print-directory", "-C", str(tree), "BOARD=dm36", *a],
+                                      capture_output=True, text=True, check=True).stdout
+    variants = [v["id"] for v in json.loads((OUT / "data/variants.json").read_text())["variants"]]
+    config = {v: sorted(k for k, x in (l.split("=", 1) for l in query(*([] if v == "full" else [f"VARIANT={v}"]),
+                                                                       "print-config").split()) if x == "y") for v in variants}
+    img = device.render(b, b["name"])
+    (OUT / "static/img/radios/dm36-frame.svg").write_text(img["frame"])
+    shutil.copy(rf / "site/static/img/radios/src/dm36.svg", OUT / "static/img/radios/dm36.svg")
+    flash = dict(b["flash"])
+    flash.pop("bl2", None)
+    # never the factory updater on this radio (hardware-dm36.md 3): the boot ROM, or the stub from a running EasyDV
+    flash.update(update_mode=None, bootloader=[], bootloader_hold=[], first_stage=None, experimental=True,
+                 experiment="dm36", experimental_guide=REPO + "/blob/main/docs/DM36.md")
+    radio = {
+        "id": "dm36", "name": b["name"], "maker": b["maker"], "model": b["model"], "also": b["also"], "kind": b["kind"],
+        "order": 2, "status": "testing", "bands": b["bands"], "power": b["power"], "gallery": b["gallery"], "cpu": b["cpu"],
+        "display": b["display"], "docs": b["docs"], "flash": flash, "backup": dict(b["backup"], stock="full", rfoundry="full"),
+        "unsupported": list(b["unsupported"]), "unsupported_reasons": b["unsupported"],
+        "not_written": list(b["not_written"]), "not_written_reasons": b["not_written"],
+        "default_off": b["default_off"], "required": query("print-required").split(), "config": config, "screens": [],
+        "codeplug": b["codeplug"], "volts": b["volts"], "clock": b["clock"], "variants": [],
+        "variant_pattern": b["variant_pattern"], "variant_check": b["variant_check"],
+        "support": "EasyDV on the DM-36, in testing: tried on one radio.",
+        "image": "static/img/radios/dm36.svg", "frame_image": "static/img/radios/dm36-frame.svg",
+        "frame_geometry": img["geometry"]}
+    radios = json.loads((OUT / "data/radios.json").read_text())
+    radios["radios"] = [r for r in radios["radios"] if r["id"] != "dm36"]
+    radios["radios"].insert(1, radio)
+    put("radios.json", radios)
+    print("flasher/data/flash-dm36.json, radios.json: the DM-36 with", len(config["full"]), "switches")
 
 
 # Each radio's image: its version file, build script, source tree, file name and board in RadioFoundry's tools
@@ -468,6 +525,8 @@ def release(only=None):
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "flasher":
         flasher(Path(sys.argv[2]).resolve())
+    elif len(sys.argv) == 3 and sys.argv[1] == "dm36":
+        dm36(Path(sys.argv[2]).resolve())
     elif sys.argv[1:2] == ["release"] and len(sys.argv) <= 3 and all(a in [i[0] for i in IMAGES] for a in sys.argv[2:]):
         release(*sys.argv[2:])
     else:

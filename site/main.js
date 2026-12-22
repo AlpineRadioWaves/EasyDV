@@ -57,7 +57,6 @@ function drawRadios() {
   $("fl-channels").hidden = $("fl-codec").hidden = db || dm36;
   $("fl-db25d").hidden = !db;
   $("fl-dm36").hidden = !dm36;
-  document.querySelector("#t-flasher .fl").hidden = dm36;	// not in the web flasher yet: RadioFoundry's tools
 }
 
 function applyLang() {
@@ -85,14 +84,14 @@ async function startFlasher() {
   const box = $("flasher");
   box.textContent = "…";
   try {
-    const get = l => fetch(`flasher/i18n/${l}.json?v=6`).then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); });
+    const get = l => fetch(`flasher/i18n/${l}.json?v=8`).then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); });
     const [en, own] = await Promise.all([get("en"), flasher === "en" ? {} : get(flasher)]);
     const s = document.createElement("script");
     s.type = "application/json";
     s.id = "i18n";
     s.textContent = JSON.stringify(Object.assign(en, own));
     document.body.append(s);
-    await import("../flasher/js/flasher/app.js?v=8");
+    await import("../flasher/js/flasher/app.js?v=10");
   } catch (e) {
     flasher = null;
     box.textContent = t("fl_fail", e.message);

@@ -851,7 +851,7 @@ function render() {
 	// a step this browser can't run (no WebUSB or Web Serial): the manual install kit in its place
 	const missing = S.radio && !S.sim && missingApi(S.radio, S.task, step, { usb: usbSupported(), serial: serialSupported(), stub: stubRoute() });
 	const view = (missing && (() => S.radio.id === "dm36" ? panel(t("flash.prerelease.title"),
-		notice(t("flash.dm36.serial"), "info"), h("a", { href: ROOT + "firmware/dm36/source/dm36.md" }, t("flash.dm36.guide")))
+		notice(t("flash.dm36.serial"), "info"), h("a", { href: S.radio.flash.experimental_guide, target: "_blank", rel: "noopener" }, t("flash.dm36.guide")))
 		: panel(t("flash.support.none")))) || (step === "restore" && bundleBackend(S.bundle)?.views.restore) || (S.radio && backend().views[step])
 		|| { file: fileView, update: updateView, radio: radioView, build: buildView, bundle: bundleView, symptom: symptomView, recover: recoverView, restart: restartView }[step];
 	app.append(view());
@@ -915,12 +915,13 @@ const sideRadioData = () => S.data.radios.find((r) => r.id === sideRadio()) || S
 const RF_DB25D = "https://radiofoundry.org/flash/index.html#radio=db25d";
 
 function startView() {
-	const db25d = sideRadio() === "db25d";
+	const db25d = sideRadio() === "db25d", dm36 = sideRadio() === "dm36";
 	// one banner: both APIs missing (Safari, Firefox), or the one that is
 	const usb = S.sim || usbSupported(), serial = S.sim || serialSupported();
 	const support = !usb && !serial ? [notice(t("flash.support.none"), "bad")]
 		: [!usb && notice(t("flash.support.usb"), "bad"), !serial && notice(t("flash.support.serial"), "bad")].filter(Boolean);
-	const text = (task) => (db25d ? tOr(`flash.task.${task}.text_db25d`, t(`flash.task.${task}.text`)) : t(`flash.task.${task}.text`));
+	const own = db25d ? "db25d" : dm36 ? "dm36" : null;
+	const text = (task) => (own ? tOr(`flash.task.${task}.text_${own}`, t(`flash.task.${task}.text`)) : t(`flash.task.${task}.text`));
 	// a task that starts by asking for the radio takes the sidebar's
 	const go = (task) => { S.task = task; S.step = 0; if (STEPS[task]?.[0] === "radio") { selectRadio(sideRadioData()); if (stepsFor()[0] === "radio") S.step = 1; } render(); };
 	const choice = (task, icon) => h("button", { class: "choice", type: "button", onclick: () => go(task) },
@@ -931,7 +932,7 @@ function startView() {
 		...support,
 		panel(t("flash.start.title"),
 			h("div", { class: "choice-grid" }, ...(db25d ? [choice("update", "⟳"), rfInstall, choice("file", "▤"), choice("restart", "⏻")]
-				: [choice("update", "⟳"), choice("install", "⤓"), choice("file", "▤"), choice("backup", "⎘"), choice("restore", "↺"), choice("restart", "⏻")]),
+				: [choice("update", "⟳"), choice("install", "⤓"), choice("file", "▤"), choice("backup", "⎘"), choice("restore", "↺"), dm36 ? null : choice("restart", "⏻")]),
 				choice("help", "?"))),
 		h("details", { class: "small" }, h("summary", {}, t("flash.start.privacy_title")), h("p", {}, t("flash.start.privacy"))),
 		h("p", { class: "small muted" }, S.sim ? h("a", { href: "#", onclick: (e) => { e.preventDefault(); location.hash = "flasher"; location.reload(); } }, t("flash.sim.leave"))
@@ -944,7 +945,7 @@ function simLinks() {
 	const c7 = S.data.radios.find((r) => r.flash.backend === "c7000-stub");
 	// a radio the page can take over from another open firmware (openfw.js)
 	const open = S.data.radios.find((r) => openfw.supported(S.data.fb.boards[r.flash.board]));
-	if (sideRadio() === "db25d") return [];	// the simulation has no codec of the DB25-D
+	if (sideRadio() !== "dm32") return [];	// the simulation is the DM-32UV's
 	return [link(`#flasher&sim=${c7.id}-stock`, t("flash.sim.try_c7000", { name: c7.model })),
 		" · ", link(`#flasher&sim=${c7.id}`, t("flash.sim.try_c7000_rfoundry"))];
 }
@@ -3332,7 +3333,7 @@ const kitArgs = () => ({ radio: S.radio, board: S.board, firmware: S.firmware, s
 function manualKitLine() {
 	if (S.radio?.id !== "dm36" || S.sim) return null;
 	if (S.radio.id === "dm36")
-		return h("p", {}, h("a", { href: ROOT + "firmware/dm36/source/dm36.md" }, t("flash.dm36.guide")));
+		return h("p", {}, h("a", { href: S.radio.flash.experimental_guide, target: "_blank", rel: "noopener" }, t("flash.dm36.guide")));
 	return kitLine(kitArgs);
 }
 
