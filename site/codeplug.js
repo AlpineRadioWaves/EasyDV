@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 OE4JHW; from the DM-32UV WaveX Codeplug Editor, whose look comes from the RadioFoundry editor
 import { tr, clone, clamp, ascii, LIMITS, fmtMHz, toneTxt, newCh, newTg, emptyState, sanitize, fromWavex, toState, apply, addTo, unite,
-	isOther, isFM, isAM, isDMR, hasTG, hasList, hasCode, hasTo, CODE_NAME, TONES, MIC_MODES } from "./cps-model.js?v=7";
-import { $, $$, h, toast, download, Grid } from "./cps-grid.js?v=4";
-import { ctx, ZCOLS, LCOLS, TCOLS, countIssues, readCSV, exportCSV, exportChirp } from "./cps-cols.js?v=5";
+	isOther, isFM, isAM, isDMR, hasTG, hasList, hasCode, hasTo, CODE_NAME, TONES, MIC_MODES, STATIONS, stationOk } from "./cps-model.js?v=8";
+import { $, $$, h, toast, download, Grid } from "./cps-grid.js?v=5";
+import { ctx, ZCOLS, LCOLS, TCOLS, countIssues, readCSV, exportCSV, exportChirp } from "./cps-cols.js?v=6";
 import { identify, readImage, writeImage } from "./cps-radio.js?v=4";
 import { decode, empty } from "../flasher/js/codeplug/model.js";
 import { CodeplugImage } from "../flasher/js/codeplug/image.js";
@@ -35,6 +35,14 @@ const ME_ROWS = [["name", tr("Rufzeichen", "Call sign"), LIMITS.radioName, tr("a
 const AS = ["", tr("wie im Gerät", "as in the radio")];
 const HANG = [AS, ["0", tr("Gerät (Standard)", "radio's default")], ...Array.from({ length: 20 }, (_, i) => [String(i + 1), `${String((i + 1) / 2).replace(".", tr(",", "."))} s`])];
 const ONOFF = [AS, ["1", tr("ein", "on")], ["0", tr("aus", "off")]];
+// EasyDV's FM RADIO and AIR BAND stations on the Radio tab: a list each, or "as in the radio" until read or started
+const STATION_BOX = {
+	fm: [tr("UKW-Radio", "FM radio"), tr("Sender für FM RADIO (2 lang): 64–108 MHz, Namen bis 8 Zeichen. Gilt nach dem nächsten Einschalten.", "Stations of FM RADIO (2 held): 64–108 MHz, names up to 8 characters. In use from the next power-on.")],
+	air: [tr("Flugfunk", "Air band"), tr("Stationen für AIR BAND (2 lang, nochmals 2): 108–136,995 MHz, wie gerufen (118,705), Namen bis 10 Zeichen. Gilt nach dem nächsten Einschalten.", "Stations of AIR BAND (2 held, 2 again): 108–136.995 MHz as called (118.705), names up to 10 characters. In use from the next power-on.")],
+};
+const stationMHz = (kind, f) => (f / 1000).toFixed(kind === "air" ? 3 : 1).replace(".", tr(",", "."));
+const stationBox = kind => h("div", { class: "zbox devz" }, h("div", { class: "devz-head" }, STATION_BOX[kind][0]), h("div", { id: "rs-" + kind }),
+	h("p", { class: "muted tiny" }, STATION_BOX[kind][1]));
 const MIC = [AS, ...[-12, -9, -6, -3, 0, 3, 6, 12, 18].map((db, i) => [String(i + 1), `${i + 1}  (${db > 0 ? "+" : ""}${db} dB)`])];
 const rsText = (rs, k) => {
 	if (!rs) return "";
@@ -105,14 +113,15 @@ function page() {
 					rsField("batteryTone", tr("Akku schwach", "Low battery"), ONOFF), rsField("txDenyTone", tr("Senden gesperrt", "Transmit denied"), ONOFF)),
 				h("div", { class: "zbox devz" }, h("div", { class: "devz-head" }, tr("Mic-Gain je Betriebsart", "Mic gain of each mode")),
 					MIC_MODES.map((m, i) => rsField("mic" + i, m, MIC)),
-					h("p", { class: "muted tiny" }, tr("5 ist normal, je Stufe 3 dB. Wie SET > MIC GAIN im Gerät; gilt nach dem nächsten Einschalten.", "5 is normal, 3 dB a step. As SET > MIC GAIN on the radio; in use from the next power-on."))))),
+					h("p", { class: "muted tiny" }, tr("5 ist normal, je Stufe 3 dB. Wie SET > MIC GAIN im Gerät; gilt nach dem nächsten Einschalten.", "5 is normal, 3 dB a step. As SET > MIC GAIN on the radio; in use from the next power-on."))),
+				stationBox("fm"), stationBox("air"))),
 		h("div", { class: "panel", id: "p-help", hidden: true }, h("div", { class: "help" },
 			h("div", { class: "cards" },
 				card(tr("Lesen & Schreiben", "Reading & writing"),
 					li(tr("Programmierkabel anstecken, Funkgerät mit EasyDV normal einschalten. Chrome oder Edge am Computer.", "Plug in the programming cable, switch the radio with EasyDV on normally. Chrome or Edge on a computer.")),
 					li(tr("Zuerst lesen, dann ändern, dann schreiben. So bleibt alles erhalten.", "Read first, then edit, then write. That way nothing gets lost.")),
 					li(tr("Vor dem Schreiben liest der Editor das Gerät noch einmal, schreibt nur die Unterschiede und prüft sie.", "Before writing, the editor reads the radio again, writes only the differences and checks them.")),
-					li(tr("Einstellungen, APRS, VFOs, Radiostationen und die DMR-ID-Datenbank bleiben unverändert.", "Settings, APRS, VFOs, radio stations and the DMR ID database stay as they are.")),
+					li(tr("Einstellungen, APRS, VFOs und die DMR-ID-Datenbank bleiben unverändert, die Radio- und Flugfunkstationen auch, solange sie unter „Gerät“ auf „wie im Gerät“ stehen.", "Settings, APRS, VFOs and the DMR ID database stay as they are, and so do the FM radio and air band stations while they are \"as in the radio\" under Radio.")),
 					li(tr("Andere Programme, die den Anschluss benutzen (CHIRP, CPS), vorher schließen.", "Close other programs that use the port (CHIRP, CPS) first."))),
 				card(tr("Eingabe", "Input"),
 					li(tr("Frequenz: ", "Frequency: "), C("145.6"), ", ", C("438,825"), ", ", C("145600"), " (kHz)"),
@@ -276,6 +285,7 @@ const App = {
 		$("#zCount").textContent = `${real}/${LIMITS.zones}`;
 		for (const i of $$(".ced [data-me]")) if (i !== document.activeElement) i.value = st.me[i.dataset.me];
 		for (const i of $$(".ced [data-rs]")) i.value = rsText(st.rs, i.dataset.rs);
+		for (const kind of ["fm", "air"]) this.stations(kind);
 		$('.ced [data-act="undo"]').disabled = !this.undo.length; $('.ced [data-act="redo"]').disabled = !this.redo.length;
 		for (const a of ["zUp", "zDown", "zDup"]) $(`.ced [data-act="${a}"]`).disabled = !z || !!z.loose;
 		this.footers();
@@ -329,6 +339,36 @@ const App = {
 			} else if (TONES.includes(k)) rs[k] = v === "" ? null : v === "1";
 			else rs[k] = v === "" ? null : +v;
 		});
+	},
+	// One station list of the Radio tab: its rows (frequency, name, remove), a row to add one; null: as the radio has them
+	stations(kind) {
+		const box = $("#rs-" + kind), list = this.state.rs?.[kind], s = STATIONS[kind];
+		const was = box.contains(document.activeElement) ? document.activeElement.dataset.k : null;	// focus stays where it was
+		const set = fn => this.mutate(() => { const rs = this.state.rs; rs[kind] = fn(rs[kind] ? rs[kind].map(x => ({ ...x })) : []); });
+		if (!list) {
+			box.replaceChildren(h("p", { class: "muted" }, tr("Wie im Gerät. Lesen zeigt sie; oder hier neu anlegen.", "As in the radio. Reading shows them; or start a list here.")),
+				h("button", { type: "button", class: "btn", onclick: () => set(() => []) }, tr("Liste anlegen", "Start a list")));
+			return;
+		}
+		const parse = v => { const f = Math.round(parseFloat(String(v).replace(",", ".")) * 1000 / s.unit) * s.unit; return stationOk(kind, f) ? f : null; };
+		const freq = (x, i) => h("input", { "data-k": "f" + i, value: stationMHz(kind, x.f), inputmode: "decimal", "aria-label": tr("Frequenz", "Frequency"), onchange: e => {
+			const f = parse(e.target.value);
+			if (f == null) { toast(tr("Diese Frequenz geht hier nicht", "That frequency isn't possible here"), "bad"); e.target.value = stationMHz(kind, x.f); return; }
+			set(l => { l[i].f = f; return l.sort((a, b) => a.f - b.f); });
+		} });
+		const name = (x, i) => h("input", { "data-k": "n" + i, value: x.name, maxlength: s.name, "aria-label": tr("Name", "Name"),
+			onchange: e => set(l => { l[i].name = ascii(e.target.value, s.name).toUpperCase(); return l; }) });
+		const add = h("input", { "data-k": "add", placeholder: "MHz", inputmode: "decimal", disabled: list.length >= s.max, onchange: e => {
+			const f = parse(e.target.value);
+			if (f == null) { toast(tr("Diese Frequenz geht hier nicht", "That frequency isn't possible here"), "bad"); return; }
+			if (list.some(x => x.f === f)) { toast(tr("Diese Frequenz ist schon da", "That frequency is there already"), "bad"); return; }
+			set(l => [...l, { f, name: "" }].sort((a, b) => a.f - b.f));
+		} });
+		box.replaceChildren(...list.map((x, i) => h("div", { class: "st-row" }, freq(x, i), name(x, i),
+			h("button", { type: "button", class: "btn btn-icon", title: tr("Entfernen", "Remove"), "aria-label": tr("Entfernen", "Remove"), onclick: () => set(l => l.filter((_, j) => j !== i)) }, "✕"))),
+			h("div", { class: "st-row" }, add, h("span", { class: "muted tiny" }, `${list.length}/${s.max}`)),
+			h("button", { type: "button", class: "btn ghost", onclick: () => set(() => null) }, tr("Wie im Gerät lassen", "Leave as in the radio")));
+		if (was) box.querySelector(`[data-k="${was}"]`)?.focus();
 	},
 	setMe(i) {
 		const k = i.dataset.me, num = ["id", "nx", "p25"].includes(k);

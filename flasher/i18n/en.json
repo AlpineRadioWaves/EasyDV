@@ -1173,12 +1173,13 @@
 "flash.dm36.notice": "EasyDV on the {radio} has been tried on one radio so far. The page reads and saves both memories of the radio before it writes anything, and it writes only the application: the bootloader and the radio's own data stay. Please report what works and what doesn't.",
 "flash.dm36.guide": "The DM-36 guide",
 "flash.dm36.card": "in testing: a full backup comes first",
-"flash.dm36.own_image": "On the {radio} only an EasyDV image with its manifest (.json next to it) can be written.",
+"flash.dm36.own_image": "On the {radio} an EasyDV image for this radio can be written, with or without its manifest (.json).",
 "flash.dm36.serial": "The DM-36 is written through the programming cable with Web Serial: open this page in Chrome or Edge on a computer.",
 "flash.dm36.unknown_model": "The bootloader doesn't name this radio as a DM-36 (BFUV36-V1). Nothing was written. Check the radio, then try again.",
 "flash.dm36.saved_codec": "Use the backup this browser kept",
 "flash.dm36.choose_backup": "The codec comes from the program memory backup of this radio (the file saved before the first install).",
 "flash.dm36.backup_required": "Save the full backup of both memories first: without it nothing is written on the DM-36.",
 "flash.task.install.text_dm36": "A DM-36 on its original firmware: backup of both memories, the codec from the radio's own backup, then EasyDV.",
-"flash.task.update.text_dm36": "Put EasyDV on a DM-36 that already runs EasyDV. Channels, calibration and the codec stay."
+"flash.task.update.text_dm36": "Put EasyDV on a DM-36 that already runs EasyDV. Channels, calibration and the codec stay.",
+"flash.err.other_radio_image": "This image is not EasyDV for the {radio}: it would not start on this radio. Nothing was written."
 }

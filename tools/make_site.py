@@ -218,6 +218,13 @@ EDITS = {
         ('	if (support.length) support.push(notice(t("flash.kit.start"), "info"));\n', ''),
         ('	if (S.sim || !S.radio) return null;\n	if (S.radio.id === "dm36")', '	if (S.radio?.id !== "dm36" || S.sim) return null;\n	if (S.radio.id === "dm36")'),
         # the DM-36 (python3 tools/make_site.py dm36): its guide is EasyDV's
+        # an EasyDV image without its manifest: only on its own radio, by the board name it carries
+        ('		if (S.radio.flash.experimental && !manifest) throw new Error(experimentalText(S.radio, "own_image"));\n',
+         '		if (!manifest && ["dm32", "dm36"].includes(S.radio.flash.board)) {\n'
+         '			const text = latin(f.data), dm36 = text.includes("Baofeng DM-36"), dm32 = text.includes("DM-32UV");\n'
+         '			if (S.radio.flash.board === "dm36" ? !dm36 || dm32 : dm36)\n'
+         '				throw new Error(t("flash.err.other_radio_image", { radio: S.radio.name }));\n'
+         '		} else if (S.radio.flash.experimental && !manifest) throw new Error(experimentalText(S.radio, "own_image"));\n'),
         ('h("a", { href: ROOT + "firmware/dm36/source/dm36.md" }, t("flash.dm36.guide"))',
          'h("a", { href: S.radio.flash.experimental_guide, target: "_blank", rel: "noopener" }, t("flash.dm36.guide"))'),
         ('location.hash = ""; location.reload();', 'location.hash = "flasher"; location.reload();'),

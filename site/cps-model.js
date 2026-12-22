@@ -138,7 +138,38 @@ export const ME = { name: "", id: "", nx: "", p25: "", m17: "", ysf: "", l1: "",
 export const TONES = ["callEndTone", "totWarnTone", "batteryTone", "txDenyTone"];
 export const MIC_MODES = ["DMR", "DSTAR", "FM", "M17", "NXDN", "P25", "YSF"];
 const MIC_KEY = 0x7E05;
-export const RS = { gh: null, ph: null, callEndTone: null, totWarnTone: null, batteryTone: null, txDenyTone: null, mic: null };
+export const RS = { gh: null, ph: null, callEndTone: null, totWarnTone: null, batteryTone: null, txDenyTone: null, mic: null, fm: null, air: null };
+// EasyDV's FM RADIO and AIR BAND stations (ui_side.h SIDE_FM_KEY / SIDE_AIR_KEY): the version, how many, flags (the FM
+// one's are SET settings: kept), 0, then 20 rows of the frequency and the name, sorted by frequency. FM in 10 kHz with 8
+// characters, the air band as the channel is called in 5 kHz (118.705 is 23741) with 10. As lists of { f: kHz, name };
+// null: as the radio has them
+export const STATIONS = {
+	fm: { key: 0x7E03, row: 10, name: 8, unit: 10, lo: 64000, hi: 108000, max: 20 },
+	air: { key: 0x7E04, row: 12, name: 10, unit: 5, lo: 108000, hi: 136995, max: 20 },
+};
+const stationLen = s => 4 + s.max * s.row;
+function stationsOf(bytes, kind) {
+	const s = STATIONS[kind], v = bytes ? getValue(decodeArea(bytes).entries, s.key) : null;
+	if (!v || v.length < stationLen(s) || v[0] !== 1 || v[1] > s.max) return bytes ? [] : null;
+	return Array.from({ length: v[1] }, (_, i) => {
+		const o = 4 + i * s.row, f = (v[o] | v[o + 1] << 8) * s.unit;
+		return { f, name: String.fromCharCode(...v.subarray(o + 2, o + s.row)).replace(/\0+$/, "").trimEnd() };
+	});
+}
+// the stations as the radio's value: sorted, the names in capitals, the flags of old (or 0)
+function stationsValue(kind, list, old) {
+	const s = STATIONS[kind], v = new Uint8Array(stationLen(s));
+	const rows = list.filter(x => x.f >= s.lo && x.f <= s.hi).sort((a, b) => a.f - b.f).slice(0, s.max);
+	v[0] = 1; v[1] = rows.length; v[2] = old && old.length >= 4 ? old[2] : 0;
+	rows.forEach((x, i) => {
+		const o = 4 + i * s.row, u = Math.round(x.f / s.unit);
+		v[o] = u & 0xFF; v[o + 1] = u >> 8;
+		const n = ascii(x.name, s.name).toUpperCase();
+		for (let j = 0; j < n.length; j++) v[o + 2 + j] = n.charCodeAt(j);
+	});
+	return v;
+}
+export const stationOk = (kind, f) => Number.isFinite(f) && f >= STATIONS[kind].lo && f <= STATIONS[kind].hi;
 function micOf(bytes) {
 	const v = bytes ? getValue(decodeArea(bytes).entries, MIC_KEY) : null;
 	return v && v.length >= 8 && v[0] === 1 ? [...v.subarray(1, 8)].map(x => x >= 1 && x <= 9 ? x : 5) : null;
@@ -210,7 +241,8 @@ export function toState(m) {
 	st.tgs = m.contacts.map(c => newTg({ name: c.name, id: c.type === "all" ? ALL_ID : c.id, call: CALL[c.type], ts: c.timeslot || 0, n: c.number }));
 	const g = m.general, s = m.modeSettings, num = v => v ? String(v) : "";
 	st.me = { name: g.radioName, id: num(g.dmrId), nx: num(s[4].unitId), p25: num(s[2].unitId), m17: s[7].src, ysf: s[6].src, l1: g.bootLine1, l2: g.bootLine2 };
-	st.rs = { gh: g.groupHang ?? null, ph: g.privateHang ?? null, mic: micOf(m.base?.bytes) };
+	st.rs = { gh: g.groupHang ?? null, ph: g.privateHang ?? null, mic: micOf(m.base?.bytes),
+		fm: stationsOf(m.base?.bytes, "fm"), air: stationsOf(m.base?.bytes, "air") };
 	for (const k of TONES) st.rs[k] = typeof g[k] === "boolean" ? g[k] : null;
 	return st;
 }
@@ -357,7 +389,7 @@ export function apply(st, image) {
 	let free = use.max - use.used;
 	const left = [];
 	for (const [k, size] of OWN) {
-		if (getValue(area, k) || (k === MIC_KEY && rs.mic)) continue;
+		if (getValue(area, k) || (k === MIC_KEY && rs.mic) || (k === STATIONS.fm.key && rs.fm) || (k === STATIONS.air.key && rs.air)) continue;
 		if (free >= size + 4) free -= size + 4;
 		else left.push(OWN_NAME[k]());
 	}
@@ -370,6 +402,16 @@ export function apply(st, image) {
 			} catch {
 				left.push(OWN_NAME[MIC_KEY]());
 			}
+		}
+	}
+	for (const kind of ["fm", "air"]) {	// EasyDV's own keys too: read at the next start
+		if (!rs[kind]) continue;
+		const s = STATIONS[kind], old = getValue(decodeArea(out.bytes).entries, s.key), want = stationsValue(kind, rs[kind], old);
+		if (old && old.length === want.length && old.every((x, i) => x === want[i])) continue;
+		try {
+			putArea(out.bytes, setValue(decodeArea(out.bytes).entries, s.key, want));
+		} catch {
+			left.push(OWN_NAME[s.key]());
 		}
 	}
 	if (left.length) out.warning = tr(`Der Speicher für die Einstellungen digitaler Kanäle ist fast voll. Das Funkgerät kann daher nicht speichern: ${left.join(", ")}. Alles andere geht. Mit weniger digitalen Kanälen wird wieder Platz frei.`,
@@ -451,6 +493,9 @@ export function sanitize(j) {
 	st.rs = { ...RS, gh: hang(j.rs?.gh), ph: hang(j.rs?.ph) };
 	for (const k of TONES) st.rs[k] = typeof j.rs?.[k] === "boolean" ? j.rs[k] : null;
 	if (Array.isArray(j.rs?.mic) && j.rs.mic.length === 7 && j.rs.mic.every(x => Number.isInteger(x) && x >= 1 && x <= 9)) st.rs.mic = [...j.rs.mic];
+	for (const kind of ["fm", "air"]) if (Array.isArray(j.rs?.[kind]))
+		st.rs[kind] = j.rs[kind].filter(x => stationOk(kind, +x?.f)).slice(0, STATIONS[kind].max)
+			.map(x => ({ f: Math.round(+x.f / STATIONS[kind].unit) * STATIONS[kind].unit, name: ascii(x?.name, STATIONS[kind].name).toUpperCase() }));
 	return st;
 }
 // a project of the WaveX editor: the mode names it has and this one has not

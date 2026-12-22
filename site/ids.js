@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The files are read in this page and nothing is uploaded. The database is RadioFoundry's compact format (iddb.js); only
 // its own area of the radio's memory is written: the channels, contacts and settings are never touched.
-import { write, iddbSize, parse, countries, entries, kindOf } from "./idsdb.js?v=2";
+import { write, iddbSize, parse, countries, entries, kindOf, room, BYTES_PER_ID } from "./idsdb.js?v=3";
 import { CpsSerial, estimate } from "../flasher/js/codeplug/transport.js";
 import { SerialStream, knownRadioPort, serialSupported } from "../flasher/js/flasher/link.js";
 import { serialApi } from "../flasher/js/flasher/usbserial.js";
@@ -31,6 +31,14 @@ export class IdWriter extends CpsSerial {
 		await this.verify(image, plan, { progress: (a, b) => progress("verify", a, b) });
 		await this.finish();
 		return plan.length;
+	}
+	// The room for the database in the radio on the line: its name and the image address the database may reach
+	async ask(radios) {
+		await this.identify(radios);
+		if (!this.compact) throw new Error("old_firmware");
+		const name = this.probe.board || this.radio.id;
+		await this.finish();
+		return { name, end: this.end };
 	}
 }
 
@@ -134,6 +142,42 @@ async function store() {
 	}
 }
 
+// How much the radio on the cable holds, and how much of the selection fits there
+async function ask() {
+	if (busy) return;
+	if (!serialSupported()) return say("ide_browser");
+	busy = true;
+	$("id-ask").disabled = $("id-write").disabled = true;
+	let stream = null;
+	try {
+		const names = radios.flatMap(r => r.codeplug.names);
+		const known = await knownRadioPort(CABLES, p => names.includes(p.board));
+		stream = known?.stream || await SerialStream.open(await serialApi().requestPort({ filters: CABLES }));
+		say("id_asking");
+		const { name, end } = await new IdWriter(stream, { cable: true }).ask(radios);
+		const bytes = room(end);
+		let text = t("id_room", name, (bytes / 1048576).toLocaleString(lang, { maximumFractionDigits: 1 }),
+			(Math.floor(bytes / BYTES_PER_ID / 1000) * 1000).toLocaleString(lang));
+		const list = entries(users, picked);
+		if (list.length) {
+			built = { end, ...write(list, end) };
+			text += " " + t("id_room_fit", built.count.toLocaleString(lang), list.length.toLocaleString(lang));
+		}
+		$("id-state").textContent = text;
+		$("id-state").className = "mut";
+	} catch (e) {
+		const key = { old_firmware: "ide_old", locked: "ide_locked", no_answer: "ide_silent", no_answer_cable: "ide_silent",
+			not_rfoundry: "ide_other", openfw: "ide_other", unknown_radio: "ide_other" }[e.code || e.message];
+		if (e?.name === "NotFoundError") say("");
+		else say(key || "ide_failed", e.message);
+	} finally {
+		try { await stream?.close(); } catch { /* gone */ }
+		busy = false;
+		$("id-ask").disabled = false;
+		$("id-write").disabled = !entries(users, picked).length;
+	}
+}
+
 if (globalThis.document) {
 	radios = (await (await fetch("flasher/data/radios.json")).json()).radios.concat(DB25D);
 	$("id-file").onchange = async e => { await load([...e.target.files]); e.target.value = ""; };
@@ -145,5 +189,6 @@ if (globalThis.document) {
 	$("id-all").onclick = () => { picked = new Set(countries(users).map(([n]) => n)); showCountries(); sizes(); };
 	$("id-none").onclick = () => { picked.clear(); showCountries(); sizes(); };
 	$("id-write").onclick = store;
+	$("id-ask").onclick = ask;
 	window.addEventListener("beforeunload", e => { if (busy) e.preventDefault(); });
 }
