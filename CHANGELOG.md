@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.12.5 (DM-32UV) and DM-36 0.1.4
+
+- FM: hold the PTT, then hold SK1, and the radio sends the 1750 Hz tone for as long as SK1 is held, for repeaters that
+  open with it. The hint on air says SK1 1750.
+- YSF on a stored channel: TYPE (DN, VW, V/D-1) can be changed like any other value. The working copy (marked with a
+  star) takes it, the channel only once it is saved. Before, it said SET IN CHANNEL EDITOR.
+- DM-36: FREQUENCY SCAN (3 held), CW and the automatic digital mode, as on the DM-32UV. TOOLS > RSSI GRAPH and
+  FREQUENCY SCAN were not wired up on a radio without GPS and could hang when opened.
+- DM-36: the web flasher installs it from the original firmware too (boot ROM, a full backup first, the codec from it).
+
 ## 0.12.4
 
 - Every mode's VFO has a STEP row under SHIFT: AUTO, 2.5, 5, 6.25, 8.33, 10, 12.5, 20, 25, 50 or 100 kHz. P1/P2 on

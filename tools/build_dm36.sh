@@ -30,7 +30,9 @@ if [ "${1:-}" = test ]; then
 	cd "$tree/tests/host"
 	tests="uiSideTest uiSideSimDm36 txBandsTest preflashTest receiveControlTest modeLevelTest fd6818Test radioCoreTestSide keyassignTest"
 	make -j"$jobs" $tests
-	for t in uiSideTest txBandsTest preflashTest receiveControlTest modeLevelTest fd6818Test radioCoreTestSide keyassignTest; do
+	cc -std=gnu99 -Wall -Wextra -Werror -I../../core -I../../hal -I. -Iout/gen -DCONFIG_SIDE_MENU=1 -DCONFIG_FM=1 \
+		-o inputBurstTest inputBurstTest.c ../../core/input/input_engine.c
+	for t in inputBurstTest uiSideTest txBandsTest preflashTest receiveControlTest modeLevelTest fd6818Test radioCoreTestSide keyassignTest; do
 		./"$t" > "$root/.work/$t.log" 2>&1 || { cat "$root/.work/$t.log"; exit 1; }
 		tail -1 "$root/.work/$t.log"
 	done

@@ -51,7 +51,10 @@ fi
 if [ "${1:-}" = test ]; then
 	cd "$tree/tests/host"
 	make -j"$jobs" uiSideTest radioCoreTestSide radioListenBandsTestSide modeLevelTest fd6818Test audioFallTest aprsRadioFallTest satelliteSideTest radioCoreTestSat satelliteServiceTest radioCoreTest uiFlowTest keyassignTest zoneEditTest
-	for t in uiSideTest radioCoreTestSide radioListenBandsTestSide modeLevelTest fd6818Test audioFallTest aprsRadioFallTest satelliteSideTest radioCoreTestSat satelliteServiceTest radioCoreTest uiFlowTest keyassignTest zoneEditTest; do
+	# the 1750 Hz key under the PTT (overlay/tests/host/inputBurstTest.c), with the side menu's switches
+	cc -std=gnu99 -Wall -Wextra -Werror -I../../core -I../../hal -I. -Iout/gen -DCONFIG_SIDE_MENU=1 -DCONFIG_FM=1 \
+		-o inputBurstTest inputBurstTest.c ../../core/input/input_engine.c
+	for t in inputBurstTest uiSideTest radioCoreTestSide radioListenBandsTestSide modeLevelTest fd6818Test audioFallTest aprsRadioFallTest satelliteSideTest radioCoreTestSat satelliteServiceTest radioCoreTest uiFlowTest keyassignTest zoneEditTest; do
 		./"$t" > "$root/.work/$t.log" 2>&1 || { cat "$root/.work/$t.log"; exit 1; }
 		tail -1 "$root/.work/$t.log"
 	done

@@ -2,6 +2,7 @@
 // Copyright (c) 2026 OE4JHW (EasyDV)
 // The side menu Home (ui_side.h). Keys:
 //   SK1 / SK2        the side menu, up and down; the radio follows SETTLE_MS after the last step
+//   PTT + SK1        FM: the 1750 Hz tone for as long as SK1 is held (core/input/input_engine.c)
 //   Up / Down        the field
 //   digits           replace the field's value (letters on call signs, as on a phone)
 //   P1 / P2, knob    step the value
@@ -351,6 +352,11 @@ static uint32_t talk_id(const radio_view_t *v)
 
 // The fields that a stored channel can't change for now (frequency, shift, and M17's and D-STAR's) work on its copy in
 // the VFO. The channel itself is never touched
+#if CONFIG_YSF
+#define YSF_DT_CHANNEL	0xFFu	// ysf_dt_want: the channel's own type
+static uint8_t ysf_dt_want = YSF_DT_CHANNEL;	// ysf_type_set: the type the copy takes instead of the channel's
+#endif
+
 static bool to_vfo(const radio_view_t *v)
 {
 	if (v->vfo)
@@ -395,7 +401,7 @@ static bool to_vfo(const radio_view_t *v)
 			radio_ysf_settings(&s);
 			s.rx_dgid = v->ysf.rx_dgid;
 			s.tx_dgid = v->ysf.tx_dgid;
-			s.dt = v->ysf.tx_dt;
+			s.dt = ysf_dt_want != YSF_DT_CHANNEL ? ysf_dt_want : v->ysf.tx_dt;
 			str_copy(s.dest, sizeof s.dest, v->ysf.talk);
 			radio_req_ysf_settings(&s);
 			break;
@@ -432,6 +438,22 @@ static bool to_vfo(const radio_view_t *v)
 	sd.hold_ms = sd.now + HOLD_MS;
 	return true;
 }
+
+#if CONFIG_YSF
+// DN, VW or V/D-1. On a stored channel as any other value: the working copy (to_vfo) takes it, the channel only once it
+// is saved. The copy carries the new type (ysf_dt_want) into the VFO it makes
+static bool ysf_type_set(const radio_view_t *v, uint8_t dt)
+{
+	if (v->vfo)
+		return ui_svc_ysf_dt(dt);
+	if (v->hotspot || (dt == YSF_DT_VOICE_FR && !(CONFIG_P25 && CONFIG_IMBE)))
+		return false;
+	ysf_dt_want = dt;
+	bool ok = to_vfo(v);
+	ysf_dt_want = YSF_DT_CHANNEL;
+	return ok;
+}
+#endif
 
 static void enter_vfo(const radio_view_t *v);
 static void pack(void);
@@ -1908,9 +1930,7 @@ static void step(const radio_view_t *v, int dir)
 	case F_TYPE: {
 		static const uint8_t t[] = { YSF_DT_VD_MODE2, YSF_DT_VOICE_FR, YSF_DT_VD_MODE1 };
 		int i = v->ysf.tx_dt == YSF_DT_VOICE_FR ? 1 : v->ysf.tx_dt == YSF_DT_VD_MODE1 ? 2 : 0;
-		if (!v->vfo)
-			ui_toast("SET IN CHANNEL EDITOR");
-		else if (ui_svc_ysf_dt(t[(i + 3 + dir) % 3]))
+		if (ysf_type_set(v, t[(i + 3 + dir) % 3]))
 			changed();
 		break;
 	}
@@ -2299,9 +2319,7 @@ static void list_take(const radio_view_t *v)
 #endif
 #if CONFIG_YSF
 	case F_TYPE:
-		if (!v->vfo)
-			ui_toast("SET IN CHANNEL EDITOR");
-		else if (ui_svc_ysf_dt(i == 0 ? YSF_DT_VD_MODE2 : i == 1 ? YSF_DT_VOICE_FR : YSF_DT_VD_MODE1))
+		if (ysf_type_set(v, i == 0 ? YSF_DT_VD_MODE2 : i == 1 ? YSF_DT_VOICE_FR : YSF_DT_VD_MODE1))
 			changed();
 		break;
 #endif
@@ -3744,7 +3762,8 @@ static void draw_hint(const radio_view_t *v, int y, int h)
 	const char *l = "OK SELECT", *r = "HOLD: SAVE";
 	field_t fl = field();
 	if (v->state == RS_TX) {
-		l = "ON AIR";
+		// FM: SK1 under the PTT is the 1750 Hz tone (input_engine.c)
+		l = v->tone_burst ? "1750 HZ" : v->ch.mode == RADIO_MODE_FM && !v->hotspot ? "SK1 1750" : "ON AIR";
 		r = mode_nav(v->ch.mode) < SIDE_MODES ? "P1/P2 MIC GAIN" : "";
 	} else if (ui_st.locked) {
 		l = "LOCKED";
@@ -3916,7 +3935,8 @@ void __attribute__((noinline)) ui_side_quick_draw(const radio_view_t *v)
 	const char *l = ui_st.quick_edit ? "ARROWS CHANGE" : "OK CHANGES", *r = ui_st.quick_edit ? "OK SETS" : "0 ALL";
 	const char *typed = ui_st.entry_len > 0 ? ui_quick_split_hint(v, &ui_st, split, sizeof split) : NULL;
 	if (v->state == RS_TX) {
-		l = "ON AIR";
+		// FM: SK1 under the PTT is the 1750 Hz tone (input_engine.c)
+		l = v->tone_burst ? "1750 HZ" : v->ch.mode == RADIO_MODE_FM && !v->hotspot ? "SK1 1750" : "ON AIR";
 		r = "";
 	} else if (typed != NULL) {
 		ui_side_upper(split);

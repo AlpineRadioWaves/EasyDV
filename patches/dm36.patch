@@ -1703,6 +1703,20 @@ index 0000000..c1e503a
 +	return (uint16_t)(0xB001u | ((3u + 4u * index) << 4));
 +}
 +#endif
+diff --git a/config/features.mk b/config/features.mk
+index 7656aed..f710c7a 100644
+--- a/config/features.mk
++++ b/config/features.mk
+@@ -432,7 +432,8 @@ FEATURES += HOTSPOT_M17
+ CONFIG_MONITOR_SCAN ?= n
+ # Experimental carrier-envelope Morse reception and local practice.
+ CONFIG_CW ?= n
+-ifneq ($(BOARD),dm32)
++# The DM-36 has the same FD6818 (boards/dm36, EasyDV)
++ifeq ($(filter dm32 dm36,$(BOARD)),)
+ BOARD_UNSUPPORTED += MONITOR_SCAN CW
+ # The registry runs Make for every board and inherits the target's flag assignments.
+ override CONFIG_MONITOR_SCAN := n
 diff --git a/core/position/position.c b/core/position/position.c
 index 666aa0f..4076ed4 100644
 --- a/core/position/position.c
@@ -1756,11 +1770,32 @@ index 0891015..6323fd4 100644
  #endif
  	if ((ev->gesture == GESTURE_PRESS || ev->gesture == GESTURE_LONG)
  #if CONFIG_CW
+diff --git a/core/ui/ui_menus.c b/core/ui/ui_menus.c
+index 05bebcc..aec9320 100644
+--- a/core/ui/ui_menus.c
++++ b/core/ui/ui_menus.c
+@@ -11762,6 +11762,8 @@ const ui_scr_def_t *const ui_scr[SCR_COUNT] = {
+ #endif
+ #if CONFIG_GPS_SKY
+ 	[SCR_GPS] = &ui_gps_screen,
++#endif
++	// not under the GPS: a radio without one (the DM-36) has the RSSI graph, the frequency scan and Morse too
+ #if CONFIG_RSSI_GRAPH
+ 	[SCR_RSSI_GRAPH] = &ui_rssi_graph_screen,
+ #endif
+@@ -11774,7 +11776,6 @@ const ui_scr_def_t *const ui_scr[SCR_COUNT] = {
+ #if CONFIG_MONITOR_SCAN || CONFIG_CW
+ 	[SCR_SIGNAL_TOOLS] = &signal_tools_screen,
+ #endif
+-#endif
+ #if CONFIG_SATELLITE_TLE
+ 	[SCR_SATELLITE_PASSES] = &ui_satellite_passes_screen,
+ 	[SCR_SATELLITE] = &ui_satellite_screen,
 diff --git a/core/ui/ui_side.c b/core/ui/ui_side.c
-index 3a9a7d7..145bc9c 100644
+index 6eb0d6a..f522349 100644
 --- a/core/ui/ui_side.c
 +++ b/core/ui/ui_side.c
-@@ -3664,7 +3664,13 @@ static void draw_stations_vol(int y)
+@@ -3682,7 +3682,13 @@ static void draw_stations_vol(int y)
  	text_right(s, w - 4, y + 4, t, C_GR);
  	y += s->h + 8;
  	if (station_count() == 0) {
@@ -1775,16 +1810,16 @@ index 3a9a7d7..145bc9c 100644
  		for (int i = 0; i < 4; i++)
  			gfx_text(s, BOX_X + 4, y + 6 + i * (s->h + 6), how[i], C_GR);
  		return;
-@@ -3745,7 +3751,7 @@ static void draw_hint(const radio_view_t *v, int y, int h)
- 	field_t fl = field();
+@@ -3764,7 +3770,7 @@ static void draw_hint(const radio_view_t *v, int y, int h)
  	if (v->state == RS_TX) {
- 		l = "ON AIR";
+ 		// FM: SK1 under the PTT is the 1750 Hz tone (input_engine.c)
+ 		l = v->tone_burst ? "1750 HZ" : v->ch.mode == RADIO_MODE_FM && !v->hotspot ? "SK1 1750" : "ON AIR";
 -		r = mode_nav(v->ch.mode) < SIDE_MODES ? "P1/P2 MIC GAIN" : "";
 +		r = mode_nav(v->ch.mode) < SIDE_MODES ? SIDE_LR " MIC GAIN" : "";
  	} else if (ui_st.locked) {
  		l = "LOCKED";
  		r = "HOLD * OPENS";
-@@ -3767,13 +3773,13 @@ static void draw_hint(const radio_view_t *v, int y, int h)
+@@ -3786,13 +3792,13 @@ static void draw_hint(const radio_view_t *v, int y, int h)
  		l = "OK OPENS";
  		r = "BACK";
  	} else if (own_page()) {
@@ -1801,7 +1836,7 @@ index 3a9a7d7..145bc9c 100644
  		r = "BACK";
  	} else if (fl == F_STATION) {
  		l = "OK TUNES";
-@@ -3782,10 +3788,10 @@ static void draw_hint(const radio_view_t *v, int y, int h)
+@@ -3801,10 +3807,10 @@ static void draw_hint(const radio_view_t *v, int y, int h)
  		l = "TYPE FREQ";
  		r = "HOLD: SAVE";
  	} else if (station_keys(v)) {
