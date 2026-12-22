@@ -41,6 +41,7 @@ SHOTS = {
     "sat-position": "sats:8 wait:900 long:9 ok 5 6 6 wait:1200 6 7 7 7 7 7 wait:1200 2 2 2 ok down down down down down 5 6 0 ok wait:100",
     "sat-utc": "sats:8 wait:900 long:9 down ok 2 0 1 2 2 6 ok 0 9 3 0",
     "hold-keys": "wait:900 long:5 wait:100",
+    "tone-1750": "menu+ menu+ wait:900 4 3 8 9 5 ok wait:1500 pttdown wait:300",
     "vfo-step": "menu+ menu+ wait:1500 down down ok down down ok wait:300",
     "vfo-step-list": "menu+ menu+ wait:1500 down down ok down wait:200",
     "hearing-cc": "wait:900 rx:2320001,91,g,Q0AAA_Joe rxmeta:2,3 wait:300",

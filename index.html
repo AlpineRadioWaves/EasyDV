@@ -85,7 +85,7 @@
       <p data-t="d36_intro"></p>
       <p class="buttons">
         <a class="btn" href="#flasher" data-t="tab_flash"></a>
-        <a class="btn ghost" id="dl-dm36" href="firmware/easydv-dm36-0.1.1.bin" download data-t="dl"></a>
+        <a class="btn ghost" id="dl-dm36" href="firmware/easydv-dm36-0.1.4.bin" download data-t="dl"></a>
       </p>
       <p class="mut" id="version-dm36"></p>
     </div>
@@ -271,6 +271,13 @@
     </div>
   </div>
   <div class="card">
+    <h2 data-t="tone_h"></h2>
+    <p data-t="tone"></p>
+    <div class="steps3">
+      <figure><img src="docs/images/tone-1750.png?v=1" alt="" loading="lazy" width="440" height="620"><figcaption data-t="tone_1"></figcaption></figure>
+    </div>
+  </div>
+  <div class="card">
     <h2 data-t="vstep_h"></h2>
     <p data-t="vstep"></p>
     <div class="steps3">
@@ -376,20 +383,6 @@
     <h2 data-t="codec_h"></h2>
     <p data-t="codec"></p>
     <p class="mut" data-t="fl_rf"></p>
-  </div>
-  <div class="card" id="fl-dm36" hidden>
-    <h2 data-t="d36_fl_h"></h2>
-    <p data-t="d36_fl_tools"></p>
-    <ol>
-      <li><span data-t="d36_fl_1"></span><br><code>python3 stub/stubtool.py PORT --board dm36 --progmem dm36-progmem.bin --q128 dm36-q128.bin</code></li>
-      <li><span data-t="d36_fl_2"></span><br><code>rfoundry merge easydv-dm36-0.1.1.bin --stock dm36-progmem.bin --board dm36 -o easydv-dm36-codec.bin</code></li>
-      <li><span data-t="d36_fl_3"></span><br><code>python3 stub/stubtool.py PORT --board dm36 --write-app easydv-dm36-codec.bin</code></li>
-    </ol>
-    <p class="mut" data-t="d36_fl_back"></p>
-    <p data-t="d36_test"></p>
-    <p class="buttons"><a class="btn ghost" href="https://github.com/AlpineRadioWaves/EasyDV/issues/new?title=DM-36%20test%3A%20&amp;labels=DM-36" target="_blank" rel="noopener noreferrer" data-t="d36_test_btn"></a>
-      <a class="btn" id="dl-dm36-fl" href="firmware/easydv-dm36-0.1.1.bin" download data-t="dl"></a>
-      <a class="btn ghost" href="https://github.com/RadioFoundry/RadioFoundry" target="_blank" rel="noopener noreferrer">RadioFoundry</a></p>
   </div>
   <div class="card" id="fl-db25d" hidden>
     <h2 data-t="db_h"></h2>
@@ -567,7 +560,7 @@
   <a href="#credits" data-t="tab_credits"></a>
 </footer>
 
-<script src="site/i18n.js?v=38"></script>
-<script src="site/main.js?v=25"></script>
+<script src="site/i18n.js?v=40"></script>
+<script src="site/main.js?v=26"></script>
 </body>
 </html>

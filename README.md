@@ -8,7 +8,7 @@ frequency, talk. By OE4JHW.
 Also for the **Radioddity DB25-D PRO** (EasyDV 0.3.1 for the DB25-D): the same modes and the same idea on its 160x128
 screen, worked with the knob. In the web flasher choose the radio at the left. See [docs/DB25D.md](docs/DB25D.md).
 
-And, as a test version, for the **Baofeng DM-36** (EasyDV 0.1.1 for the DM-36): the DM-32UV's EasyDV, with the channel
+And, as a test version, for the **Baofeng DM-36** (EasyDV 0.1.4 for the DM-36): the DM-32UV's EasyDV, with the channel
 knob where the DM-32UV has P1 / P2. It is installed with the web flasher (choose the DM-36 at the left) or with
 RadioFoundry's tools on the computer. See [docs/DM36.md](docs/DM36.md). **Testers wanted:** please try it on your DM-36 and report what works and what
 doesn't in the [issues](https://github.com/AlpineRadioWaves/EasyDV/issues).
@@ -41,6 +41,7 @@ screen. The radio part, the modems and all the other menus are theirs.
 | P1 / P2 held | previous / next zone |
 | STEP (VFO) | the step P1 / P2 take on the frequency: AUTO or 2.5 to 100 kHz, e.g. 5 kHz for repeaters off the grid |
 | P1 / P2 while PTT transmits | mic gain of the mode on the air, quieter / louder, kept as its SET > MIC GAIN |
+| SK1 while PTT transmits (FM) | the 1750 Hz tone for repeaters that open with it, for as long as SK1 is held |
 | 0-9 | type the value. `4 3 8 9 5` and Menu is 438.950 MHz; call signs are typed as on a phone |
 | Menu | open a list, confirm |
 | Menu held | save |
