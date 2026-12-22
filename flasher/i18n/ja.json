@@ -1168,5 +1168,17 @@
 "flash.restart.stuck_1": "バッテリーを数秒外して、無線機の電源を完全に切ります。",
 "flash.restart.stuck_2": "バッテリーを戻し、PTT と SK1 を押しながら電源を入れると、再び更新モードになります（緑の LED）。",
 "flash.restart.stuck_3": "最初からやり直して「インストール」を選ぶと、EasyDV がもう一度書き込まれます。",
-"flash.progress.label": "進行状況"
+"flash.progress.label": "進行状況",
+"flash.dm36.experimental": "テスト中",
+"flash.dm36.notice": "{radio} 用の EasyDV はまだ 1 台でしか試していません。このページは書き込む前に無線機の両方のメモリを読み出して保存し、アプリケーションだけを書き込みます。ブートローダーと無線機自身のデータはそのままです。動く所と動かない所を報告してください。",
+"flash.dm36.guide": "DM-36 のガイド",
+"flash.dm36.card": "テスト中：まず完全なバックアップ",
+"flash.dm36.own_image": "{radio} にはマニフェスト（隣の .json）付きの EasyDV イメージだけを書き込めます。",
+"flash.dm36.serial": "DM-36 はプログラミングケーブル経由で Web Serial を使って書き込みます。パソコンの Chrome か Edge でこのページを開いてください。",
+"flash.dm36.unknown_model": "ブートローダーがこの無線機を DM-36（BFUV36-V1）と示していません。何も書き込んでいません。無線機を確認してもう一度試してください。",
+"flash.dm36.saved_codec": "このブラウザが保存したバックアップを使う",
+"flash.dm36.choose_backup": "コーデックはこの無線機のプログラムメモリのバックアップ（最初のインストール前に保存したファイル）から取ります。",
+"flash.dm36.backup_required": "まず両方のメモリの完全なバックアップを保存してください。それがないと DM-36 には何も書き込みません。",
+"flash.task.install.text_dm36": "元のファームウェアの DM-36：両方のメモリをバックアップし、自分のバックアップからコーデックを取り、EasyDV を書き込みます。",
+"flash.task.update.text_dm36": "すでに EasyDV が動いている DM-36 に EasyDV を書き込みます。チャンネル、校正値、コーデックはそのままです。"
 }

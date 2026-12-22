@@ -434,5 +434,17 @@
 "flash.restart.stuck_h": "Das DM-32UV bleibt im Update-Modus hängen und antwortet nicht?",
 "flash.restart.stuck_1": "Den Akku für ein paar Sekunden abnehmen, damit das Gerät stromlos ist.",
 "flash.restart.stuck_2": "Akku wieder einsetzen, PTT und SK1 halten und das Gerät einschalten: Es ist wieder im Update-Modus (grüne LED).",
-"flash.restart.stuck_3": "Von vorne beginnen und „Installieren“ wählen: Die Neuinstallation spielt EasyDV wieder auf."
+"flash.restart.stuck_3": "Von vorne beginnen und „Installieren“ wählen: Die Neuinstallation spielt EasyDV wieder auf.",
+"flash.dm36.experimental": "Im Test",
+"flash.dm36.notice": "EasyDV auf dem {radio} ist erst auf einem Gerät ausprobiert. Der Flasher liest und speichert beide Speicher des Geräts, bevor er etwas schreibt, und er schreibt nur die Anwendung: Bootloader und die eigenen Daten des Geräts bleiben. Bitte melde, was geht und was nicht.",
+"flash.dm36.guide": "Anleitung für das DM-36",
+"flash.dm36.card": "im Test: zuerst ein volles Backup",
+"flash.dm36.own_image": "Auf das {radio} kommt nur ein EasyDV-Image mit seinem Manifest (die .json daneben).",
+"flash.dm36.serial": "Das DM-36 wird über das Programmierkabel mit Web Serial beschrieben: diese Seite in Chrome oder Edge am Computer öffnen.",
+"flash.dm36.unknown_model": "Der Bootloader nennt dieses Gerät nicht als DM-36 (BFUV36-V1). Es wurde nichts geschrieben. Gerät prüfen und noch einmal versuchen.",
+"flash.dm36.saved_codec": "Das Backup aus diesem Browser nehmen",
+"flash.dm36.choose_backup": "Der Codec kommt aus dem Programmspeicher-Backup dieses Geräts (die Datei, die vor der ersten Installation gespeichert wurde).",
+"flash.dm36.backup_required": "Zuerst das volle Backup beider Speicher speichern: Ohne es wird auf das DM-36 nichts geschrieben.",
+"flash.task.install.text_dm36": "Ein DM-36 mit Originalfirmware: Backup beider Speicher, der Codec aus dem eigenen Backup, dann EasyDV.",
+"flash.task.update.text_dm36": "EasyDV auf ein DM-36 spielen, auf dem schon EasyDV läuft. Kanäle, Kalibrierung und Codec bleiben."
 }

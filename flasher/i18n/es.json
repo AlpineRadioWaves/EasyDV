@@ -1168,5 +1168,17 @@
 "flash.restart.stuck_1": "Quita la batería unos segundos para que la radio quede sin alimentación.",
 "flash.restart.stuck_2": "Vuelve a poner la batería, mantén PTT y SK1 y enciende la radio: vuelve a estar en modo de actualización (LED verde).",
 "flash.restart.stuck_3": "Empieza de nuevo y elige Instalar: la nueva instalación vuelve a poner EasyDV.",
-"flash.progress.label": "Progreso"
+"flash.progress.label": "Progreso",
+"flash.dm36.experimental": "En pruebas",
+"flash.dm36.notice": "EasyDV en el {radio} solo se ha probado en una radio. La página lee y guarda las dos memorias de la radio antes de escribir nada, y solo escribe la aplicación: el bootloader y los datos propios de la radio se quedan. Informa de lo que funciona y lo que no.",
+"flash.dm36.guide": "La guía del DM-36",
+"flash.dm36.card": "en pruebas: primero una copia completa",
+"flash.dm36.own_image": "En el {radio} solo se puede escribir una imagen de EasyDV con su manifiesto (el .json a su lado).",
+"flash.dm36.serial": "El DM-36 se escribe por el cable de programación con Web Serial: abre esta página en Chrome o Edge en un ordenador.",
+"flash.dm36.unknown_model": "El bootloader no identifica esta radio como DM-36 (BFUV36-V1). No se escribió nada. Revisa la radio e inténtalo de nuevo.",
+"flash.dm36.saved_codec": "Usar la copia que guardó este navegador",
+"flash.dm36.choose_backup": "El códec sale de la copia de la memoria de programa de esta radio (el archivo guardado antes de la primera instalación).",
+"flash.dm36.backup_required": "Guarda primero la copia completa de las dos memorias: sin ella no se escribe nada en el DM-36.",
+"flash.task.install.text_dm36": "Un DM-36 con su firmware original: copia de las dos memorias, el códec de la propia copia y luego EasyDV.",
+"flash.task.update.text_dm36": "Instala EasyDV en un DM-36 que ya tiene EasyDV. Los canales, la calibración y el códec se conservan."
 }
