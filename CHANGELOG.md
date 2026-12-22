@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.12.6 (DM-32UV); DM-36 0.1.5 for testing
+## 0.12.6 (DM-32UV) and DM-36 0.1.5
 
 - The 1750 Hz tone about 20 % louder: while it sounds, the FD6818's FM deviation word is raised by a fifth.
 - A digital mode is never entered on an air band or receive-only frequency it remembered or was brought to from FM (M17
