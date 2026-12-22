@@ -399,6 +399,7 @@ def flasher(src):
 # Each radio's image: its version file, build script, source tree, file name and board in RadioFoundry's tools
 IMAGES = (
     ("dm32", "VERSION", "tools/build.sh", ".work/base/build/current", "easydv-{v}-dm32uv", "dist/easydv-{v}-dm32uv.bin"),
+    ("dm36", "VERSION.dm36", "tools/build_dm36.sh", ".work/dm36", "easydv-dm36-{v}", "dist/easydv-dm36-{v}.bin"),
     ("db25d", "VERSION.db25d", "tools/build_db25d.sh", ".work/db25d", "easydv-db25d-{v}", "dist/easydv-db25d-{v}-install.bin"),
 )
 

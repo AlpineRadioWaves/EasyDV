@@ -174,3 +174,6 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--or2); outline-o
 .keys3 td:first-child { white-space: nowrap; }
 .keys3 .kt-h th { text-align: left; color: var(--or); padding-top: 14px; font-size: 14px; }
 .keys3 td:nth-child(3) { color: var(--mut); }
+
+/* DM-36: the install commands */
+#fl-dm36 code { display: block; overflow-x: auto; white-space: pre; padding: .3em .5em; margin: .3em 0 .6em; background: rgba(127,127,127,.15); border-radius: 4px; font-size: .85em; }

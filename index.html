@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>EasyDV</title>
-<meta name="description" content="EasyDV: multimode firmware for the Baofeng DM-32UV and the Radioddity DB25-D PRO. DMR, D-STAR, FM, M17, NXDN, P25 and YSF without programming. With web flasher.">
+<meta name="description" content="EasyDV: multimode firmware for the Baofeng DM-32UV, the Baofeng DM-36 and the Radioddity DB25-D PRO. DMR, D-STAR, FM, M17, NXDN, P25 and YSF without programming. With web flasher.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%226%22 fill=%22%23ff8a0a%22/%3E%3Ctext x=%2216%22 y=%2222%22 font-family=%22Arial%22 font-weight=%22bold%22 font-size=%2215%22 text-anchor=%22middle%22%3EDV%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="site/style.css?v=11">
+<link rel="stylesheet" href="site/style.css?v=12">
 <link rel="stylesheet" href="site/codeplug.css?v=4">
 <link rel="stylesheet" href="flasher/css/flasher.css?v=2">
 </head>
@@ -78,6 +78,44 @@
     </div>
   </div>
   </div>
+  <div data-radio="dm36" hidden>
+  <div class="hero">
+    <div>
+      <h2>EasyDV <span class="mut">Baofeng DM-36</span></h2>
+      <p data-t="d36_intro"></p>
+      <p class="buttons">
+        <a class="btn" href="#flasher" data-t="tab_flash"></a>
+        <a class="btn ghost" id="dl-dm36" href="firmware/easydv-dm36-0.1.1.bin" download data-t="dl"></a>
+      </p>
+      <p class="mut" id="version-dm36"></p>
+    </div>
+    <div class="shots">
+      <img src="docs/images/dm36/home.png?v=1" alt="EasyDV, DMR" width="440" height="620">
+      <img src="docs/images/dm36/station.png?v=1" alt="EasyDV, station volume" width="440" height="620">
+      <img src="docs/images/dm36/txmic.png?v=1" alt="EasyDV, mic gain" width="440" height="620">
+    </div>
+  </div>
+  <div class="card warn">
+    <h2 data-t="warn_h"></h2>
+    <p data-t="d36_warn"></p>
+  </div>
+  <div class="card">
+    <h2 data-t="feat_h"></h2>
+    <ul class="feat">
+      <li data-t="d36_f1"></li><li data-t="d36_f2"></li><li data-t="d36_f3"></li><li data-t="d36_f4"></li>
+    </ul>
+  </div>
+  <div class="grid2">
+    <div class="card">
+      <h2 data-t="start_h"></h2>
+      <ol><li data-t="d36_s1"></li><li data-t="d36_s2"></li><li data-t="d36_s3"></li><li data-t="d36_s4"></li></ol>
+    </div>
+    <div class="card">
+      <h2 data-t="limits_h"></h2>
+      <ul><li data-t="d36_l1"></li><li data-t="d36_l2"></li><li data-t="d36_l3"></li></ul>
+    </div>
+  </div>
+  </div>
   <div data-radio="db25d" hidden>
   <div class="hero">
     <div>
@@ -139,7 +177,17 @@
     <p class="fl-radios-note" data-t="side_note"></p>
   </aside>
   <div class="fl-main">
-  <div data-radio="dm32">
+  <div data-radio="dm32 dm36">
+  <div class="card" data-radio="dm36" hidden>
+    <h2 data-t="d36_use_h"></h2>
+    <p data-t="d36_use"></p>
+    <ul><li data-t="d36_use_1"></li><li data-t="d36_use_2"></li><li data-t="d36_use_3"></li></ul>
+    <div class="shots">
+      <img src="docs/images/dm36/home.png?v=1" alt="" loading="lazy" width="440" height="620">
+      <img src="docs/images/dm36/station.png?v=1" alt="" loading="lazy" width="440" height="620">
+      <img src="docs/images/dm36/txmic.png?v=1" alt="" loading="lazy" width="440" height="620">
+    </div>
+  </div>
 
   <div class="card">
     <h2 data-t="modes_h"></h2>
@@ -324,6 +372,18 @@
     <p data-t="codec"></p>
     <p class="mut" data-t="fl_rf"></p>
   </div>
+  <div class="card" id="fl-dm36" hidden>
+    <h2 data-t="d36_fl_h"></h2>
+    <p data-t="d36_fl_tools"></p>
+    <ol>
+      <li><span data-t="d36_fl_1"></span><br><code>python3 stub/stubtool.py PORT --board dm36 --progmem dm36-progmem.bin --q128 dm36-q128.bin</code></li>
+      <li><span data-t="d36_fl_2"></span><br><code>rfoundry merge easydv-dm36-0.1.1.bin --stock dm36-progmem.bin --board dm36 -o easydv-dm36-codec.bin</code></li>
+      <li><span data-t="d36_fl_3"></span><br><code>python3 stub/stubtool.py PORT --board dm36 --write-app easydv-dm36-codec.bin</code></li>
+    </ol>
+    <p class="mut" data-t="d36_fl_back"></p>
+    <p class="buttons"><a class="btn" id="dl-dm36-fl" href="firmware/easydv-dm36-0.1.1.bin" download data-t="dl"></a>
+      <a class="btn ghost" href="https://github.com/RadioFoundry/RadioFoundry" target="_blank" rel="noopener noreferrer">RadioFoundry</a></p>
+  </div>
   <div class="card" id="fl-db25d" hidden>
     <h2 data-t="db_h"></h2>
     <p data-t="db_pro"></p>
@@ -500,7 +560,7 @@
   <a href="#credits" data-t="tab_credits"></a>
 </footer>
 
-<script src="site/i18n.js?v=35"></script>
-<script src="site/main.js?v=22"></script>
+<script src="site/i18n.js?v=36"></script>
+<script src="site/main.js?v=23"></script>
 </body>
 </html>

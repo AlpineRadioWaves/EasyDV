@@ -11,6 +11,7 @@ let releases = [];
 // "easydv-radio"; a task under way keeps its radio
 const RADIOS = [
   { id: "dm32", name: "Baofeng DM-32UV", pic: "flasher/static/img/radios/dm32.svg" },
+  { id: "dm36", name: "Baofeng DM-36", pic: "flasher/static/img/radios/dm36.svg" },
   { id: "db25d", name: "Radioddity DB25-D PRO", pic: "flasher/static/img/radios/db25d.svg" },
 ];
 let radio = (() => {
@@ -47,14 +48,16 @@ function drawRadios() {
     };
     return b;
   }));
-  for (const e of document.querySelectorAll("[data-radio]")) e.hidden = e.dataset.radio !== radio;
-  const db = radio === "db25d";
-  $("fl-lead").dataset.t = db ? "fl_lead_db25d" : "fl_lead";
-  $("fl-warn").dataset.t = db ? "fl_warn_db25d" : "fl_warn";
+  for (const e of document.querySelectorAll("[data-radio]")) e.hidden = !e.dataset.radio.split(" ").includes(radio);
+  const db = radio === "db25d", dm36 = radio === "dm36";
+  $("fl-lead").dataset.t = db ? "fl_lead_db25d" : dm36 ? "fl_lead_dm36" : "fl_lead";
+  $("fl-warn").dataset.t = db ? "fl_warn_db25d" : dm36 ? "fl_warn_dm36" : "fl_warn";
   $("fl-lead").textContent = t($("fl-lead").dataset.t);
   $("fl-warn").textContent = t($("fl-warn").dataset.t);
-  $("fl-channels").hidden = $("fl-codec").hidden = db;
+  $("fl-channels").hidden = $("fl-codec").hidden = db || dm36;
   $("fl-db25d").hidden = !db;
+  $("fl-dm36").hidden = !dm36;
+  document.querySelector("#t-flasher .fl").hidden = dm36;	// not in the web flasher yet: RadioFoundry's tools
 }
 
 function applyLang() {
@@ -69,6 +72,8 @@ function applyLang() {
   if (release) $("version").textContent = `EasyDV ${release.version} · ${Math.round(release.size / 1024)} KB · Baofeng DM-32UV`;
   const db = releases.find(x => x.board === "db25d");
   if (db) $("version-db25d").textContent = `EasyDV ${db.version} · ${Math.round(db.size / 1024)} KB · Radioddity DB25-D PRO`;
+  const d36 = releases.find(x => x.board === "dm36");
+  if (d36) $("version-dm36").textContent = `EasyDV ${d36.version} · ${Math.round(d36.size / 1024)} KB · Baofeng DM-36`;
 }
 
 // The flasher reads its texts once, when it starts
@@ -146,6 +151,8 @@ fetch("flasher/data/releases.json", {cache: "no-cache"}).then(r => r.json()).the
   $("dl").href = "flasher/" + release.image;
   const db = releases.find(x => x.board === "db25d");
   if (db) $("dl-db25d").href = "flasher/" + db.image;
+  const d36 = releases.find(x => x.board === "dm36");
+  if (d36) $("dl-dm36").href = $("dl-dm36-fl").href = "flasher/" + d36.image;
   applyLang();
 }).catch(() => {});
 applyLang();

@@ -8,6 +8,10 @@ frequency, talk. By OE4JHW.
 Also for the **Radioddity DB25-D PRO** (EasyDV 0.3.1 for the DB25-D): the same modes and the same idea on its 160x128
 screen, worked with the knob. In the web flasher choose the radio at the left. See [docs/DB25D.md](docs/DB25D.md).
 
+And, as a test version, for the **Baofeng DM-36** (EasyDV 0.1.1 for the DM-36): the DM-32UV's EasyDV, with the channel
+knob where the DM-32UV has P1 / P2. It is installed with RadioFoundry's tools on the computer, not yet with the web
+flasher. See [docs/DM36.md](docs/DM36.md).
+
 ![The ten pages of the side menu](docs/modes.png)
 
 > **Before you flash:** back up your radio, and make the first transmission at low power into a dummy load. You use
