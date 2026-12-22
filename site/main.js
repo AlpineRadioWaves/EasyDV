@@ -56,7 +56,6 @@ function drawRadios() {
   $("fl-warn").textContent = t($("fl-warn").dataset.t);
   $("fl-channels").hidden = $("fl-codec").hidden = db || dm36;
   $("fl-db25d").hidden = !db;
-  $("fl-dm36").hidden = !dm36;
 }
 
 function applyLang() {
@@ -151,7 +150,7 @@ fetch("flasher/data/releases.json", {cache: "no-cache"}).then(r => r.json()).the
   const db = releases.find(x => x.board === "db25d");
   if (db) $("dl-db25d").href = "flasher/" + db.image;
   const d36 = releases.find(x => x.board === "dm36");
-  if (d36) $("dl-dm36").href = $("dl-dm36-fl").href = "flasher/" + d36.image;
+  if (d36) $("dl-dm36").href = "flasher/" + d36.image;
   applyLang();
 }).catch(() => {});
 applyLang();
