@@ -1173,12 +1173,13 @@
 "flash.dm36.notice": "{radio}용 EasyDV는 아직 한 대에서만 시험했습니다. 이 페이지는 무엇이든 쓰기 전에 무전기의 두 메모리를 읽어 저장하고, 애플리케이션만 씁니다. 부트로더와 무전기 자체 데이터는 그대로입니다. 되는 것과 안 되는 것을 알려 주세요.",
 "flash.dm36.guide": "DM-36 안내",
 "flash.dm36.card": "테스트 중: 먼저 전체 백업",
-"flash.dm36.own_image": "{radio}에는 매니페스트(옆의 .json)가 있는 EasyDV 이미지만 쓸 수 있습니다.",
+"flash.dm36.own_image": "{radio}에는 이 무전기용 EasyDV 이미지를 매니페스트(.json)와 함께 또는 없이 쓸 수 있습니다.",
 "flash.dm36.serial": "DM-36은 프로그래밍 케이블을 통해 Web Serial로 씁니다. 컴퓨터의 Chrome이나 Edge에서 이 페이지를 여세요.",
 "flash.dm36.unknown_model": "부트로더가 이 무전기를 DM-36(BFUV36-V1)으로 나타내지 않습니다. 아무것도 쓰지 않았습니다. 무전기를 확인하고 다시 시도하세요.",
 "flash.dm36.saved_codec": "이 브라우저가 보관한 백업 사용",
 "flash.dm36.choose_backup": "코덱은 이 무전기의 프로그램 메모리 백업(첫 설치 전에 저장한 파일)에서 가져옵니다.",
 "flash.dm36.backup_required": "먼저 두 메모리의 전체 백업을 저장하세요. 백업 없이는 DM-36에 아무것도 쓰지 않습니다.",
 "flash.task.install.text_dm36": "원래 펌웨어의 DM-36: 두 메모리 백업, 자체 백업에서 코덱, 그다음 EasyDV.",
-"flash.task.update.text_dm36": "이미 EasyDV가 실행 중인 DM-36에 EasyDV를 올립니다. 채널, 교정값, 코덱은 그대로입니다."
+"flash.task.update.text_dm36": "이미 EasyDV가 실행 중인 DM-36에 EasyDV를 올립니다. 채널, 교정값, 코덱은 그대로입니다.",
+"flash.err.other_radio_image": "이 이미지는 {radio}용 EasyDV가 아닙니다. 이 무전기에서는 시작되지 않습니다. 아무것도 쓰지 않았습니다."
 }

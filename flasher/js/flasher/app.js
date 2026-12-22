@@ -1581,7 +1581,13 @@ async function loadOwnImage(f, redraw) {
 		return redraw();
 	}
 	try {
-		if (S.radio.flash.experimental && !manifest) throw new Error(experimentalText(S.radio, "own_image"));
+		// EasyDV: an image without its manifest is taken when it is this radio's: the board's name it carries (board_t
+		// .name, "DM-32UV" / "Baofeng DM-36"), and never the other radio's
+		if (!manifest && ["dm32", "dm36"].includes(S.radio.flash.board)) {
+			const text = latin(f.data), dm36 = text.includes("Baofeng DM-36"), dm32 = text.includes("DM-32UV");
+			if (S.radio.flash.board === "dm36" ? !dm36 || dm32 : dm36)
+				throw new Error(t("flash.err.other_radio_image", { radio: S.radio.name }));
+		} else if (S.radio.flash.experimental && !manifest) throw new Error(experimentalText(S.radio, "own_image"));
 		// an image merged with its codec (tools/hrc7000_codec.py): the backend keeps the codec, the rest is the image
 		if (backend().ownImage) f = { ...f, data: await backend().ownImage(fb(), S.radio.flash.board, f.data) };
 		if (request !== S.ownImageRequest) return;
