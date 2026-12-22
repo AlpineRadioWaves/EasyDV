@@ -74,7 +74,9 @@ const LOADERS = {
 		appMax: C().app_end - C().app_start, appStart: C().app_start, protect: C().boards[boardId()].protect }) },
 };
 const updateMode = () => !!LOADERS[flash().update_mode];
-const requireFullBackup = () => flash().experimental === true;
+// EasyDV: a radio in testing gets its full backup before the first install; one that runs EasyDV (or RadioFoundry)
+// already has it, and an update reads the codec slot only, as on the DM-32UV
+const requireFullBackup = () => flash().experimental === true && !session().rfoundry;
 // The DB25-D stores its data on NAND and correctly declares zero bytes of SPI NOR.
 // Verify the same full memory spans the connected stub was asked to read.
 export function completeBackup(c, board, programBytes, dataBytes) {

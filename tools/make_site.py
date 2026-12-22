@@ -149,6 +149,11 @@ EDITS = {
     "js/flasher/dom.js": DOM,
     # the dial over the whole width, the sectors folded away
     "js/flasher/c7000ui.js": [
+        # the full backup of a radio in testing only before its first install
+        ('const requireFullBackup = () => flash().experimental === true;',
+         '// EasyDV: a radio in testing gets its full backup before the first install; one that runs EasyDV (or RadioFoundry)\n'
+         '// already has it, and an update reads the codec slot only, as on the DM-32UV\n'
+         'const requireFullBackup = () => flash().experimental === true && !session().rfoundry;'),
         ('	const box = panel(t("flash.c7.write.title"), h("div", { class: "c7-grid" },\n		h("div", {}, cableBanner(),',
          '	const box = panel(t("flash.c7.write.title"), h("div", { class: "c7-top" }, prog.el, top.el), h("div", {},\n		h("div", {}, cableBanner(),'),
         ('			prog.el, status, map.el),\n		top.el), h("details"', '			status)), h("details"'),
