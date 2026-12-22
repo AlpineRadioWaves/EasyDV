@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.12.6 (DM-32UV); DM-36 0.1.5 for testing
+
+- The 1750 Hz tone about 20 % louder: while it sounds, the FD6818's FM deviation word is raised by a fifth.
+- A digital mode is never entered on an air band or receive-only frequency it remembered or was brought to from FM (M17
+  came up on 123.000 MHz in AM): the frequency the radio is on, else another mode's last one.
+- Web flasher: an EasyDV image without its manifest can be written to the DM-36 too, when it carries the DM-36's
+  name (and an image for the other radio is refused on both).
+
 ## Website, 2026-12-22
 
 - Web Flasher: switching to its tab no longer scrolls the page down.

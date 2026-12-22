@@ -1083,6 +1083,17 @@ static void enter_vfo(const radio_view_t *v)
 			tx = sd.fm_tx;
 		}
 	}
+	// A digital mode only where the radio can transmit: never on an air band or receive-only frequency it was
+	// brought to from FM (it came up there in AM). Then where the radio is, else another mode's last one, else the
+	// first band's start
+	if (mode != RADIO_MODE_FM && !board_in_band(rx, true)) {
+		uint32_t to = board_in_band(v->ch.rx_hz, true) ? v->ch.rx_hz : 0;
+		for (int i = 0; to == 0 && i < SIDE_MODES; i++)
+			if (board_in_band(sd.rx[i], true))
+				to = sd.rx[i];
+		rx = tx = to != 0 ? to : board.band_count != 0 ? board.bands[0].lo_hz : rx;
+		sd.rx[sd.nav] = sd.tx[sd.nav] = rx;
+	}
 	sd.src = 0;
 	sd.fm_dual = false;
 	if (!v->vfo)

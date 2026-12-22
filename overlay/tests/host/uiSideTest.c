@@ -36,6 +36,10 @@ static const struct { const char *name, *script; } flows[] = {
 	  "expect:shows=HEARD_VW" },
 	{ "YSF: the one sent is heard without a word", "menu- menu- menu- menu- wait:1500 ysfrx:Q0AAA wait:100 "
 	  "expect:shows=HEARING_DN expect:hides=YOU_SEND" },
+	{ "M17 never on the air band FM was on: where the radio was", "menu+ menu+ wait:900 1 4 5 0 0 0 ok wait:1500 menu+ "
+	  "wait:1500 menu- wait:1500 1 2 3 0 0 0 ok wait:1500 menu+ wait:1500 expect:shows=M17_VFO_A expect:freq=145000000" },
+	{ "M17 first from the air band: a band it can send on", "menu+ menu+ wait:900 1 2 3 0 0 0 ok wait:1500 menu+ "
+	  "wait:1500 expect:shows=M17_VFO_A expect:freq=136000000" },
 	{ "MDC-1200: the ID heard", "wait:900 mdc:rx wait:200 expect:shows=HEARING_MDC_ID expect:shows=0644 expect:shows=-82_dBm" },
 	{ "MDC-1200: the last ID after the call", "wait:900 mdc:last wait:200 expect:shows=LAST_MDC_ID expect:shows=0644" },
 	{ "MDC-1200: none heard yet", "wait:900 mdc:quiet wait:200 expect:shows=SIGNAL expect:hides=MDC_ID" },
