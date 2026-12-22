@@ -1170,7 +1170,7 @@
 "flash.restart.stuck_3": "처음부터 다시 시작해 설치를 선택하면 EasyDV가 다시 설치됩니다.",
 "flash.progress.label": "진행률",
 "flash.dm36.experimental": "테스트 중",
-"flash.dm36.notice": "{radio}용 EasyDV는 아직 한 대에서만 시험했습니다. 이 페이지는 무엇이든 쓰기 전에 무전기의 두 메모리를 읽어 저장하고, 애플리케이션만 씁니다. 부트로더와 무전기 자체 데이터는 그대로입니다. 되는 것과 안 되는 것을 알려 주세요.",
+"flash.dm36.notice": "{radio}용 EasyDV는 아직 한 대에서만 시험했습니다. 첫 설치 전에 이 페이지가 무전기의 두 메모리를 읽어 저장하며, 애플리케이션만 씁니다. 부트로더와 무전기 자체 데이터는 그대로입니다. 되는 것과 안 되는 것을 알려 주세요.",
 "flash.dm36.guide": "DM-36 안내",
 "flash.dm36.card": "테스트 중: 먼저 전체 백업",
 "flash.dm36.own_image": "{radio}에는 이 무전기용 EasyDV 이미지를 매니페스트(.json)와 함께 또는 없이 쓸 수 있습니다.",

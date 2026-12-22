@@ -436,7 +436,7 @@
 "flash.restart.stuck_2": "Akku wieder einsetzen, PTT und SK1 halten und das Gerät einschalten: Es ist wieder im Update-Modus (grüne LED).",
 "flash.restart.stuck_3": "Von vorne beginnen und „Installieren“ wählen: Die Neuinstallation spielt EasyDV wieder auf.",
 "flash.dm36.experimental": "Im Test",
-"flash.dm36.notice": "EasyDV auf dem {radio} ist erst auf einem Gerät ausprobiert. Der Flasher liest und speichert beide Speicher des Geräts, bevor er etwas schreibt, und er schreibt nur die Anwendung: Bootloader und die eigenen Daten des Geräts bleiben. Bitte melde, was geht und was nicht.",
+"flash.dm36.notice": "EasyDV auf dem {radio} ist erst auf einem Gerät ausprobiert. Vor der ersten Installation liest und speichert der Flasher beide Speicher des Geräts; er schreibt nur die Anwendung, Bootloader und die eigenen Daten des Geräts bleiben. Bitte melde, was geht und was nicht.",
 "flash.dm36.guide": "Anleitung für das DM-36",
 "flash.dm36.card": "im Test: zuerst ein volles Backup",
 "flash.dm36.own_image": "Auf das {radio} kommt ein EasyDV-Image für dieses Gerät, mit oder ohne Manifest (.json).",

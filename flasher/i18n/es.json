@@ -1170,7 +1170,7 @@
 "flash.restart.stuck_3": "Empieza de nuevo y elige Instalar: la nueva instalación vuelve a poner EasyDV.",
 "flash.progress.label": "Progreso",
 "flash.dm36.experimental": "En pruebas",
-"flash.dm36.notice": "EasyDV en el {radio} solo se ha probado en una radio. La página lee y guarda las dos memorias de la radio antes de escribir nada, y solo escribe la aplicación: el bootloader y los datos propios de la radio se quedan. Informa de lo que funciona y lo que no.",
+"flash.dm36.notice": "EasyDV en el {radio} solo se ha probado en una radio. Antes de la primera instalación la página lee y guarda las dos memorias de la radio; solo escribe la aplicación, y el bootloader y los datos propios de la radio se quedan. Informa de lo que funciona y lo que no.",
 "flash.dm36.guide": "La guía del DM-36",
 "flash.dm36.card": "en pruebas: primero una copia completa",
 "flash.dm36.own_image": "En el {radio} se puede escribir una imagen de EasyDV para esta radio, con o sin su manifiesto (.json).",

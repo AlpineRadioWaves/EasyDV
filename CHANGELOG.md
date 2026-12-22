@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.12.6 (DM-32UV); DM-36 0.1.5 for testing
+## 0.12.6 (DM-32UV) and DM-36 0.1.5
 
 - The 1750 Hz tone about 20 % louder: while it sounds, the FD6818's FM deviation word is raised by a fifth.
 - A digital mode is never entered on an air band or receive-only frequency it remembered or was brought to from FM (M17
@@ -14,6 +14,8 @@
 - DMR/NXDN IDs: "Ask the radio" says how much room the radio on the cable has for IDs, about how many entries that is,
   and how many of the selection fit.
 - Codeplug editor, Radio tab: the FM RADIO and AIR BAND stations, 20 each, read from the radio and written to it.
+- Web Flasher, DM-36: the full backup of both memories only before the first install; an update of a radio that
+  runs EasyDV reads the codec area only, as on the DM-32UV.
 
 ## 0.12.5 (DM-32UV) and DM-36 0.1.4
 
