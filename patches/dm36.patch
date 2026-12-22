@@ -1703,6 +1703,20 @@ index 0000000..c1e503a
 +	return (uint16_t)(0xB001u | ((3u + 4u * index) << 4));
 +}
 +#endif
+diff --git a/config/features.mk b/config/features.mk
+index 7656aed..f710c7a 100644
+--- a/config/features.mk
++++ b/config/features.mk
+@@ -432,7 +432,8 @@ FEATURES += HOTSPOT_M17
+ CONFIG_MONITOR_SCAN ?= n
+ # Experimental carrier-envelope Morse reception and local practice.
+ CONFIG_CW ?= n
+-ifneq ($(BOARD),dm32)
++# The DM-36 has the same FD6818 (boards/dm36, EasyDV)
++ifeq ($(filter dm32 dm36,$(BOARD)),)
+ BOARD_UNSUPPORTED += MONITOR_SCAN CW
+ # The registry runs Make for every board and inherits the target's flag assignments.
+ override CONFIG_MONITOR_SCAN := n
 diff --git a/core/position/position.c b/core/position/position.c
 index 666aa0f..4076ed4 100644
 --- a/core/position/position.c
