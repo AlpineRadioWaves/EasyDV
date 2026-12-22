@@ -72,6 +72,15 @@ Hold 2. Type the frequency (`9 9 9` and Menu is 99.9 MHz) or step it with P1 / P
 the name it sends by RDS. The stations, 20 at most, stand under the frequency: Down goes there, Menu tunes, P1 / P2 go
 to the previous / next one, the digits type another name, and holding Menu offers to delete it.
 
+## STEP in the VFO
+
+![STEP in the FM VFO, and its list](docs/images/vfo-step.png)
+
+Every mode's VFO has STEP under SHIFT: how far P1/P2 move the frequency. AUTO is 25 kHz on WIDE and 12.5 kHz on
+NARROW; 2.5, 5, 6.25, 8.33, 10, 12.5, 20, 25, 50 and 100 kHz are the others. Repeaters off the usual grid, on 5 or
+6.25 kHz, are then a few presses away. It is the same setting as VFO STEP in the main menu. A stored channel has no
+STEP: there P1/P2 go through the zone.
+
 ## DMR: what is heard, and FREQUENCY SCAN
 
 ![HEARING with color code and timeslot, a signal found, the zone it is saved in](docs/scan.png)
