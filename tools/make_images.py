@@ -20,13 +20,13 @@ SHOTS = {
     "m17": "menu+ menu+ menu+ wait:900",
     "nxdn": "menu+ menu+ menu+ menu+ wait:900",
     "p25": "menu+ menu+ menu+ menu+ menu+ wait:900",
-    "ysf": "menu- menu- menu- menu- wait:900",
-    "chan": "menu- menu- menu- wait:900",
-    "zones": "menu- menu- wait:900",
-    "setup": "menu- wait:900",
-    "mic-gain": "mic:62 menu- wait:300 down down down down down down ok down down 4 ok wait:300",
+    "ysf": "menu- menu- menu- menu- menu- wait:900",
+    "chan": "menu- menu- menu- menu- wait:900",
+    "zones": "menu- menu- menu- wait:900",
+    "setup": "menu- menu- wait:900",
+    "mic-gain": "mic:62 menu- menu- wait:300 down down down down ok down down 4 ok wait:300",
     "station": "rx:2320001,91,g,Q0AAA_Joe left left wait:300",
-    "station-list": "rx:2320001,91,g,Q0AAA_Joe left left rxend wait:2500 rx:2320002,91,g,Q0BBB_Ann right rxend wait:2500 rx:9991234,91,g left rxend wait:2500 menu- wait:300 down down down down down down down ok wait:100",
+    "station-list": "rx:2320001,91,g,Q0AAA_Joe left left rxend wait:2500 rx:2320002,91,g,Q0BBB_Ann right rxend wait:2500 rx:9991234,91,g left rxend wait:2500 menu- menu- wait:300 down down down down down ok wait:100",
     "quick": "quick right wait:100",
     "dual": "menu+ menu+ wait:900 4 3 8 9 5 ok wait:900 long:back wait:900 quick 7 wait:4000",
     "radio": "bcast wait:900 long:2 wait:900 8 8 6 ok rds:KRONEHIT long:ok 9 9 9 ok rds:OE3 long:ok 1 0 3 8 ok rds:FM4 long:ok 9 2 0 ok rds:OE1 long:ok level:-60 wait:4000",
@@ -58,9 +58,13 @@ SHOTS = {
     "save": EDIT,
     "save-zone": EDIT + " ok down",
     "start": "splash:boot",
+    "auto": "menu- wait:900 4 3 8 9 5 ok wait:3000",
+    "auto-heard": "menu- wait:900 4 3 8 9 5 ok wait:3000 autohear:ysf wait:1000",
+    "auto-menu": "menu- wait:900 4 3 8 9 5 ok wait:3000 ok",
+    "auto-ask": "menu- wait:900 4 3 8 9 5 ok wait:3000 ok down ok back autohear:ysf wait:2000",
     # only in the composed pictures
     "_saved": EDIT + " ok down ok wait:700",
-    "_keys": "menu- wait:300 down down down down ok down down wait:100",
+    "_keys": "menu- menu- wait:300 down down down down ok down down wait:100",
 }
 SHEETS = {
     "modes": ["dmr", "dstar", "fm", "m17", "nxdn", "p25", "ysf", "chan", "zones", "setup"],
@@ -70,6 +74,7 @@ SHEETS = {
     "air": ["air", "air-meter"],
     "fall": ["meter", "fall"],
     "scan": ["hearing-cc", "freq-scan", "freq-scan-zone"],
+    "auto": ["auto", "auto-heard", "auto-menu", "auto-ask"],
     "sat": ["sat-passes", "sat-track", "sat-position", "sat-utc"],
 }
 

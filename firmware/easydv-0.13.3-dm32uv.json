@@ -2,18 +2,18 @@
   "format": "rfoundry-release/1",
   "board": "dm32",
   "board_name": "Baofeng DM-32UV",
-  "version": "0.12.6",
-  "git": "easydv-0.12.6",
-  "git_full": "easydv-0.12.6",
+  "version": "0.13.3",
+  "git": "easydv-0.13.3",
+  "git_full": "easydv-0.13.3",
   "image": {
-    "file": "easydv-0.12.6-dm32uv.bin",
-    "size": 843520,
-    "sha256": "f0a89fd9f9a552df267cbfaa9567f6c3456c216d865a7427e5313903a07f1c92"
+    "file": "easydv-0.13.3-dm32uv.bin",
+    "size": 846588,
+    "sha256": "25a682e4e30568234507c38fb6f87a6378dc61179aa13dd378258c85ca8dbccf"
   },
   "ranges": [
     {
       "addr": "0x0300C000",
-      "size": 843520
+      "size": 846588
     }
   ],
   "sectors": [

@@ -30,6 +30,7 @@ header .lang button.on { border-color: var(--or); color: var(--or); }
 .card h2 { margin: 0 0 8px; font-size: 18px; color: var(--or); }
 .card h3 { margin: 0 0 8px; font-size: 15px; color: var(--or); }
 .warn { border-color: var(--err); }
+.card p.note { border-left: 3px solid var(--or); background: var(--card2); padding: 8px 12px; border-radius: 0 6px 6px 0; color: var(--mut); }
 .mut { color: var(--mut); font-size: 14px; }
 .small { font-size: 13px; }
 .lead { color: var(--mut); margin-top: 0; }
@@ -51,10 +52,11 @@ ol, ul { margin: 4px 0; padding-left: 22px; }
 footer { text-align: center; color: var(--mut); font-size: 13px; padding: 10px 20px 30px; }
 /* pages with many pictures */
 .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 14px; }
-.gallery figure, .steps3 figure { margin: 0; }
-.gallery img, .steps3 img { width: 100%; max-width: 176px; height: auto; aspect-ratio: 22 / 31; border: 3px solid var(--line); border-radius: 6px; background: #000; display: block; }
+.gallery figure, .steps3 figure, .steps4 figure { margin: 0; }
+.gallery img, .steps3 img, .steps4 img { width: 100%; max-width: 176px; height: auto; aspect-ratio: 22 / 31; border: 3px solid var(--line); border-radius: 6px; background: #000; display: block; }
 figcaption { color: var(--mut); font-size: 14px; margin-top: 5px; }
 .steps3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.steps4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
 .keys { width: 100%; border-collapse: collapse; }
 .keys td { border-top: 1px solid var(--line); padding: 7px 14px 7px 0; vertical-align: top; }
 .keys tr:first-child td { border-top: 0; }
@@ -65,7 +67,7 @@ figcaption { color: var(--mut); font-size: 14px; margin-top: 5px; }
 .credits dd { margin: 2px 0 0; }
 a:focus-visible, button:focus-visible { outline: 2px solid var(--or2); outline-offset: 2px; }
 #fl-codec, #fl-channels { margin-top: 16px; }
-@media (max-width: 700px) { .tabs { gap: 0 20px; } .steps3 { gap: 10px; } .keys td:first-child { white-space: normal; } header { position: static; } html { scroll-padding-top: 0; } }
+@media (max-width: 700px) { .tabs { gap: 0 20px; } .steps3 { gap: 10px; } .steps4 { grid-template-columns: repeat(2, 1fr); gap: 10px; } .keys td:first-child { white-space: normal; } header { position: static; } html { scroll-padding-top: 0; } }
 
 /* the flasher (flasher/css/flasher.css, kept to .fl): its colors are this site's */
 .fl, dialog.confirm { color-scheme: dark; color: var(--tx);

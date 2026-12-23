@@ -38,6 +38,8 @@
 #define SIDE_FM_METER		1u
 #define SIDE_FM_FALL		4u	// the waterfall in place of the needle
 #define SIDE_FM_MDC		16u	// SET > MDC ID is ON
+#define SIDE_FM_AUT_ASK		32u	// SET > AUTO MODE is ASK: AUT asks before it goes to the mode it hears
+#define SIDE_FM_AUT_HANG	192u	// ... and its mode hang time, bits 7:6: 0 30 s, 1 60 s, 2 STAY, 3 10 s
 
 // The look's colors (Settings > Display > Theme): bg is also the text on the accent, on the hint row and on the pill
 typedef struct {

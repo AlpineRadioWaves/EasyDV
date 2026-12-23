@@ -30,6 +30,7 @@ if [ "${1:-}" = test ]; then
 	cd "$tree/tests/host"
 	tests="uiSideDb25dTest uiSideTest modeLevelTest uiWakeTest keyassignTest settingsTest codeplugTest nandSectorsTest nandBlocksTest nandStoreTest
 		sharedPttTest plugPttTest sqlRssiTest bk4819Test db25dCalTest bootDb25dTest"
+	rm -f $tests	# the tree is a copy of the DM-32UV one, its test programs too
 	make -j"$jobs" $tests
 	for t in $tests; do
 		./"$t" > "$root/.work/$t.log" 2>&1 || { cat "$root/.work/$t.log"; exit 1; }

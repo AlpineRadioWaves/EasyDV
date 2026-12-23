@@ -47,17 +47,46 @@
 #define GOTO_MS		400u	// a channel just saved: the radio core has followed the zone edit by then
 #define NONE		0xFFu
 
-enum { NAV_CHAN = SIDE_MODES, NAV_ZONES, NAV_SETUP, NAV_COUNT };
-static const uint8_t nav_mode[SIDE_MODES] = { RADIO_MODE_DMR, RADIO_MODE_DSTAR, RADIO_MODE_FM, RADIO_MODE_M17,
-					      RADIO_MODE_NXDN, RADIO_MODE_P25, RADIO_MODE_YSF };
-static const char *const nav_name[SIDE_MODES] = { "DMR", "DSTAR", "FM", "M17", "NXDN", "P25", "YSF" };
+// AUT: the radio listens for every mode on one frequency (the radio core's AUTO, monitor scan) and goes to the one it
+// hears, or asks first (SET > AUTO MODE). Its row is the menu's first, its index after the modes': the modes' own
+// values are stored by their index
+#define SIDE_AUT	CONFIG_MONITOR_SCAN
+#define NAV_MODES	(SIDE_MODES + SIDE_AUT)	// the rows with a frequency: the modes and AUT
+#define NAV_AUTO	(SIDE_AUT ? SIDE_MODES : 0xFEu)
+#define AUT_HEAR_MS	1500u	// a mode heard this long is a transmission, not a repeater keyed up for a moment
+#define AUT_ASK_MS	30000u	// ASK: the question goes when nobody answers
+#define WANT_RETRY_MS	1200u	// a mode asked of the radio and not there yet: asked again after this long ...
+#define WANT_TRIES	3u	// ... this often
+enum { NAV_CHAN = NAV_MODES, NAV_ZONES, NAV_SETUP, NAV_COUNT };
+static const uint8_t nav_mode[NAV_MODES] = { RADIO_MODE_DMR, RADIO_MODE_DSTAR, RADIO_MODE_FM, RADIO_MODE_M17,
+					     RADIO_MODE_NXDN, RADIO_MODE_P25, RADIO_MODE_YSF,
+#if SIDE_AUT
+					     RADIO_MODE_AUTO,
+#endif
+};
+static const char *const nav_name[NAV_MODES] = { "DMR", "DSTAR", "FM", "M17", "NXDN", "P25", "YSF",
+#if SIDE_AUT
+						 "AUTO",
+#endif
+};
 // The same in the menu, four letters at most: what it saves in width is the page's
-static const char *const menu_name[NAV_COUNT] = { "DMR", "DST", "FM", "M17", "NXDN", "P25", "YSF", "CHAN", "ZONE", "SET" };
+static const char *const menu_name[NAV_COUNT] = { "DMR", "DST", "FM", "M17", "NXDN", "P25", "YSF",
+#if SIDE_AUT
+						  "AUTO",
+#endif
+						  "CHAN", "ZONE", "SET" };
+// The rows top down: AUT first
+static const uint8_t nav_order[NAV_COUNT] = {
+#if SIDE_AUT
+	NAV_AUTO,
+#endif
+	0, 1, 2, 3, 4, 5, 6, NAV_CHAN, NAV_ZONES, NAV_SETUP };
 
 typedef enum {
 	F_NONE, F_FREQ, F_SHIFT, F_TS, F_TG, F_CC, F_LISTEN, F_POWER, F_TXTONE, F_RXTONE, F_WIDTH, F_STEP, F_SQUELCH,
 	F_CAN, F_DEST, F_RATE, F_RAN, F_NAC, F_TYPE, F_DGID, F_UR, F_RPT1, F_RPT2,
-	F_CALL, F_IDS, F_DMRID, F_NXDNID, F_P25ID, F_KEYS, F_LIGHT, F_MIC, F_VOL, F_HINTS, F_MDC, F_MENU, F_MORE, F_STATION, F_VSTEP, F_COUNT
+	F_CALL, F_IDS, F_DMRID, F_NXDNID, F_P25ID, F_KEYS, F_LIGHT, F_MIC, F_VOL, F_HINTS, F_MDC, F_MENU, F_MORE, F_STATION, F_VSTEP,
+	F_COUNT
 } field_t;
 static const char *const label[F_COUNT] = {
 	"", "", "SHIFT", "TIMESLOT", "TALKGROUP", "COLOR CODE", "LISTEN", "POWER", "TX TONE", "RX TONE", "WIDTH", "STEP",
@@ -74,6 +103,9 @@ static const uint8_t fields[NAV_COUNT][FIELDS_MAX] = {
 	{ F_FREQ, F_SHIFT, F_RATE, F_RAN, F_TG, F_LISTEN },
 	{ F_FREQ, F_SHIFT, F_NAC, F_TG, F_LISTEN },
 	{ F_FREQ, F_SHIFT, F_TYPE, F_DGID, F_DEST },
+#if SIDE_AUT
+	{ F_FREQ, F_SHIFT },
+#endif
 	{ F_NONE }, { F_NONE },
 	{ F_CALL, F_IDS, F_KEYS, F_LIGHT, F_MIC, F_VOL, F_HINTS,
 #if MDC_LISTEN
@@ -88,7 +120,7 @@ static const uint8_t am_fields[FIELDS_MAX] = { F_FREQ, F_STEP, F_SQUELCH };
 static const uint8_t id_fields[FIELDS_MAX] = { F_DMRID, F_NXDNID, F_P25ID };
 #define PAGE_IDS	3	// sd.page: its rows are values as Setup's own are
 
-enum { LIST_NONE, LIST_FIELD, LIST_SAVE, LIST_ZONE };
+enum { LIST_NONE, LIST_FIELD, LIST_SAVE, LIST_ZONE, LIST_ASK, LIST_AUT };
 #define ROW_H		26	// a field, and the channel name
 #define METER_H		92	// the needle meter
 #define FLOOR_START	(-115)	// the noise before it has been measured
@@ -131,7 +163,18 @@ static struct {
 	uint32_t goto_ms;
 	uint32_t nav_ms, tap_ms, hold_ms, change_ms;
 	uint32_t now;
-	uint32_t rx[SIDE_MODES], tx[SIDE_MODES];	// each mode's own frequencies
+	uint32_t rx[NAV_MODES], tx[NAV_MODES];	// each mode's own frequencies, and AUT's
+#if SIDE_AUT
+	uint8_t aut_heard;	// AUT: the mode held now (monitor scan's MC_*), MC_UNKNOWN none
+	uint32_t aut_since;	// since when
+	bool aut_done;		// gone there or asked, for this transmission
+	uint8_t aut_ask;	// the mode the question is about
+	uint32_t aut_ask_ms;
+	uint8_t aut_went;	// SWITCH: the menu row it went to, NONE none: back to AUT when it is quiet there
+	uint32_t aut_quiet;	// the last time something was heard or sent there
+#endif
+	uint8_t want, want_tries;	// a mode asked of the radio (enter_vfo), NONE none: asked again until it is there
+	uint32_t want_ms;
 	struct {		// the channels of A and B
 		bool on;	// it is on the channel, not on its VFO
 		bool known;
@@ -186,10 +229,29 @@ void ui_side_upper(char *s)
 
 static uint8_t mode_nav(uint8_t mode)
 {
-	for (uint8_t i = 0; i < SIDE_MODES; i++)
+	for (uint8_t i = 0; i < NAV_MODES; i++)
 		if (nav_mode[i] == mode)
 			return i;
-	return 2;	// AUTO and the rest: FM's fields
+	return 2;	// the rest: FM's fields
+}
+
+static int32_t auto_shift(uint32_t hz);
+
+// The radio listens for every mode: on AUTO, or tried one of them there (monitor scan's channel of kind AUTO)
+static bool aut_on(const radio_view_t *v)
+{
+#if SIDE_AUT
+	return v->ch.mode == RADIO_MODE_AUTO || (v->monitor_scan.auto_digital && v->ch.kind == CODEPLUG_KIND_AUTO);
+#else
+	(void)v;
+	return false;
+#endif
+}
+
+// The menu row the radio is on
+static uint8_t radio_nav(const radio_view_t *v)
+{
+	return aut_on(v) ? NAV_AUTO : mode_nav(v->ch.mode);
 }
 
 // The name of a channel's mode; AM has no row of its own in the menu, it is FM's
@@ -202,7 +264,7 @@ static const char *mode_name(const channel_t *ch)
 #if CONFIG_DUAL_WATCH
 	return nav_name[mode_nav(ui_shown_mode(ch))];
 #else
-	return nav_name[mode_nav(ch->mode)];
+	return nav_name[ch->kind == CODEPLUG_KIND_AUTO && SIDE_AUT ? NAV_AUTO : mode_nav(ch->mode)];
 #endif
 }
 
@@ -275,7 +337,7 @@ static bool radio_page(const radio_view_t *v) { return v->bcast || sd.air; }
 
 static field_t field(void)
 {
-	if (sd.nav < SIDE_MODES && radio_page(ui_view()))
+	if (sd.nav < NAV_MODES && radio_page(ui_view()))
 		return sd.cur == 0 ? F_FREQ : F_STATION;
 	if (sd.keys || own_page() || sd.nav == NAV_CHAN || sd.nav == NAV_ZONES || sd.cur >= FIELDS_MAX)
 		return F_NONE;
@@ -308,7 +370,7 @@ static uint16_t rows(const radio_view_t *v)
 		return key_rows();
 	if (own_page())
 		return sd.page == 1 ? SIDE_MODES : station_count();
-	if (radio_page(v) && sd.nav < SIDE_MODES)
+	if (radio_page(v) && sd.nav < NAV_MODES)
 		return (uint16_t)(1u + fm_table()[1]);	// the frequency and the stations
 	uint8_t n = 0;
 	const uint8_t *f = page_fields(v);
@@ -362,7 +424,7 @@ static bool to_vfo(const radio_view_t *v)
 	if (v->vfo)
 		return true;
 	uint16_t num = v->channel_number;
-	uint8_t nav = mode_nav(v->ch.mode);
+	uint8_t nav = radio_nav(v);
 	if (v->ch.kind == CODEPLUG_KIND_NONE) {
 		if (ui_svc_vfo_copy(v) != VFO_COPY_OK) {
 			ui_toast("NOT ON THIS CHANNEL");
@@ -455,7 +517,7 @@ static bool ysf_type_set(const radio_view_t *v, uint8_t dt)
 }
 #endif
 
-static void enter_vfo(const radio_view_t *v);
+static void enter_vfo(const radio_view_t *v, uint8_t variant);
 static void pack(void);
 static void unpack(void);
 
@@ -742,7 +804,7 @@ void ui_side_tx_mic(const radio_view_t *v, int dir)
 // P1 and P2 set it while the cursor is on the frequency, where they would change the channel
 static bool station_keys(const radio_view_t *v)
 {
-	return sd.nav < SIDE_MODES && sd.cur == 0 && sd.list == LIST_NONE && !sd.typing && !radio_page(v) && v->state != RS_TX &&
+	return sd.nav < NAV_MODES && sd.cur == 0 && sd.list == LIST_NONE && !sd.typing && !radio_page(v) && v->state != RS_TX &&
 	       station_heard();
 }
 
@@ -834,7 +896,7 @@ static void fm_step(const radio_view_t *v, int dir)
 
 bool ui_side_meter(void)
 {
-	return (sd.fm[2] & (SIDE_FM_METER | SIDE_FM_FALL)) != 0 && sd.nav < SIDE_MODES && !ui_st.dual.on;
+	return (sd.fm[2] & (SIDE_FM_METER | SIDE_FM_FALL)) != 0 && sd.nav < NAV_MODES && !ui_st.dual.on;
 }
 
 // The waterfall needs the receive audio, which only the FM receiver hands over. Elsewhere the needle stands in for it
@@ -900,8 +962,8 @@ static void meter_key(const radio_view_t *v)
 	close_all();
 	sd.keys = false;
 	sd.page = 0;
-	if (sd.nav >= SIDE_MODES) {
-		sd.nav = mode_nav(v->ch.mode);
+	if (sd.nav >= NAV_MODES) {
+		sd.nav = radio_nav(v);
 		sd.cur = 0;
 	}
 	if ((sd.fm[2] & (SIDE_FM_METER | SIDE_FM_FALL)) == 0) {
@@ -970,7 +1032,7 @@ static void fm_switch(const radio_view_t *v, const char *toast)
 	sd.keys = sd.pending = false;
 	sd.page = 0;
 	sd.cur = 0;
-	sd.nav = mode_nav(v->ch.mode);	// off CHAN, ZONES and SETUP; then it follows the radio (tick)
+	sd.nav = radio_nav(v);	// off CHAN, ZONES and SETUP; then it follows the radio (tick)
 	if (ui_st.scanning) {
 		ui_svc_scan(false);
 		ui_st.scanning = false;
@@ -1064,17 +1126,23 @@ static void sweep_key(const radio_view_t *v)
 static void settle(const radio_view_t *v)
 {
 	sd.pending = false;
-	if (sd.nav >= SIDE_MODES)
+	if (sd.nav >= NAV_MODES)
 		return;
-	if (v->ch.mode != nav_mode[sd.nav] && v->state != RS_TX)
-		enter_vfo(v);
+	if (radio_nav(v) != sd.nav && v->state != RS_TX)
+		enter_vfo(v, VFO_VARIANT_DEFAULT);
 }
 
-// The VFO in the side menu's mode, on the frequencies that mode had last
-static void enter_vfo(const radio_view_t *v)
+// The VFO in the side menu's mode, on the frequencies that mode had last. AUT listens where the radio is
+static void enter_vfo(const radio_view_t *v, uint8_t variant)
 {
 	uint8_t mode = nav_mode[sd.nav];
 	uint32_t rx = sd.rx[sd.nav], tx = sd.tx[sd.nav];
+	if (sd.nav == NAV_AUTO && !radio_page(v)) {
+		rx = v->ch.rx_hz;
+		tx = radio_tx_frequency(v) != 0 ? radio_tx_frequency(v) : (uint32_t)((int32_t)rx + auto_shift(rx) * 1000);
+		sd.rx[sd.nav] = rx;
+		sd.tx[sd.nav] = tx;
+	}
 	if (rx == 0) {
 		rx = v->ch.rx_hz;	// the first time in this mode: where the radio is
 		tx = v->ch.tx_hz != 0 ? v->ch.tx_hz : rx;
@@ -1088,7 +1156,7 @@ static void enter_vfo(const radio_view_t *v)
 	// first band's start
 	if (mode != RADIO_MODE_FM && !board_in_band(rx, true)) {
 		uint32_t to = board_in_band(v->ch.rx_hz, true) ? v->ch.rx_hz : 0;
-		for (int i = 0; to == 0 && i < SIDE_MODES; i++)
+		for (int i = 0; to == 0 && i < NAV_MODES; i++)
 			if (board_in_band(sd.rx[i], true))
 				to = sd.rx[i];
 		rx = tx = to != 0 ? to : board.band_count != 0 ? board.bands[0].lo_hz : rx;
@@ -1104,12 +1172,24 @@ static void enter_vfo(const radio_view_t *v)
 		radio_req_vfo_set(rx);
 	} else if (v->bcast)
 		radio_req_vfo_set(rx);	// ends the broadcast radio: the VFO's own settings are back before the mode
-	if (!ui_svc_vfo_mode(mode, VFO_VARIANT_DEFAULT)) {
+#if SIDE_AUT
+	// Out of AUTO: its search stops first, with the monitor session's own command (it always gets through); the mode
+	// that follows then finds the radio on its VFO again
+	if (mode != RADIO_MODE_AUTO && aut_on(v))
+		radio_req_monitor_scan(RADIO_MONITOR_STOP);
+#endif
+	if (!ui_svc_vfo_mode(mode, variant)) {
 		ui_toast("MODE NOT AVAILABLE");
 		return;
 	}
+	if (sd.want != sd.nav) {
+		sd.want = sd.nav;
+		sd.want_tries = 0;
+	}
+	sd.want_ms = sd.now;
 	radio_req_vfo_set(rx);
-	radio_req_vfo_tx(tx == rx ? 0 : tx);
+	if (mode != RADIO_MODE_AUTO)	// AUT sends nothing: its shift is for the mode it goes to
+		radio_req_vfo_tx(tx == rx ? 0 : tx);
 	sd.hold_ms = sd.now + HOLD_MS;
 	changed();
 }
@@ -1129,19 +1209,19 @@ void ui_side_vfo_toggle(const radio_view_t *v)
 	sd.keys = false;
 	sd.page = 0;
 	sd.cur = 0;
-	if (sd.pending && sd.nav < SIDE_MODES && v->ch.mode != nav_mode[sd.nav]) {
+	if (sd.pending && sd.nav < NAV_MODES && radio_nav(v) != sd.nav) {
 		settle(v);		// the mode scrolled to comes up in the VFO
 		toast_vfo(sd.ab);
 		return;
 	}
 	sd.pending = false;
-	sd.nav = mode_nav(v->ch.mode);
+	sd.nav = radio_nav(v);
 	if (ui_st.scanning) {
 		ui_svc_scan(false);
 		ui_st.scanning = false;
 	}
 	if (!v->vfo) {
-		enter_vfo(v);
+		enter_vfo(v, VFO_VARIANT_DEFAULT);
 		toast_vfo(sd.ab);
 	} else if (sd.src != 0) {
 		sd.src = 0;
@@ -1181,7 +1261,7 @@ static void ab_key(const radio_view_t *v)
 	unpack();
 	radio_req_vfo_other();
 	sd.hold_ms = sd.now + HOLD_MS;	// then the menu follows to its mode (tick)
-	sd.nav = mode_nav(v->ch.mode);
+	sd.nav = radio_nav(v);
 	changed();
 	if (!sd.mem[sd.ab].on || !mem_go(sd.ab))
 		toast_vfo(sd.ab);
@@ -1240,13 +1320,19 @@ void ui_side_menu_step(int dir)
 	sd.keys = false;
 	sd.page = 0;
 	sd.cur = 0;
-	sd.nav = (uint8_t)((sd.nav + NAV_COUNT + dir) % NAV_COUNT);
+	uint8_t row = 0;
+	while (row < NAV_COUNT - 1u && nav_order[row] != sd.nav)
+		row++;
+	sd.nav = nav_order[(row + NAV_COUNT + dir) % NAV_COUNT];
+#if SIDE_AUT
+	sd.aut_went = NONE;	// walked away from where AUT went: it stays there
+#endif
 	if (sd.nav == NAV_CHAN) {	// on the channel in use
 		const radio_view_t *v = ui_view();
 		sd.open_ms = 0;
 		sd.cur = v->zone_pos < rows(v) ? v->zone_pos : 0;
 	}
-	sd.pending = sd.nav < SIDE_MODES;
+	sd.pending = sd.nav < NAV_MODES;
 	sd.nav_ms = sd.now;
 	ui_dirty();
 }
@@ -1418,14 +1504,17 @@ static void unpack(void)
 
 static uint32_t freq_rx(const radio_view_t *v)
 {
-	return sd.pending && sd.nav < SIDE_MODES && sd.rx[sd.nav] != 0 && v->ch.mode != nav_mode[sd.nav] ?
+	return sd.pending && sd.nav < NAV_MODES && sd.nav != NAV_AUTO && sd.rx[sd.nav] != 0 && radio_nav(v) != sd.nav ?
 		sd.rx[sd.nav] : radio_rx_frequency(v);
 }
 
 static uint32_t freq_tx(const radio_view_t *v)
 {
-	if (sd.pending && sd.nav < SIDE_MODES && sd.rx[sd.nav] != 0 && v->ch.mode != nav_mode[sd.nav])
+	if (sd.pending && sd.nav < NAV_MODES && sd.nav != NAV_AUTO && sd.rx[sd.nav] != 0 && radio_nav(v) != sd.nav)
 		return sd.tx[sd.nav];
+	if (aut_on(v) && sd.nav == NAV_AUTO)	// AUT keeps the shift for the mode it goes to; the radio sends nothing
+		return sd.rx[NAV_AUTO] == v->ch.rx_hz && sd.tx[NAV_AUTO] != 0 ? sd.tx[NAV_AUTO] :
+			(uint32_t)((int32_t)v->ch.rx_hz + auto_shift(v->ch.rx_hz) * 1000);
 	uint32_t tx = radio_tx_frequency(v);
 	return tx != 0 ? tx : v->ch.rx_hz;
 }
@@ -1497,7 +1586,7 @@ static void field_text(const radio_view_t *v, field_t f, char *out, size_t len)
 	sbuf_t b;
 	sb_init(&b, out, len);
 	// Not on the mode yet: its values are not known
-	if (sd.nav < SIDE_MODES && v->ch.mode != nav_mode[sd.nav] && f != F_SHIFT && f != F_POWER) {
+	if (sd.nav < NAV_MODES && radio_nav(v) != sd.nav && f != F_SHIFT && f != F_POWER) {
 		sb_str(&b, "-");
 		return;
 	}
@@ -1712,11 +1801,16 @@ static void set_shift(const radio_view_t *v, int32_t khz)
 		ui_toast("TX OUT OF BAND");
 		return;
 	}
+	if (aut_on(v)) {		// kept for the mode it goes to
+		sd.rx[NAV_AUTO] = rx;
+		sd.tx[NAV_AUTO] = tx;
+		return;
+	}
 	if (!to_vfo(v))
 		return;
 	radio_req_vfo_tx(khz == 0 ? 0 : tx);
-	sd.rx[mode_nav(v->ch.mode)] = rx;
-	sd.tx[mode_nav(v->ch.mode)] = tx;
+	sd.rx[radio_nav(v)] = rx;
+	sd.tx[radio_nav(v)] = tx;
 	changed();
 }
 
@@ -1727,9 +1821,10 @@ static void set_freq(const radio_view_t *v, uint32_t hz)
 	int32_t khz = auto_shift(hz);
 	uint32_t tx = (uint32_t)((int32_t)hz + khz * 1000);
 	radio_req_vfo_set(hz);
-	radio_req_vfo_tx(khz == 0 ? 0 : tx);
-	sd.rx[mode_nav(v->ch.mode)] = hz;
-	sd.tx[mode_nav(v->ch.mode)] = tx;
+	if (!aut_on(v))
+		radio_req_vfo_tx(khz == 0 ? 0 : tx);
+	sd.rx[radio_nav(v)] = hz;
+	sd.tx[radio_nav(v)] = tx;
 	sd.hold_ms = sd.now + HOLD_MS;
 	changed();
 	if (khz != 0) {
@@ -1740,6 +1835,147 @@ static void set_freq(const radio_view_t *v, uint32_t hz)
 		ui_toast(msg);
 	}
 }
+
+// --- AUT: every mode on one frequency ---
+
+// AUTO's own menu (OK on AUTO): AUTOMATIC SWITCH goes to the mode heard, CONFIRM SWITCH asks first. HANG TIME: how
+// long it stays in that mode once it is quiet there before AUTO tries every mode again; STAY: it stays
+
+#if SIDE_AUT
+static bool aut_asks(void) { return (sd.fm[2] & SIDE_FM_AUT_ASK) != 0; }
+static const uint8_t aut_hang_s[4] = { 30, 60, 0, 10 };	// by SIDE_FM_AUT_HANG, 0 STAY
+static uint8_t aut_hang(void) { return aut_hang_s[(sd.fm[2] & SIDE_FM_AUT_HANG) >> 6]; }
+#define AUT_MENU_ROWS	3u
+
+// The mode heard (monitor scan's MC_*): its row, and the VFO's variant. False: none the menu has
+static bool aut_target(uint8_t mc, uint8_t *nav, uint8_t *variant)
+{
+	uint8_t mode;
+	*variant = VFO_VARIANT_DEFAULT;
+	switch (mc) {
+	case MC_FM: mode = RADIO_MODE_FM; break;
+	case MC_DMR: mode = RADIO_MODE_DMR; break;
+	case MC_P25: mode = RADIO_MODE_P25; break;
+	case MC_NXDN48:
+	case MC_NXDN96:
+		mode = RADIO_MODE_NXDN;
+		*variant = mc == MC_NXDN96 ? VFO_VARIANT_SECOND : VFO_VARIANT_FIRST;
+		break;
+	case MC_YSF: mode = RADIO_MODE_YSF; break;
+	case MC_M17: mode = RADIO_MODE_M17; break;
+	case MC_DSTAR: mode = RADIO_MODE_DSTAR; break;
+	default: return false;
+	}
+	*nav = mode_nav(mode);
+	return *nav < SIDE_MODES && nav_mode[*nav] == mode;
+}
+
+static const char *aut_name(uint8_t mc)
+{
+	uint8_t n, variant;
+	if (mc == MC_NXDN48 || mc == MC_NXDN96)
+		return mc == MC_NXDN96 ? "NXDN96" : "NXDN48";
+	return aut_target(mc, &n, &variant) ? nav_name[n] : "";
+}
+
+// To the mode heard, on AUT's frequency and shift; DMR with the color code and timeslot heard
+static void aut_go(const radio_view_t *v, uint8_t mc)
+{
+	uint8_t n, variant;
+	if (!aut_target(mc, &n, &variant) || v->state == RS_TX)
+		return;
+	uint32_t rx = v->monitor_scan.hz != 0 ? v->monitor_scan.hz : sd.rx[NAV_AUTO];
+	uint32_t tx = sd.rx[NAV_AUTO] == rx && sd.tx[NAV_AUTO] != 0 ? sd.tx[NAV_AUTO] :
+		(uint32_t)((int32_t)rx + auto_shift(rx) * 1000);
+#if CONFIG_DMR
+	uint8_t cc = v->monitor_scan.cc, ts = v->monitor_scan.ts;
+#endif
+	close_all();
+	sd.keys = sd.pending = false;
+	sd.page = 0;
+	sd.cur = 0;
+	if (rx == 0)
+		return;
+	sd.rx[n] = rx;
+	sd.tx[n] = tx;
+	sd.nav = n;
+	enter_vfo(v, variant);
+#if CONFIG_DMR
+	if (mc == MC_DMR) {
+		if (cc < 16u)
+			ui_svc_dmr_color_code(cc);
+		if (ts == 1u || ts == 2u)
+			ui_svc_dmr_timeslot(ts);
+	}
+#endif
+	sd.aut_went = aut_hang() == 0 ? NONE : n;
+	sd.aut_quiet = sd.now;
+	toast2(aut_name(mc), " HEARD");
+	ui_dirty();
+}
+
+// What the radio hears in AUT, every UI pass: a mode held long enough is gone to, or asked about. SWITCH goes back to
+// AUT when it has been quiet where it went
+static void aut_tick(const radio_view_t *v, uint32_t now)
+{
+	uint8_t heard = MC_UNKNOWN, n, variant;
+	if (aut_on(v) && v->monitor_scan.state == MC_HELD && aut_target(v->monitor_scan.mode, &n, &variant))
+		heard = v->monitor_scan.mode;
+	if (heard != sd.aut_heard) {
+		sd.aut_heard = heard;
+		sd.aut_since = now;
+		sd.aut_done = false;
+		ui_dirty();
+	}
+	if (heard != MC_UNKNOWN && !sd.aut_done && now - sd.aut_since >= AUT_HEAR_MS && v->state != RS_TX) {
+		sd.aut_done = true;
+		if (sd.pending || sd.want != NONE || (sd.nav != NAV_AUTO && sd.nav < NAV_MODES))
+			return;		// on the way to another mode: that one, not the one heard
+		if (!aut_asks()) {
+			aut_go(v, heard);
+			return;
+		}
+		sd.aut_ask = heard;
+		sd.aut_ask_ms = now;
+		if (sd.nav == NAV_AUTO && !sd.typing && (sd.list == LIST_NONE || sd.list == LIST_ASK)) {
+			sd.list = LIST_ASK;
+			sd.pick = 0;
+		} else {
+			toast2(aut_name(heard), " HEARD IN AUTO");
+		}
+		ui_dirty();
+	}
+	if (sd.list == LIST_ASK && (sd.nav != NAV_AUTO || now - sd.aut_ask_ms >= AUT_ASK_MS)) {
+		sd.list = LIST_NONE;	// not answered, or AUT left
+		ui_dirty();
+	}
+	if (sd.aut_went == NONE)
+		return;
+	if (sd.nav != sd.aut_went || !v->vfo || radio_page(v)) {
+		sd.aut_went = NONE;	// gone elsewhere: it stays there
+		return;
+	}
+	if (v->state == RS_RX || v->state == RS_TX || sd.typing || sd.list != LIST_NONE || ui_st.scanning)
+		sd.aut_quiet = now;
+	if (now - sd.aut_quiet >= aut_hang() * 1000u && radio_nav(v) == sd.aut_went) {
+		sd.aut_went = NONE;
+		sd.nav = NAV_AUTO;
+		sd.cur = 0;
+		enter_vfo(v, VFO_VARIANT_DEFAULT);
+		ui_toast("AUTO: ALL MODES");
+		ui_dirty();
+	}
+}
+
+static const char *aut_question(void)
+{
+	sbuf_t b;
+	sb_init(&b, msg, sizeof msg);
+	sb_str(&b, aut_name(sd.aut_ask));
+	sb_str(&b, " HEARD - SWITCH?");
+	return msg;
+}
+#endif
 
 #if CONFIG_M17
 static void set_m17(const radio_view_t *v, int can, const char *dest)
@@ -2178,6 +2414,12 @@ static uint16_t list_count(const radio_view_t *v)
 	(void)v;
 	if (sd.list == LIST_SAVE)
 		return 3;
+#if SIDE_AUT
+	if (sd.list == LIST_ASK)
+		return 2;
+	if (sd.list == LIST_AUT)
+		return AUT_MENU_ROWS;
+#endif
 	if (sd.list == LIST_ZONE)
 		return (uint16_t)(codeplug_zone_count() + 1u);
 	switch (field()) {
@@ -2198,6 +2440,31 @@ static void list_text(const radio_view_t *v, uint16_t i, char *out, size_t len)
 		sb_str(&b, i == 0 ? "SAVE AS NEW" : i == 1 ? "OVERWRITE" : "UNDO EDITS");
 		return;
 	}
+#if SIDE_AUT
+	if (sd.list == LIST_AUT) {
+		if (i < 2) {
+			sb_str(&b, i == 0 ? "AUTO SWITCH" : "CONFIRM FIRST");	// draw_list: a dot on the one in use
+		} else {
+			sb_str(&b, "HANG TIME: ");
+			if (aut_hang() == 0) {
+				sb_str(&b, "STAY");
+			} else {
+				sb_u32(&b, aut_hang(), 1);
+				sb_str(&b, " S");
+			}
+		}
+		return;
+	}
+	if (sd.list == LIST_ASK) {
+		if (i == 0) {
+			sb_str(&b, "SWITCH TO ");
+			sb_str(&b, aut_name(sd.aut_ask));
+		} else {
+			sb_str(&b, "STAY IN AUTO");
+		}
+		return;
+	}
+#endif
 	if (sd.list == LIST_ZONE) {
 		char name[CODEPLUG_NAME_LEN + 1] = "";
 		if (i >= codeplug_zone_count())
@@ -2251,7 +2518,7 @@ static void save_now(const radio_view_t *v, uint16_t number, uint16_t zone)
 	uint32_t tg = talk_id(v);
 	sbuf_t b;
 	sb_init(&b, ch.name, sizeof ch.name);
-	sb_str(&b, v->am ? "AM" : nav_name[mode_nav(v->ch.mode)]);
+	sb_str(&b, v->am ? "AM" : nav_name[radio_nav(v)]);
 	sb_chr(&b, ' ');
 	if (tg != 0) {
 		sb_u32(&b, tg, 1);
@@ -2301,6 +2568,27 @@ static void list_take(const radio_view_t *v)
 		save_now(v, 0, i >= codeplug_zone_count() ? SIDE_ZONE_NEW : i);
 		return;
 	}
+#if SIDE_AUT
+	if (list == LIST_ASK) {
+		if (i == 0)
+			aut_go(v, sd.aut_ask);
+		return;
+	}
+	if (list == LIST_AUT) {		// OK picks the switch, or the next hang time: STAY, 10, 30, 60 s; Back closes it
+		if (i == 0)
+			sd.fm[2] &= (uint8_t)~SIDE_FM_AUT_ASK;
+		else if (i == 1)
+			sd.fm[2] |= SIDE_FM_AUT_ASK;
+		else {
+			static const uint8_t next[4] = { 1, 2, 3, 0 };	// 30 > 60 > STAY > 10 > 30
+			uint8_t k = (uint8_t)((sd.fm[2] & SIDE_FM_AUT_HANG) >> 6);
+			sd.fm[2] = (uint8_t)((sd.fm[2] & ~SIDE_FM_AUT_HANG) | (next[k] << 6));
+		}
+		fm_store();
+		sd.list = LIST_AUT;
+		return;
+	}
+#endif
 	switch (f) {
 	case F_SHIFT: set_shift(v, shifts[i]); break;
 	case F_STATION:
@@ -2364,6 +2652,11 @@ static void select_key(const radio_view_t *v)
 			sd.seen_ch = 0;		// the menu follows to the channel's mode (tick)
 		return;
 	}
+	if (sd.nav == NAV_AUTO && sd.cur == 0 && !radio_page(v)) {	// AUT's own menu; its frequency is typed
+		sd.list = LIST_AUT;
+		sd.pick = 0;
+		return;
+	}
 	if (sd.keys) {
 		step(v, 1);
 		return;
@@ -2383,7 +2676,7 @@ static void select_key(const radio_view_t *v)
 	field_t f = field();
 	if (f == F_MIC || f == F_VOL) {
 		sd.page = f == F_MIC ? 1 : 2;
-		sd.cur = f == F_MIC ? mode_nav(v->ch.mode) : 0;
+		sd.cur = f == F_MIC && mode_nav(v->ch.mode) < SIDE_MODES ? mode_nav(v->ch.mode) : 0;
 	} else if (f == F_IDS) {
 		sd.page = PAGE_IDS;
 		sd.cur = 0;
@@ -2413,8 +2706,12 @@ static void select_key(const radio_view_t *v)
 
 static void hold_select(const radio_view_t *v)
 {
-	if (sd.nav >= SIDE_MODES || sd.pending)
+	if (sd.nav >= NAV_MODES || sd.pending)
 		return;
+	if (sd.nav == NAV_AUTO) {
+		ui_toast("NOTHING TO SAVE IN AUTO");
+		return;
+	}
 	if (sd.typing)
 		commit(v);
 	if (radio_page(v)) {
@@ -2465,8 +2762,8 @@ static void back_key(const radio_view_t *v)
 	} else if (sd.page != 0) {
 		sd.cur = setup_row(sd.page == 1 ? F_MIC : sd.page == 2 ? F_VOL : F_IDS);
 		sd.page = 0;
-	} else if (sd.nav >= SIDE_MODES) {
-		sd.nav = mode_nav(v->ch.mode);
+	} else if (sd.nav >= NAV_MODES) {
+		sd.nav = radio_nav(v);
 		sd.cur = 0;
 	} else if (radio_page(v)) {
 		fm_off(v);
@@ -2492,13 +2789,13 @@ static void move(const radio_view_t *v, int dir)
 // Holding #: the talk target is the DMR page's
 bool ui_side_talk_page(void)
 {
-	return sd.nav < SIDE_MODES && nav_mode[sd.nav] == RADIO_MODE_DMR;
+	return sd.nav < NAV_MODES && nav_mode[sd.nav] == RADIO_MODE_DMR;
 }
 
 // Holding # in FM: the repeater's input is heard, and the output again. The next channel or frequency ends it too
 bool ui_side_reverse(const radio_view_t *v)
 {
-	if (v->ch.mode != RADIO_MODE_FM || sd.nav >= SIDE_MODES || nav_mode[sd.nav] != RADIO_MODE_FM || radio_page(v) || v->am ||
+	if (v->ch.mode != RADIO_MODE_FM || sd.nav >= NAV_MODES || nav_mode[sd.nav] != RADIO_MODE_FM || radio_page(v) || v->am ||
 	    v->state == RS_TX)
 		return false;
 	if (ui_st.scanning)
@@ -2523,7 +2820,7 @@ bool ui_side_reverse(const radio_view_t *v)
 
 bool ui_side_editing(void)
 {
-	return sd.typing || sd.list != LIST_NONE || sd.nav >= SIDE_MODES;
+	return sd.typing || sd.list != LIST_NONE || sd.nav >= NAV_MODES;
 }
 
 #if CONFIG_DUAL_WATCH
@@ -2670,7 +2967,7 @@ bool ui_side_key(const radio_view_t *v, const input_event_t *ev)
 	case ACT_CONTEXT:
 		if (ev->gesture != GESTURE_PRESS)
 			return false;
-		if (sd.air && sd.nav < SIDE_MODES) {
+		if (sd.air && sd.nav < NAV_MODES) {
 			if (!sd.typing && sd.list == LIST_NONE) {
 				am_step(!air_wide());
 				ui_toast(air_wide() ? "STEP 25 KHZ" : "STEP 8.33 KHZ");
@@ -2707,6 +3004,10 @@ void ui_side_init(void)
 {
 	memset(&sd, 0, sizeof sd);
 	sd.nav = NONE;
+	sd.want = NONE;
+#if SIDE_AUT
+	sd.aut_went = NONE;
+#endif
 }
 
 static void goto_saved(void)
@@ -2808,7 +3109,7 @@ void ui_side_tick(const radio_view_t *v, uint32_t now_ms)
 		return;			// the radio core hasn't published yet
 	if (!sd.loaded) {
 		load(v);
-		sd.nav = mode_nav(v->ch.mode);
+		sd.nav = radio_nav(v);
 		ui_dirty();
 	}
 	if (sd.open_ms != 0 && v->zone_index == sd.open_zone) {	// the zone is open: CHAN on the channel the radio took
@@ -2846,7 +3147,8 @@ void ui_side_tick(const radio_view_t *v, uint32_t now_ms)
 #endif
 #if CONFIG_MONITOR_SCAN
 	if (v->monitor_scan.state != MC_OFF) {	// the view is on what it listens to, not on the mode's own frequency
-		sd.pending = false;
+		if (!aut_on(v))		// AUTO: a mode picked in the menu is gone to (settle), as from any other
+			sd.pending = false;
 		sd.hold_ms = now_ms + 2u * HOLD_MS;
 	}
 #endif
@@ -2856,7 +3158,10 @@ void ui_side_tick(const radio_view_t *v, uint32_t now_ms)
 #if CONFIG_YSF
 	ysf_note(v);
 #endif
-	uint8_t at = mode_nav(v->ch.mode);
+#if SIDE_AUT
+	aut_tick(v, now_ms);
+#endif
+	uint8_t at = radio_nav(v);
 	bool dual = false;
 #if CONFIG_DUAL_WATCH
 	dual = ui_st.dual.on;
@@ -2874,6 +3179,21 @@ void ui_side_tick(const radio_view_t *v, uint32_t now_ms)
 		return;
 	}
 #endif
+	if (sd.want != NONE) {
+		// The radio did not come to the mode asked: once more, a few times, then the menu follows the radio again
+		if (at == sd.want || sd.nav != sd.want || radio_page(v) || v->state == RS_TX) {
+			sd.want = NONE;
+		} else if (now_ms - sd.want_ms >= WANT_RETRY_MS) {
+			if (++sd.want_tries > WANT_TRIES) {
+				sd.want = NONE;
+				ui_toast("MODE CHANGE FAILED");
+			} else {
+				enter_vfo(v, VFO_VARIANT_DEFAULT);
+			}
+		}
+		if (sd.want != NONE)
+			sd.hold_ms = now_ms + HOLD_MS;	// the menu stays where it was asked to be
+	}
 	if (sd.pending) {
 		if (now_ms - sd.nav_ms >= SETTLE_MS) {
 			settle(v);
@@ -2889,20 +3209,22 @@ void ui_side_tick(const radio_view_t *v, uint32_t now_ms)
 		}
 		if (!dual && !radio_page(v))
 			mem_note(v);
-		if (v->vfo && !radio_page(v)) {
+		if (v->vfo && !radio_page(v) && at == NAV_AUTO) {
+			sd.rx[at] = v->ch.rx_hz;	// its shift is its own: the radio sends nothing there
+		} else if (v->vfo && !radio_page(v)) {
 			if (sd.rx[at] != v->ch.rx_hz || sd.tx[at] != v->ch.tx_hz) {
 				sd.rx[at] = v->ch.rx_hz;
 				sd.tx[at] = v->ch.tx_hz;
 				changed();
 			}
 		}
-		if (sd.nav < SIDE_MODES && sd.cur >= rows(v)) {	// AM has fewer fields
+		if (sd.nav < NAV_MODES && sd.cur >= rows(v)) {	// AM has fewer fields
 			sd.cur = 0;
 			close_all();
 			ui_dirty();
 		}
 		// A mode changed elsewhere (a channel step, quick settings): the menu follows
-		if (sd.nav < SIDE_MODES && sd.nav != at) {
+		if (sd.nav < NAV_MODES && sd.nav != at) {
 			sd.nav = at;
 			sd.cur = 0;
 			close_all();
@@ -2996,7 +3318,7 @@ void ui_side_strip(const radio_view_t *v, radio_state_t st, const char *mode, in
 {
 	const font_t *f = ui_layout.small;
 	int w = gfx_width();
-	bool wait = sd.pending && v->ch.mode != nav_mode[sd.nav < SIDE_MODES ? sd.nav : 0];
+	bool wait = sd.pending && sd.nav < NAV_MODES && radio_nav(v) != sd.nav;
 	const char *pill = st == RS_TX ? "TX" : st == RS_TX_DENIED ? "NO" : wait ? ".." : "RX";
 	color_t pc = st == RS_TX || st == RS_TX_DENIED ? C_RED : st == RS_RX ? C_GRN : C_WH;
 	gfx_fill(0, 0, w, h, C_PN);
@@ -3005,7 +3327,7 @@ void ui_side_strip(const radio_view_t *v, radio_state_t st, const char *mode, in
 	char t[24];
 	sbuf_t b;
 	sb_init(&b, t, sizeof t);
-	sb_str(&b, mode != NULL ? mode : sd.air ? "AIR" : v->am ? "AM" : nav_name[mode_nav(v->ch.mode)]);
+	sb_str(&b, mode != NULL ? mode : sd.air ? "AIR" : v->am ? "AM" : nav_name[radio_nav(v)]);
 	if (mode != NULL) {
 		// the hotspot's: no channel of its own
 #if CONFIG_DUAL_WATCH
@@ -3077,12 +3399,22 @@ static void draw_menu(const radio_view_t *v, int y, int h)
 {
 	const font_t *f = ui_layout.small;
 	int n = NAV_COUNT, rh = (h - 2) / n;
-	uint8_t at = mode_nav(v->ch.mode);
-	for (int i = 0; i < n; i++) {
-		int ry = y + i * rh + (i >= SIDE_MODES ? 2 : 0);
-		bool sel = i == sd.nav, on = i == at;
-		gfx_fill(0, ry, SIDE_W, rh - 1, sel ? C_OR : on ? C_AM : C_PN);
-		gfx_text(f, 3, mid(ry, rh - 1, f), v->am && i == mode_nav(RADIO_MODE_FM) ? "AM" : menu_name[i], sel ? C_BK : on ? C_OR : C_WH);
+	uint8_t at = radio_nav(v), heard = NONE;
+#if SIDE_AUT
+	// AUTO: the mode received is green, as RX is; also where AUTO went, while it receives there
+	uint8_t variant;
+	if (sd.aut_heard != MC_UNKNOWN && !aut_target(sd.aut_heard, &heard, &variant))
+		heard = NONE;
+	if (sd.aut_went != NONE && sd.aut_went == at && v->state == RS_RX)
+		heard = at;
+#endif
+	for (int r = 0; r < n; r++) {
+		int i = nav_order[r];
+		int ry = y + r * rh + (r >= NAV_MODES ? 2 : 0);
+		bool sel = i == sd.nav, on = i == at, rx = i == heard;
+		gfx_fill(0, ry, SIDE_W, rh - 1, rx ? C_GRN : sel ? C_OR : on ? C_AM : C_PN);
+		gfx_text(f, 3, mid(ry, rh - 1, f), v->am && i == mode_nav(RADIO_MODE_FM) ? "AM" : menu_name[i],
+			 rx || sel ? C_BK : on ? C_OR : C_WH);
 	}
 }
 
@@ -3239,6 +3571,79 @@ static bool caller(const radio_view_t *v, char *out, size_t len)
 	return true;
 }
 
+// AUT's row under the frequency: what it does
+static void draw_aut_state(const radio_view_t *v, int y, int h)
+{
+#if SIDE_AUT
+	char t[24];
+	sbuf_t b;
+	sb_init(&b, t, sizeof t);
+	if (v->monitor_scan.restore_fault) {
+		sb_str(&b, "RADIO DID NOT RETUNE");
+	} else if (!aut_on(v)) {
+		sb_str(&b, "STARTING");
+	} else if (sd.aut_heard != MC_UNKNOWN) {
+		sb_str(&b, "HEARING ");
+		sb_str(&b, aut_name(sd.aut_heard));
+	} else {
+		sb_str(&b, aut_asks() ? "LISTENING - CONFIRM" : "LISTENING - SWITCH");
+	}
+	draw_name(y, h, t, sd.aut_heard != MC_UNKNOWN ? C_OR : C_GR);
+#else
+	(void)v;
+	(void)y;
+	(void)h;
+#endif
+}
+
+// AUTO while nothing is held: the mode it tries now, whether that mode's decoder has its sync, and the signal. What
+// it shows on the radio tells why a mode is not found: no signal, never tried, tried but no sync
+#if SIDE_AUT
+static void draw_aut_wait(const radio_view_t *v, int y)
+{
+	const font_t *f = ui_layout.tiny;
+	char t[28];
+	sbuf_t b;
+	bool sync = false;
+	sb_init(&b, t, sizeof t);
+	if (v->monitor_scan.state == MC_LISTEN || v->monitor_scan.state == MC_SETTLE || v->ch.kind != CODEPLUG_KIND_AUTO) {
+		sb_str(&b, "WAITING FOR A SIGNAL");
+	} else {
+		sb_str(&b, "TRYING ");
+		sb_str(&b, nav_name[mode_nav(v->ch.mode)]);
+		switch (v->ch.mode) {
+#if CONFIG_DSTAR
+		case RADIO_MODE_DSTAR: sync = v->dstar.rx; break;
+#endif
+#if CONFIG_M17
+		case RADIO_MODE_M17: sync = (v->m17.flags & RADIO_M17_RX) != 0; break;
+#endif
+#if CONFIG_NXDN
+		case RADIO_MODE_NXDN: sync = (v->nxdn.flags & RADIO_NXDN_RX) != 0; break;
+#endif
+#if CONFIG_P25
+		case RADIO_MODE_P25: sync = (v->p25.flags & RADIO_P25_RX) != 0; break;
+#endif
+#if CONFIG_YSF
+		case RADIO_MODE_YSF: sync = (v->ysf.flags & RADIO_YSF_RX) != 0; break;
+#endif
+		default: break;
+		}
+		if (sync)
+			sb_str(&b, " - SYNC");
+	}
+	gfx_text(f, BOX_X + 4, y, t, sync ? C_OR : C_GR);
+	sb_init(&b, t, sizeof t);
+	if (v->rssi_dbm < 0 && v->rssi_dbm > -150) {
+		sb_i32(&b, v->rssi_dbm);
+		sb_str(&b, " dBm");
+	} else {
+		sb_chr(&b, '-');
+	}
+	gfx_text(f, BOX_X + 4, y + f->h, t, C_WH);
+}
+#endif
+
 static void draw_heard(const radio_view_t *v, int y)
 {
 	const font_t *f = ui_layout.tiny;
@@ -3318,10 +3723,20 @@ static void draw_list(const radio_view_t *v, const char *title, int y, int y1)
 	int top = n <= fit || sd.pick < fit / 2 ? 0 : sd.pick - fit / 2 > n - fit ? n - fit : sd.pick - fit / 2;
 	for (int i = top; i < n && i < top + fit; i++, y += rh + 2) {
 		char t[20], o[20];
+		int x = BOX_X + 10;
+		color_t ink = i == sd.pick ? C_BK : C_WH;
 		list_text(v, (uint16_t)i, t, sizeof t);
-		gfx_text_fit(f, t, w - BOX_X - 20, o, sizeof o);
 		gfx_fill(BOX_X + 4, y, w - BOX_X - 8, rh, i == sd.pick ? C_OR : C_PN);
-		gfx_text(f, BOX_X + 10, mid(y, rh, f), o, i == sd.pick ? C_BK : C_WH);
+#if SIDE_AUT
+		if (sd.list == LIST_AUT && i < 2) {	// the switch in use: a dot before it
+			int d = 8;
+			if ((i == 1) == aut_asks())
+				gfx_fill(x, y + (rh - d) / 2, d, d, ink);
+			x += d + 6;
+		}
+#endif
+		gfx_text_fit(f, t, w - 10 - x, o, sizeof o);
+		gfx_text(f, x, mid(y, rh, f), o, ink);
 	}
 }
 
@@ -3727,7 +4142,7 @@ static void draw_fields(const radio_view_t *v, int y, int y1)
 		return;
 	}
 	const font_t *s = ui_layout.tiny;
-	bool mode = sd.nav < SIDE_MODES;
+	bool mode = sd.nav < NAV_MODES;
 	int n = rows(v), first = mode ? 1 : 0, rh = mode ? ROW_H : 27;
 	char t[24];
 	if (!mode) {
@@ -3785,6 +4200,9 @@ static void draw_hint(const radio_view_t *v, int y, int h)
 	} else if (sd.list == LIST_ZONE) {
 		l = "OK SAVE HERE";
 		r = "BACK";
+	} else if (sd.list == LIST_AUT) {
+		l = "OK CHANGES";
+		r = "BACK";
 	} else if (sd.list != LIST_NONE) {
 		r = "BACK CANCELS";
 	} else if (ui_st.scanning) {
@@ -3814,6 +4232,9 @@ static void draw_hint(const radio_view_t *v, int y, int h)
 	} else if (station_keys(v)) {
 		l = "P1/P2 VOLUME";
 		r = "* QUICK";
+	} else if (sd.cur == 0 && sd.nav == NAV_AUTO) {
+		l = "OK AUTO MENU";
+		r = "TYPE FREQ";
 	} else if (sd.cur == 0) {
 		l = v->vfo ? "TYPE FREQ" : "P1/P2 CHAN";
 		r = "* QUICK";
@@ -3846,21 +4267,24 @@ void __attribute__((noinline)) ui_side_draw(const radio_view_t *v)
 	int top = ui_layout.small->h + 4, foot = ui_layout.tiny->h + 2, y1 = h - foot;
 	gfx_clear(C_BK);
 	if (sd.nav == NONE)
-		sd.nav = mode_nav(v->ch.mode);
+		sd.nav = radio_nav(v);
 	int heard = y1 - 2 * ui_layout.tiny->h - 3;
 #if AUDIO_FALL
 	// First: the screen has 16 colors, and the waterfall needs its own
-	bool fall = sd.nav < SIDE_MODES && sd.list == LIST_NONE && ui_side_meter() && fall_shown(v);
+	bool fall = sd.nav < NAV_MODES && sd.list == LIST_NONE && ui_side_meter() && fall_shown(v);
 	if (fall)
 		draw_fall(heard - METER_H, METER_H - 3);
 #endif
 	ui_side_strip(v, v->state, NULL, top - 2);
 	draw_menu(v, top, y1 - top);
-	if (sd.nav < SIDE_MODES) {
+	if (sd.nav < NAV_MODES) {
 		int fh = ui_layout.large->h + ui_layout.tiny->h + 6;
 		draw_freq(v, top, fh);
 		if (sd.list != LIST_NONE) {
 			draw_list(v, sd.list == LIST_SAVE ? "CHANNEL WAS EDITED" : sd.list == LIST_ZONE ? "SAVE IN ZONE" :
+#if SIDE_AUT
+				  sd.list == LIST_ASK ? aut_question() : sd.list == LIST_AUT ? "AUTO SETTINGS" :
+#endif
 				  label[field()], top + fh, y1);
 		} else {
 			int end = ui_side_meter() ? heard - METER_H : heard;
@@ -3868,13 +4292,18 @@ void __attribute__((noinline)) ui_side_draw(const radio_view_t *v)
 				draw_stations(v, top + fh, end);
 			} else {
 				// A VFO says so in the strip: its row goes to the fields, which have the STEP there
-				bool name = !v->vfo || sd.src != 0;
-				if (name)
+				bool name = !v->vfo || sd.src != 0 || sd.nav == NAV_AUTO;
+				if (sd.nav == NAV_AUTO)
+					draw_aut_state(v, top + fh + 1, ROW_H - 1);
+				else if (name)
 					draw_channel_name(v, top + fh + 1, ROW_H - 1);
 				draw_fields(v, top + fh + (name ? ROW_H : 0), end);
 				if (end == heard && !v->vfo && v->zone_name[0] != 0) {
-					int rh = (y1 - top - 2) / NAV_COUNT;
-					draw_name(top + NAV_ZONES * rh + 2, rh - 1, v->zone_name, C_GR);
+					// beside ZONE, up to the heard lines at most: with AUT the rows are lower
+					int rh = (y1 - top - 2) / NAV_COUNT, zy = top + NAV_ZONES * rh + 2;
+					if (zy + rh - 1 > heard)
+						zy = heard - (rh - 1);
+					draw_name(zy, rh - 1, v->zone_name, C_GR);
 				}
 			}
 			if (end != heard) {
@@ -3883,7 +4312,12 @@ void __attribute__((noinline)) ui_side_draw(const radio_view_t *v)
 #endif
 					draw_meter(v, end, METER_H - 3);
 			}
-			draw_heard(v, heard);
+#if SIDE_AUT
+			if (sd.nav == NAV_AUTO && aut_on(v) && sd.aut_heard == MC_UNKNOWN)
+				draw_aut_wait(v, heard);
+			else
+#endif
+				draw_heard(v, heard);
 		}
 	} else if (sd.nav == NAV_CHAN) {
 		draw_channels(v, top, y1);

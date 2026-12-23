@@ -23,7 +23,7 @@ doesn't in the [issues](https://github.com/AlpineRadioWaves/EasyDV/issues).
 EasyDV is [DM32-nxdn-p25](https://github.com/donttellmeimcute/DM32-nxdn-p25) (built on RadioFoundry) with a new Home
 screen. The radio part, the modems and all the other menus are theirs.
 
-- The side menu is always visible: DMR, DST (D-STAR), FM, M17, NXDN, P25, YSF, then CHAN, ZONE and SET.
+- The side menu is always visible: AUTO, then DMR, DST (D-STAR), FM, M17, NXDN, P25, YSF, then CHAN, ZONE and SET.
 - **SK1** goes up and **SK2** goes down. The radio changes mode 0.4 s after the last press. These two short presses
   can't be reassigned; holding them can.
 - Every value is set on the Home screen: frequency, shift, timeslot, talkgroup, color code, tones, NAC, RAN, DG-ID,
@@ -86,6 +86,25 @@ Every mode's VFO has STEP under SHIFT: how far P1/P2 move the frequency. AUTO is
 NARROW; 2.5, 5, 6.25, 8.33, 10, 12.5, 20, 25, 50 and 100 kHz are the others. Repeaters off the usual grid, on 5 or
 6.25 kHz, are then a few presses away. It is the same setting as VFO STEP in the main menu. A stored channel has no
 STEP: there P1/P2 go through the zone.
+
+## AUTO: every mode on one frequency
+
+On a multimode repeater you never know which mode is on the air. AUTO, the side menu's first row, listens on the
+frequency the radio was on (or one typed in) for DMR, P25, NXDN, YSF, M17, D-STAR and FM in turn. A mode heard for
+1.5 s turns green in the side menu, and the radio goes to it with the frequency and shift; DMR with the color code and
+timeslot heard. A repeater keyed up for a moment does not count. Menu on AUTO opens its settings:
+
+| Setting | What it does |
+|---|---|
+| AUTO SWITCH | goes to the mode heard by itself |
+| CONFIRM FIRST | asks first: YSF HEARD - SWITCH? |
+| HANG TIME | 10, 30 or 60 s, or STAY: how long the radio stays in that mode after the last reception or transmission before AUTO searches every mode again |
+
+AUTO does not transmit. The bottom of the page shows the mode it tries and whether that mode's decoder has a sync.
+**It can find a mode, but it may not:** that depends on reception and signal strength. A round through every mode takes
+a few seconds, and FM is taken only after two rounds without a digital signal.
+
+![AUTO: listening, YSF heard, its settings, CONFIRM FIRST](docs/auto.png)
 
 ## DMR: what is heard, and FREQUENCY SCAN
 

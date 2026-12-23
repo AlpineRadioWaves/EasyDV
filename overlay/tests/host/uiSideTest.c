@@ -31,10 +31,10 @@ static const struct { const char *name, *script; } flows[] = {
 	  "rxmeta:2,3 wait:200 expect:hides=CC_3_TS_2 expect:shows=HEARING" },
 	{ "another frequency: not shown", "wait:900 rx:2320001,91,g,Q0AAA_Joe rxmeta:2,3 wait:200 rxend wait:3000 4 3 8 9 5 ok "
 	  "wait:300 expect:hides=CC_3_TS_2" },
-	{ "YSF: the data type heard, and said when it isn't the one sent", "menu- menu- menu- menu- wait:1500 ysfrxdt:3 "
+	{ "YSF: the data type heard, and said when it isn't the one sent", "menu- menu- menu- menu- menu- wait:1500 ysfrxdt:3 "
 	  "ysfrx:Q0AAA wait:100 expect:shows=HEARING_VW expect:toast=VW_HEARD,_YOU_SEND_DN ysfrxend wait:3000 "
 	  "expect:shows=HEARD_VW" },
-	{ "YSF: the one sent is heard without a word", "menu- menu- menu- menu- wait:1500 ysfrx:Q0AAA wait:100 "
+	{ "YSF: the one sent is heard without a word", "menu- menu- menu- menu- menu- wait:1500 ysfrx:Q0AAA wait:100 "
 	  "expect:shows=HEARING_DN expect:hides=YOU_SEND" },
 	{ "M17 never on the air band FM was on: where the radio was", "menu+ menu+ wait:900 1 4 5 0 0 0 ok wait:1500 menu+ "
 	  "wait:1500 menu- wait:1500 1 2 3 0 0 0 ok wait:1500 menu+ wait:1500 expect:shows=M17_VFO_A expect:freq=145000000" },
@@ -43,10 +43,10 @@ static const struct { const char *name, *script; } flows[] = {
 	{ "MDC-1200: the ID heard", "wait:900 mdc:rx wait:200 expect:shows=HEARING_MDC_ID expect:shows=0644 expect:shows=-82_dBm" },
 	{ "MDC-1200: the last ID after the call", "wait:900 mdc:last wait:200 expect:shows=LAST_MDC_ID expect:shows=0644" },
 	{ "MDC-1200: none heard yet", "wait:900 mdc:quiet wait:200 expect:shows=SIGNAL expect:hides=MDC_ID" },
-	{ "SET > RADIO IDS: the three IDs on a page of their own", "menu- wait:300 expect:hides=DMR_ID down expect:shows=RADIO_IDS ok "
+	{ "SET > RADIO IDS: the three IDs on a page of their own", "menu- menu- wait:300 expect:hides=DMR_ID down expect:shows=RADIO_IDS ok "
 	  "expect:shows=RADIO_IDS_1/3 expect:shows=DMR_ID expect:shows=NXDN_ID expect:shows=P25_ID 2 3 2 ok expect:shows=232 down 7 7 ok "
 	  "expect:shows=77 back expect:shows=SET_2/10 expect:hides=NXDN_ID" },
-	{ "RADIO IDS: left with SK1", "menu- wait:300 down ok menu+ wait:900 expect:shows=TIMESLOT menu- wait:300 expect:shows=SET_1/10" },
+	{ "RADIO IDS: left with SK1", "menu- menu- wait:300 down ok menu+ menu+ wait:900 expect:shows=TIMESLOT menu- menu- wait:300 expect:shows=SET_1/10" },
 	{ "holding 3: the frequency scan", "wait:900 long:3 wait:200 expect:screen=monitor-scan expect:shows=START_SWEEP" },
 	{ "holding 3 in the held keys", "wait:900 long:5 wait:200 expect:shows=FREQUENCY_SCAN long:3 wait:200 "
 	  "expect:screen=monitor-scan" },
@@ -55,7 +55,7 @@ static const struct { const char *name, *script; } flows[] = {
 	  "wait:2000 back wait:900 menu+ menu+ wait:1500 menu- menu- wait:1500 expect:mode=dmr expect:freq=438950000" },
 	{ "found: back from the zones", "wait:900 long:3 wait:200 ok wait:300 monhit:108000000 wait:200 down down ok wait:200 "
 	  "expect:shows=Save_in_zone back wait:200 expect:shows=SAVE_RX_ONLY expect:writes=0" },
-	{ "SK2 goes down, SK1 up, both ends meet", "menu- expect:shows=SET_1/10 menu+ wait:600 expect:mode=dmr" },
+	{ "SK2 goes down, SK1 up, both ends meet", "menu- menu- expect:shows=SET_1/10 menu+ menu+ wait:600 expect:mode=dmr" },
 	{ "no retune while the menu moves on", "menu+ wait:100 menu+ wait:100 expect:mode=dmr expect:vfo=0 wait:600 "
 	  "expect:mode=fm expect:vfo=1" },
 	{ "not before 400 ms", "menu+ menu+ wait:150 expect:mode=dmr wait:400 expect:mode=fm" },
@@ -77,7 +77,7 @@ static const struct { const char *name, *script; } flows[] = {
 	{ "timeslot, talkgroup and color code", "down down 2 expect:ts=2 down 2 3 2 ok expect:talk=232 down 7 ok "
 	  "expect:cc=7 expect:writes=0" },
 	{ "NXDN talkgroup", "menu+ menu+ menu+ menu+ wait:600 down down down down down 9 0 ok expect:airtalk=90" },
-	{ "P25 NAC in hex, * for A to F", "menu- menu- menu- menu- menu- wait:600 expect:mode=p25 down down down 2 9 "
+	{ "P25 NAC in hex, * for A to F", "menu- menu- menu- menu- menu- menu- wait:600 expect:mode=p25 down down down 2 9 "
 	  "quick quick quick ok expect:aircode=29C" },
 	{ "a channel edited is a copy", "4 3 8 9 5 ok expect:vfo=1 expect:shows=DMR_CH3* expect:writes=0" },
 	{ "undo edits", "4 3 8 9 5 ok long:ok up ok wait:200 expect:vfo=0 expect:pos=3 expect:writes=0" },
@@ -95,9 +95,9 @@ static const struct { const char *name, *script; } flows[] = {
 	  "expect:shows=438.70000 expect:shows=TX_431.10000 expect:hides=431.35000" },
 	{ "holding # on M17", "menu+ menu+ menu+ wait:700 long:ctx expect:toast=NOT_IN_USE" },
 	{ "holding # in the list of held keys", "long:5 wait:100 expect:shows=DMR_TG_/_FM_REVERSE" },
-	{ "holding # on SETUP", "menu- wait:300 long:ctx expect:toast=NOT_IN_USE" },
-	{ "holding # on ZONES", "menu- menu- wait:700 long:ctx expect:toast=NOT_IN_USE" },
-	{ "holding # on CHAN", "menu- menu- menu- wait:700 long:ctx expect:toast=NOT_IN_USE" },
+	{ "holding # on SETUP", "menu- menu- wait:300 long:ctx expect:toast=NOT_IN_USE" },
+	{ "holding # on ZONES", "menu- menu- menu- wait:700 long:ctx expect:toast=NOT_IN_USE" },
+	{ "holding # on CHAN", "menu- menu- menu- menu- wait:700 long:ctx expect:toast=NOT_IN_USE" },
 	{ "holding 7 walks the powers", "expect:power=1 long:7 expect:power=2 expect:toast=POWER_M long:7 long:7 expect:power=4 "
 	  "long:7 expect:power=0 expect:toast=POWER_L- expect:writes=0" },
 	{ "holding 8: A and B keep their own mode and frequency", "menu+ menu+ wait:900 4 3 3 5 ok wait:900 "
@@ -112,7 +112,7 @@ static const struct { const char *name, *script; } flows[] = {
 	{ "A and B each on their own channel", "wait:900 long:8 wait:900 long:back wait:900 expect:vfo=0 expect:shows=_B right "
 	  "wait:900 expect:pos=4 long:8 wait:900 expect:pos=3 expect:shows=CH3_A long:8 wait:900 expect:vfo=0 expect:pos=4 "
 	  "expect:writes=0" },
-	{ "holding 8 on SETUP", "wait:900 menu- wait:300 long:8 wait:900 expect:vfo=1 expect:shows=VFO_B" },
+	{ "holding 8 on SETUP", "wait:900 menu- menu- wait:300 long:8 wait:900 expect:vfo=1 expect:shows=VFO_B" },
 	{ "holding 8 in the edited copy of a channel", "wait:900 4 3 8 9 5 ok wait:900 long:8 wait:900 expect:shows=VFO_B long:8 "
 	  "wait:900 expect:vfo=1 expect:freq=438950000 long:back wait:900 expect:pos=3 expect:writes=0" },
 	// dual watch takes A and B as they are, and gives them back
@@ -168,7 +168,7 @@ static const struct { const char *name, *script; } flows[] = {
 	  "expect:freq=453625000" },
 	{ "holding 2 in dual watch, which goes on after", "bcast wait:900 quick 7 wait:900 long:2 wait:900 expect:shows=FM_RADIO "
 	  "long:2 wait:1800 expect:shows=DMR_DUAL expect:shows=CH3 expect:writes=0" },
-	{ "holding 2 on SETUP", "bcast wait:900 menu- wait:300 long:2 wait:900 expect:shows=FM_RADIO expect:shows=RECEIVE_ONLY long:2 "
+	{ "holding 2 on SETUP", "bcast wait:900 menu- menu- wait:300 long:2 wait:900 expect:shows=FM_RADIO expect:shows=RECEIVE_ONLY long:2 "
 	  "wait:900 expect:shows=DMR_CH3 expect:shows=TIMESLOT" },
 	{ "holding 2 while a value is typed", "bcast wait:900 4 3 long:2 wait:900 expect:vfo=0 expect:freq=453625000" },
 	{ "holding 5 lists the held keys, Back closes it", "wait:900 long:5 wait:200 expect:screen=held-keys expect:shows=HOLD_KEY "
@@ -197,9 +197,9 @@ static const struct { const char *name, *script; } flows[] = {
 	{ "the start screen has the hints and the bar", "splash:boot expect:shows=SK1_/_SK2 expect:shows=KEY_LIST "
 	  "expect:shows=ANY_KEY:_START expect:hides=BY_OE4JHW" },
 	{ "SET > START HINTS off: the short start screen, also after power on, the meter stays",
-	  "wait:900 long:6 menu- wait:900 down down down down down down expect:shows=START_HINTS ok "
+	  "wait:900 long:6 menu- menu- wait:900 down down down down down down expect:shows=START_HINTS ok "
 	  "expect:shows=OFF sidereload splash:boot expect:hides=KEY_LIST expect:shows=BY_OE4JHW expect:shows=NXDN_P25_YSF" },
-	{ "START HINTS on again with P2", "menu- wait:900 down down down down down down ok wait:1500 right wait:1500 "
+	{ "START HINTS on again with P2", "menu- menu- wait:900 down down down down down down ok wait:1500 right wait:1500 "
 	  "sidereload splash:boot expect:shows=KEY_LIST" },
 	{ "the meter: noise is S0, a signal over it stands", "wait:900 long:6 noise:-104 wait:6000 expect:shows=S0 expect:shows=-104 "
 	  "noise:-101 expect:shows=S0 level:-91 expect:shows=S9 level:-70 expect:shows=S9+23 noise:-104 expect:shows=S0" },
@@ -214,7 +214,7 @@ static const struct { const char *name, *script; } flows[] = {
 	{ "the meter on an empty broadcast frequency", "bcast wait:900 long:2 wait:900 long:6 noise:-72 expect:shows=S0 level:-45 "
 	  "expect:shows=S9+48" },
 	{ "the fields scroll above the meter", "wait:900 long:6 down down down down down expect:shows=LISTEN" },
-	{ "holding 6 on SETUP", "wait:900 menu- wait:300 long:6 expect:shows=TIMESLOT" },
+	{ "holding 6 on SETUP", "wait:900 menu- menu- wait:300 long:6 expect:shows=TIMESLOT" },
 	{ "holding 2 with no broadcast receiver", "long:2 expect:toast=NO_FM_RADIO" },
 	{ "no switch while a value is typed", "4 3 long:8 long:7 wait:200 expect:vfo=0 expect:power=1" },
 	{ "QUICK 1 walks all five powers", "quick expect:power=1 1 expect:power=2 1 expect:power=3 expect:toast=Power_M+ 1 "
@@ -235,24 +235,24 @@ static const struct { const char *name, *script; } flows[] = {
 	  "expect:shows=TIMESLOT left left left wait:100 expect:pos=2 expect:zone=0 expect:writes=0" },
 	{ "the channel's and the zone's name", "wait:900 expect:shows=COUNTY_DMR expect:shows=LOCAL_REPEATERS long:back wait:4000 "
 	  "expect:shows=VFO_A 4 3 8 9 5 ok wait:100 expect:shows=VFO_A" },
-	{ "CHAN lists the zone's channels", "wait:900 menu- menu- menu- wait:200 expect:shows=LOCAL_REPEATERS expect:shows=3_COUNTY_DMR "
+	{ "CHAN lists the zone's channels", "wait:900 menu- menu- menu- menu- wait:200 expect:shows=LOCAL_REPEATERS expect:shows=3_COUNTY_DMR "
 	  "expect:shows=4_COUNTY_FIRE down ok wait:900 expect:pos=4 expect:mode=fm expect:shows=CH4 expect:shows=TX_TONE expect:writes=0" },
 	{ "CHAN from another mode's VFO", "menu+ menu+ wait:900 menu+ menu+ menu+ menu+ menu+ wait:900 expect:shows=1_BASE_REPEATER "
 	  "1 ok wait:900 expect:pos=1 expect:mode=fm expect:vfo=0" },
-	{ "a zone opens on its last channel, else its first", "wait:900 menu- menu- wait:200 down down ok wait:900 expect:zone=2 expect:pos=1 "
+	{ "a zone opens on its last channel, else its first", "wait:900 menu- menu- menu- wait:200 down down ok wait:900 expect:zone=2 expect:pos=1 "
 	  "expect:mode=dmr" },
 	{ "dual watch: stepping goes through the zone", "wait:900 quick 7 wait:900 up wait:900 expect:shows=CH4 down wait:300 "
 	  "expect:shows=CH3 long:8 wait:500 long:back wait:500 expect:shows=CH1 expect:shows=BASE_REPEATER up wait:300 "
 	  "expect:shows=CH2 expect:writes=0" },
-	{ "holding Back on SETUP", "menu- wait:300 long:back wait:900 expect:vfo=1 expect:shows=TIMESLOT" },
+	{ "holding Back on SETUP", "menu- menu- wait:300 long:back wait:900 expect:vfo=1 expect:shows=TIMESLOT" },
 	{ "holding Back in a menu only closes it", "quick 0 wait:200 long:back wait:900 expect:vfo=0 expect:shows=TIMESLOT" },
 	// A theme or a highlight color stored by another firmware doesn't bring the base's look back
 	{ "stored light theme: talk target", "theme:light long:ctx wait:200 expect:shows=TALK_TO" },
-	{ "stored light theme: main menu", "theme:light menu- wait:300 up up ok wait:200 expect:shows=CONTACTS" },
-	{ "stored light theme: settings", "theme:light menu- wait:300 up ok wait:200 expect:shows=SETTINGS" },
+	{ "stored light theme: main menu", "theme:light menu- menu- wait:300 up up ok wait:200 expect:shows=CONTACTS" },
+	{ "stored light theme: settings", "theme:light menu- menu- wait:300 up ok wait:200 expect:shows=SETTINGS" },
 	{ "stored night theme: settings", "theme:night quick 0 wait:200 expect:shows=SETTINGS" },
 	{ "stored highlight color: settings", "color:teal quick 0 wait:200 expect:shows=SETTINGS" },
-	{ "stored highlight color: main menu", "color:pink menu- wait:300 up up ok wait:200 expect:shows=CONTACTS" },
+	{ "stored highlight color: main menu", "color:pink menu- menu- wait:300 up up ok wait:200 expect:shows=CONTACTS" },
 	{ "holding 0 opens Recent", "call:2320001,232,g long:0 wait:200 expect:screen=recent expect:shows=2320001" },
 	{ "no Recent while a value is typed", "4 3 long:0 wait:200 expect:screen=home" },
 	{ "a call sign for a heard ID", "call:2320001,232,g long:0 ok expect:shows=ID_2320001 expect:shows=ADD ok "
@@ -262,10 +262,10 @@ static const struct { const char *name, *script; } flows[] = {
 	  "6 wait:1200 ok wait:200 expect:toast=CALL_SAVED expect:shows=M" },
 	{ "delete one entry", "call:2320001,232,g call:2320123,91,g long:0 down ok down down ok wait:200 "
 	  "expect:shows=2320123 expect:hides=2320001" },
-	{ "delete all keeps the other modes", "call:2320001,232,g menu- menu- menu- menu- wait:900 ysfrx:OE4JHW wait:300 "
+	{ "delete all keeps the other modes", "call:2320001,232,g menu- menu- menu- menu- menu- wait:900 ysfrx:OE4JHW wait:300 "
 	  "ysfrxend long:0 wait:200 expect:shows=OE4JHW ok expect:hides=ADD down ok wait:200 expect:hides=OE4JHW back "
-	  "menu+ menu+ menu+ menu+ wait:900 long:0 wait:200 expect:shows=2320001" },
-	{ "P25 keeps the last station", "menu- menu- menu- menu- menu- wait:900 p25rx:2320001,10 wait:300 p25rxend "
+	  "menu+ menu+ menu+ menu+ menu+ wait:900 long:0 wait:200 expect:shows=2320001 expect:mode=dmr" },
+	{ "P25 keeps the last station", "menu- menu- menu- menu- menu- menu- wait:900 p25rx:2320001,10 wait:300 p25rxend "
 	  "wait:300 expect:shows=2320001_10" },
 	{ "three themes to choose from, no languages", "quick 0 2 wait:200 expect:shows=ORANGE expect:hides=LANGUAGE down down "
 	  "ok wait:200 expect:shows=BLACK/WHITE ok wait:200 expect:shows=WHITE/BLACK ok wait:200 expect:shows=ORANGE" },
@@ -308,10 +308,39 @@ static const struct { const char *name, *script; } flows[] = {
 	{ "dual watch: AM can only be heard", "am menu+ menu+ wait:900 1 1 8 7 ok wait:900 quick 7 wait:900 expect:shows=RECEIVE_ONLY" },
 	{ "an air band channel is saved as AM", "am menu+ menu+ wait:900 1 1 8 7 ok wait:900 long:ok wait:300 ok wait:300 ok wait:2000 "
 	  "expect:vfo=0 expect:shows=AM_118.700 expect:shows=RECEIVE_ONLY" },
+	// AUT: every mode on one frequency (the radio core's AUTO)
+	{ "AUTO is the first row, SK1 from DMR", "menu- wait:600 expect:mode=auto expect:shows=AUTO_VFO_A expect:shows=WAITING_FOR_A_SIGNAL "
+	  "expect:freq=453625000" },
+	{ "AUTO: a mode heard for 1.5 s is gone to, on AUTO's frequency", "menu- wait:600 autohear:ysf wait:1000 expect:mode=ysf "
+	  "expect:shows=HEARING_YSF wait:800 expect:shows=YSF_VFO_A expect:freq=453625000 expect:toast=YSF_HEARD" },
+	{ "AUTO: a repeater keyed up for a moment is not", "menu- wait:600 autohear:dmr wait:700 autoend wait:2000 expect:mode=auto" },
+	{ "AUTO: quiet where it went, it listens for all modes again", "menu- wait:600 autohear:m17 wait:2000 expect:mode=m17 "
+	  "wait:25000 expect:mode=m17 wait:6000 expect:mode=auto expect:toast=AUTO:_ALL_MODES" },
+	{ "AUTO: SK1/SK2 to a mode and OK goes there", "menu- wait:600 autohear:ysf wait:300 menu+ menu+ menu+ ok wait:600 "
+	  "expect:mode=fm expect:shows=FM_VFO_A" },
+	{ "AUTO: left even when the radio drops the first request", "menu- wait:600 dropmodes:1 menu+ ok wait:600 "
+	  "expect:mode=auto wait:1500 expect:mode=dmr expect:shows=DMR_VFO_A" },
+	{ "AUTO: a radio that never follows: the menu says so", "menu- wait:600 dropmodes:9 menu+ ok wait:6000 "
+	  "expect:mode=auto expect:toast=MODE_CHANGE_FAILED" },
+	{ "AUTO: the mode received is green in the menu", "menu- wait:600 autohear:ysf wait:300 expect:green=YSF" },
+	{ "AUTO: DMR with the color code and timeslot heard", "menu- wait:600 autohear:dmr wait:2000 expect:mode=dmr "
+	  "expect:shows=COLOR_CODE expect:shows=TS_2" },
+	{ "AUTO: OK opens its menu, ASK asks first", "menu- wait:600 ok expect:shows=AUTO_SETTINGS expect:markbefore=AUTO_SWITCH "
+	  "expect:nomarkbefore=CONFIRM_FIRST expect:shows=HANG_TIME:_30_S down ok expect:markbefore=CONFIRM_FIRST "
+	  "expect:nomarkbefore=AUTO_SWITCH back autohear:ysf wait:2000 expect:mode=ysf expect:shows=YSF_HEARD_-_SWITCH? "
+	  "expect:shows=SWITCH_TO_YSF expect:shows=STAY_IN_AUTO ok wait:900 expect:shows=YSF_VFO_A wait:16000 expect:mode=ysf" },
+	{ "AUTO: ASK, stay in AUTO", "menu- wait:600 ok down ok back autohear:fm wait:2000 expect:shows=FM_HEARD_-_SWITCH? down ok "
+	  "wait:900 expect:shows=AUTO_VFO_A expect:hides=SWITCH_TO_FM" },
+	{ "AUTO: HANG TIME STAY stays in the mode it went to", "menu- wait:600 ok down down ok ok expect:shows=HANG_TIME:_STAY back "
+	  "autohear:nxdn wait:2000 expect:mode=nxdn wait:70000 expect:mode=nxdn" },
+	{ "AUTO: HANG TIME 10 S", "menu- wait:600 ok down down ok ok ok expect:shows=HANG_TIME:_10_S back "
+	  "autohear:dstar wait:2000 expect:mode=dstar wait:11000 expect:mode=auto" },
+	{ "AUTO: a frequency typed, its shift kept for the mode it goes to", "menu- wait:600 4 3 8 9 5 ok wait:900 "
+	  "expect:freq=438950000 expect:shows=TX_431.35000 autohear:fm wait:2000 expect:mode=fm expect:txfreq=431350000" },
 	{ "DSTAR, without the hyphen", "menu+ wait:600 expect:shows=DSTAR_VFO" },
-	{ "channels and zones", "menu- menu- expect:shows=LOCAL_REPEATERS down ok wait:900 expect:zone=1 "
+	{ "channels and zones", "menu- menu- menu- expect:shows=LOCAL_REPEATERS down ok wait:900 expect:zone=1 "
 	  "down ok wait:900 expect:pos=2 expect:mode=fm expect:vfo=0" },
-	{ "SK1 and SK2 short are fixed", "menu- down down ok expect:shows=SK1_SHORT ok "
+	{ "SK1 and SK2 short are fixed", "menu- menu- down down ok expect:shows=SK1_SHORT ok "
 	  "expect:toast=FIXED" },
 };
 
@@ -358,15 +387,15 @@ int main(void)
 
 	// Each mode's microphone gain: the page opens on the mode that is on, the arrows and the digits set it
 	#define LV(mode) mode_level(RADIO_MODE_##mode)
-	#define SET_MIC "menu- wait:300 down down down down ok "
-	#define SET_VOL "menu- wait:300 down down down down down ok "
+	#define SET_MIC "menu- menu- wait:300 down down down down ok "
+	#define SET_VOL "menu- menu- wait:300 down down down down down ok "
 	if (start("mic gain", SET_MIC "down right right down 3 wait:1500")) {
 		if (LV(DMR) != 5 || LV(DSTAR) != 7 || LV(FM) != 3 || sim_rec.level_stores != 1)
 			fail("mic gain", "steps");
 	}
 	if (start("the ends", SET_MIC "1 left left down 9 right down 0 wait:100") && (LV(DMR) != 1 || LV(DSTAR) != 9 || LV(FM) != 5))
 		fail("the ends", "steps");
-	if (start("opens on FM", "menu+ menu+ wait:900 menu- menu- menu- wait:300 down down down down ok 2 wait:100") &&
+	if (start("opens on FM", "menu+ menu+ wait:900 menu- menu- menu- menu- wait:300 down down down down ok 2 wait:100") &&
 	    LV(FM) != 2)
 		fail("opens on FM", "another mode");
 	if (start("back goes to its row", SET_MIC "back ok 4 wait:100") && LV(DMR) != 4)
@@ -390,7 +419,7 @@ int main(void)
 	if (start("STEP: back to AUTO", "menu+ menu+ wait:1500 down down right left left wait:200 expect:shows=AUTO_25_KHZ") &&
 	    !ui_view()->vfo_step_auto)
 		fail("STEP: back to AUTO", "not auto");
-	(void)start("STEP in DMR's VFO too", "menu- menu+ wait:1500 long:back wait:300 expect:vfo=1 expect:shows=STEP");
+	(void)start("STEP in DMR's VFO too", "menu- menu- menu+ menu+ wait:1500 long:back wait:300 expect:vfo=1 expect:shows=STEP");
 	(void)start("no STEP on a stored channel", "wait:900 expect:vfo=0 expect:hides=STEP");
 	if (start("no test on this radio", SET_MIC "ok wait:200") && sim_rec.mic_test)
 		fail("no test on this radio", "it runs");
@@ -408,7 +437,7 @@ int main(void)
 		fail("a minute ends the test", "still on");
 
 	// SET > MDC ID: off from the start, kept after power on
-	#define SET_MDC "menu- wait:300 up up up "
+	#define SET_MDC "menu- menu- wait:300 up up up "
 	if (start("MDC ID is off", "wait:900 " SET_MDC "expect:shows=MDC_ID expect:shows=OFF") && mdc_listen())
 		fail("MDC ID is off", "on");
 	if (start("MDC ID on, after power on too", "wait:900 " SET_MDC "ok wait:1500 sidereload") && !mdc_listen())
@@ -441,7 +470,7 @@ int main(void)
 	(void)start("on a field P1 and P2 are the field's", JOE "down down right wait:100");
 	if (station_count() != 0)
 		fail("on a field P1 and P2 are the field's", "the volume");
-	if (start("a call sign with something behind it", "menu- menu- menu- menu- wait:900 ysfrx:OE1ABC-JO right ysfrxend wait:2500 "
+	if (start("a call sign with something behind it", "menu- menu- menu- menu- menu- wait:900 ysfrx:OE1ABC-JO right ysfrxend wait:2500 "
 		  "ysfrx:OE1ABC/5 ") && !VOL(3))
 		fail("a call sign with something behind it", "level");
 	if (start("the same one in another mode", JOE "right " GAP "menu- menu- menu- menu- wait:900 ysfrx:OE1AAA ") && !VOL(0))

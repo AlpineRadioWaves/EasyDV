@@ -29,6 +29,7 @@ fi
 if [ "${1:-}" = test ]; then
 	cd "$tree/tests/host"
 	tests="uiSideTest uiSideSimDm36 txBandsTest preflashTest receiveControlTest modeLevelTest fd6818Test radioCoreTestSide keyassignTest"
+	rm -f $tests	# the tree is a copy of the DM-32UV one, its test programs too
 	make -j"$jobs" $tests
 	cc -std=gnu99 -Wall -Wextra -Werror -I../../core -I../../hal -I. -Iout/gen -DCONFIG_SIDE_MENU=1 -DCONFIG_FM=1 \
 		-o inputBurstTest inputBurstTest.c ../../core/input/input_engine.c

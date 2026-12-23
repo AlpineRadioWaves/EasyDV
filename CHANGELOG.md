@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.13.3 (DM-32UV)
+
+- AUTO, the side menu's first row: listens on one frequency for DMR, P25, NXDN, YSF, M17, D-STAR and FM in turn and
+  goes to the mode it hears for 1.5 s, with the frequency and shift, for DMR with the color code and timeslot heard.
+  The mode heard is green in the side menu. Menu on AUTO: AUTO SWITCH or CONFIRM FIRST (YSF HEARD - SWITCH?), and
+  HANG TIME (10, 30, 60 s or STAY) before it searches every mode again. It can find a mode but may not: that depends
+  on reception and signal strength.
+- The radio core's automatic mode (monitor scan AUTO) also finds FM, a carrier no digital decoder takes in two rounds
+  in a row with no DMR bursts, and takes a decoder's held sync for D-STAR, M17, NXDN and P25 instead of waiting for the
+  caller's name or ID, which comes later than its probe on a late entry. D-STAR's probe is 1.1 s, M17's 650 ms.
+- The side menu leaves AUTO for the mode picked with SK1/SK2 (a running monitor scan cleared the pick), and asks the
+  radio again when it did not follow.
+
 ## 0.12.6 (DM-32UV) and DM-36 0.1.5
 
 - The 1750 Hz tone about 20 % louder: while it sounds, the FD6818's FM deviation word is raised by a fifth.
