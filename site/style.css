@@ -179,3 +179,4 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--or2); outline-o
 
 /* DM-36: the install commands */
 #fl-dm36 code { display: block; overflow-x: auto; white-space: pre; padding: .3em .5em; margin: .3em 0 .6em; background: rgba(127,127,127,.15); border-radius: 4px; font-size: .85em; }
+button.btn { border: 0; cursor: pointer; font: inherit; font-weight: 700; }

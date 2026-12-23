@@ -1,5 +1,12 @@
 # Changelog
 
+## Website, 2026-12-23
+
+- The site can be installed as an app (Chrome, Edge): the web flasher, the codeplug editor and the manual then also
+  work offline. Online, every page and file still comes from GitHub first, so the app is never older than the site.
+  The firmware images are not kept: offline, a radio is flashed with a file of one's own. `tools/make_sw.py` writes the
+  service worker (`sw.js`); `tools/make_site.py release` runs it.
+
 ## 0.13.7 (DM-32UV) and DM-36 0.2.6
 
 - AUTO searches the digital modes only (DMR, P25, NXDN, YSF, M17, D-STAR): it went to FM on a strong interferer, a

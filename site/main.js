@@ -157,3 +157,18 @@ fetch("flasher/data/releases.json", {cache: "no-cache"}).then(r => r.json()).the
 }).catch(() => {});
 applyLang();
 showTab();
+
+// The site as an app (sw.js, tools/make_sw.py): the web flasher, the codeplug editor and the manual also offline
+let installPrompt = null;
+window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); installPrompt = e; $("app-install").hidden = false; });
+window.addEventListener("appinstalled", () => { installPrompt = null; $("app-install").hidden = true; });
+$("app-install").onclick = async () => {
+  if (!installPrompt) return;
+  installPrompt.prompt();
+  await installPrompt.userChoice.catch(() => {});
+  installPrompt = null;
+  $("app-install").hidden = true;
+};
+if ("serviceWorker" in navigator && location.protocol !== "file:") {
+  navigator.serviceWorker.register("sw.js").then(() => navigator.serviceWorker.ready).then(() => { $("app-ok").hidden = false; }).catch(() => {});
+}

@@ -2,6 +2,7 @@
 "use strict";
 const TXT = {
   de: {
+    app_h: "Web Flasher offline", app_p: "Installiere die Seite als App: Dann funktionieren Web Flasher, Codeplug Editor und Handbuch auch ohne Internet, zum Beispiel im Feld. In Chrome oder Edge mit dem Knopf hier oder dem Installieren-Symbol in der Adressleiste. Online holt sich die App jede neue Version von selbst. Die Firmware ist offline nicht dabei: Wähle dann deine eigene .bin-Datei.", app_btn: "ALS APP INSTALLIEREN", app_ok: "Diese Seite ist jetzt auch offline verfügbar.",
     site_sub: "Multimode-Firmware",
     tab_home: "Übersicht", tab_use: "Bedienung", tab_flash: "Web Flasher", tab_credits: "Credits",
     hm_intro: "Modus wählen, Frequenz eintippen, sprechen: EasyDV macht das Baofeng DM-32UV ohne Codeplug bedienbar. DMR, D-STAR, FM, M17, NXDN, P25 und YSF stehen in einem Menü, das immer sichtbar ist.",
@@ -247,6 +248,7 @@ const TXT = {
     k_2h: "FM RADIO (UKW-Rundfunk), nochmals 2 lang: AIR BAND (Flugfunk in AM). Je 20 benannte Speicher, Menu lang speichert, Back beendet",
   },
   en: {
+    app_h: "Web flasher offline", app_p: "Install the site as an app: the web flasher, the codeplug editor and the manual then work without internet too, in the field for example. In Chrome or Edge with the button here or the install icon in the address bar. Online, the app gets every new version by itself. Offline, the firmware is not included: choose your own .bin file then.", app_btn: "INSTALL AS APP", app_ok: "This site now works offline too.",
     site_sub: "Multimode firmware",
     tab_home: "Overview", tab_use: "Operation", tab_flash: "Web Flasher", tab_credits: "Credits",
     hm_intro: "Pick a mode, type a frequency, talk: EasyDV lets you use the Baofeng DM-32UV without a codeplug. DMR, D-STAR, FM, M17, NXDN, P25 and YSF share one menu that is always in view.",
@@ -492,6 +494,7 @@ const TXT = {
     k_2h: "FM RADIO (broadcast), 2 held again: AIR BAND (AM). 20 named memories each, Menu held saves, Back ends it",
   },
   fr: {
+    app_h: "Web flasher hors ligne", app_p: "Installez le site comme application : le web flasher, l'éditeur de codeplug et le manuel fonctionnent alors aussi sans internet, sur le terrain par exemple. Dans Chrome ou Edge avec le bouton ici ou l'icône d'installation dans la barre d'adresse. En ligne, l'application récupère chaque nouvelle version d'elle-même. Hors ligne, le firmware n'est pas inclus : choisissez alors votre propre fichier .bin.", app_btn: "INSTALLER COMME APPLICATION", app_ok: "Ce site fonctionne maintenant aussi hors ligne.",
     site_sub: "Firmware multimode",
     tab_home: "Aperçu", tab_use: "Utilisation", tab_flash: "Web Flasher", tab_credits: "Crédits",
     hm_intro: "Choisir un mode, taper une fréquence, parler : avec EasyDV, le Baofeng DM-32UV s'utilise sans codeplug. DMR, D-STAR, FM, M17, NXDN, P25 et YSF se trouvent dans un menu toujours visible.",
@@ -737,6 +740,7 @@ const TXT = {
     k_2h: "FM RADIO (radio FM), encore 2 long : AIR BAND (bande aviation en AM). 20 mémoires nommées chacun, Menu long enregistre, Back quitte",
   },
   es: {
+    app_h: "Web flasher sin conexión", app_p: "Instala el sitio como aplicación: el web flasher, el editor de codeplug y el manual funcionan entonces también sin internet, por ejemplo en el campo. En Chrome o Edge con el botón de aquí o el icono de instalar en la barra de direcciones. Con conexión, la aplicación obtiene cada versión nueva por sí sola. Sin conexión no incluye el firmware: elige entonces tu propio archivo .bin.", app_btn: "INSTALAR COMO APLICACIÓN", app_ok: "Este sitio ahora también funciona sin conexión.",
     site_sub: "Firmware multimodo",
     tab_home: "Resumen", tab_use: "Uso", tab_flash: "Web Flasher", tab_credits: "Créditos",
     hm_intro: "Elige un modo, teclea una frecuencia y habla: con EasyDV, el Baofeng DM-32UV se usa sin codeplug. DMR, D-STAR, FM, M17, NXDN, P25 e YSF están en un menú siempre visible.",
@@ -982,6 +986,7 @@ const TXT = {
     k_2h: "FM RADIO (radio comercial), otra vez 2 largo: AIR BAND (banda aérea en AM). 20 memorias con nombre en cada una, Menu largo guarda, Back sale",
   },
   pt: {
+    app_h: "Web flasher offline", app_p: "Instale o site como aplicação: o web flasher, o editor de codeplug e o manual funcionam então também sem internet, por exemplo no campo. No Chrome ou Edge com o botão aqui ou o ícone de instalar na barra de endereços. Online, a aplicação obtém cada nova versão sozinha. Offline, o firmware não está incluído: escolha então o seu próprio ficheiro .bin.", app_btn: "INSTALAR COMO APLICAÇÃO", app_ok: "Este site agora também funciona offline.",
     site_sub: "Firmware multimodo",
     tab_home: "Visão geral", tab_use: "Utilização", tab_flash: "Web Flasher", tab_credits: "Créditos",
     hm_intro: "Escolher um modo, digitar uma frequência, falar: com o EasyDV, o Baofeng DM-32UV funciona sem codeplug. DMR, D-STAR, FM, M17, NXDN, P25 e YSF estão num menu sempre visível.",
@@ -1227,6 +1232,7 @@ const TXT = {
     k_2h: "FM RADIO (rádio comercial), 2 longo outra vez: AIR BAND (banda aérea em AM). 20 memórias com nome em cada uma, Menu longo guarda, Back sai",
   },
   ru: {
+    app_h: "Веб-прошивальщик офлайн", app_p: "Установите сайт как приложение: тогда веб-прошивальщик, редактор кодплага и руководство работают и без интернета, например в поле. В Chrome или Edge — кнопкой здесь или значком установки в адресной строке. При наличии сети приложение само получает каждую новую версию. Прошивка офлайн не входит: выберите тогда свой файл .bin.", app_btn: "УСТАНОВИТЬ КАК ПРИЛОЖЕНИЕ", app_ok: "Этот сайт теперь работает и офлайн.",
     site_sub: "Многорежимная прошивка",
     tab_home: "Обзор", tab_use: "Управление", tab_flash: "Web Flasher", tab_credits: "Благодарности",
     hm_intro: "Выбрать режим, набрать частоту, говорить: с EasyDV рация Baofeng DM-32UV работает без кодплага. DMR, D-STAR, FM, M17, NXDN, P25 и YSF собраны в меню, которое всегда на экране.",
@@ -1472,6 +1478,7 @@ const TXT = {
     k_2h: "FM RADIO (вещание), ещё раз 2 долго: AIR BAND (авиадиапазон, AM). По 20 ячеек с именами, Menu долго сохраняет, Back завершает",
   },
   zh: {
+    app_h: "离线使用网页刷写工具", app_p: "将本站安装为应用：网页刷写工具、码表编辑器和手册在没有网络时也能使用，例如在野外。在 Chrome 或 Edge 中点击此处的按钮或地址栏中的安装图标。联网时应用会自动获取每个新版本。离线时不包含固件：请选择你自己的 .bin 文件。", app_btn: "安装为应用", app_ok: "本站现在也可离线使用。",
     site_sub: "多模式固件",
     tab_home: "概览", tab_use: "操作", tab_flash: "Web Flasher", tab_credits: "致谢",
     hm_intro: "选择模式，输入频率，开始通话：有了 EasyDV，宝锋 DM-32UV 无需写频即可使用。DMR、D-STAR、FM、M17、NXDN、P25 和 YSF 都在始终可见的菜单中。",
@@ -1717,6 +1724,7 @@ const TXT = {
     k_2h: "FM RADIO（调频广播），再次长按 2：AIR BAND（航空波段 AM）。各有 20 个可命名的存储，长按 Menu 保存，Back 退出",
   },
   ja: {
+    app_h: "Web フラッシャーをオフラインで", app_p: "サイトをアプリとしてインストールすると、Web フラッシャー、コードプラグエディター、マニュアルがインターネットなしでも使えます（たとえば屋外で）。Chrome または Edge で、ここのボタンかアドレスバーのインストールアイコンから。オンラインのときは新しいバージョンを自動で取得します。オフラインではファームウェアは含まれません。その場合はご自身の .bin ファイルを選んでください。", app_btn: "アプリとしてインストール", app_ok: "このサイトはオフラインでも使えるようになりました。",
     site_sub: "マルチモードファームウェア",
     tab_home: "概要", tab_use: "操作", tab_flash: "Web Flasher", tab_credits: "クレジット",
     hm_intro: "モードを選び、周波数を入力して話すだけ。EasyDV なら Baofeng DM-32UV をコードプラグなしで使えます。DMR、D-STAR、FM、M17、NXDN、P25、YSF が常に見えるメニューに並びます。",
@@ -1962,6 +1970,7 @@ const TXT = {
     k_2h: "FM RADIO（FM 放送）。もう一度 2 長押しで AIR BAND（航空無線、AM）。それぞれ名前付きで 20 局、Menu 長押しで保存、Back で終了",
   },
   ko: {
+    app_h: "오프라인 웹 플래셔", app_p: "사이트를 앱으로 설치하면 웹 플래셔, 코드플러그 편집기, 매뉴얼을 인터넷 없이도 사용할 수 있습니다(예: 야외에서). Chrome 또는 Edge에서 여기 버튼이나 주소창의 설치 아이콘을 누르세요. 온라인일 때 앱은 새 버전을 스스로 받아옵니다. 오프라인에서는 펌웨어가 포함되지 않으므로 직접 .bin 파일을 선택하세요.", app_btn: "앱으로 설치", app_ok: "이 사이트는 이제 오프라인에서도 작동합니다.",
     site_sub: "멀티모드 펌웨어",
     tab_home: "개요", tab_use: "사용법", tab_flash: "Web Flasher", tab_credits: "크레딧",
     hm_intro: "모드를 고르고 주파수를 입력한 뒤 바로 교신하세요. EasyDV를 쓰면 Baofeng DM-32UV를 코드플러그 없이 사용할 수 있습니다. DMR, D-STAR, FM, M17, NXDN, P25, YSF가 항상 보이는 메뉴에 있습니다.",

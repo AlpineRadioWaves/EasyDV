@@ -543,3 +543,4 @@ if __name__ == "__main__":
         release(*sys.argv[2:])
     else:
         sys.exit(__doc__)
+    subprocess.run([sys.executable, str(ROOT / "tools/make_sw.py")], check=True)	# the offline copy follows the site
