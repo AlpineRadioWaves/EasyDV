@@ -40,6 +40,18 @@ img = await radio(flash, l => readImage(l));
 const keys = (i, skip = 0) => mine.every(([k, v]) => k === skip || Buffer.compare(Buffer.from(getValue(decodeArea(i.bytes).entries, k) ?? []), Buffer.from(v)) === 0);
 assert.ok(keys(img));
 
+// the CUSTOM theme's colors (0x7E07): RGB565 behind the version, read back as written (to RGB565's steps), stable
+{
+	const t = toState(decode(img));
+	assert.equal(t.rs.theme, null);
+	t.rs.theme = ["#000000", "#ffffff", "#202020", "#b0b0b0", "#ff9a1f", "#402800", "#ff6050", "#50e070"];
+	const out = apply(t, img);
+	assert.deepEqual([...getValue(decodeArea(out.bytes).entries, 0x7E07)],
+		[1, 0x00, 0x00, 0xFF, 0xFF, 0x04, 0x21, 0x96, 0xB5, 0xC3, 0xFC, 0x40, 0x41, 0x0A, 0xFB, 0x0E, 0x57]);
+	assert.deepEqual(toState(decode(out)).rs.theme, ["#000000", "#ffffff", "#212021", "#b5b2b5", "#ff9a19", "#422800", "#ff6152", "#52e373"]);
+	assert.deepEqual(apply(toState(decode(out)), out).bytes, out.bytes);
+}
+
 // nothing edited: nothing changes, also after the browser's store
 st = toState(decode(img));
 assert.deepEqual(apply(st, img).bytes, img.bytes);

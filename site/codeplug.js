@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 OE4JHW; from the DM-32UV WaveX Codeplug Editor, whose look comes from the RadioFoundry editor
 import { tr, clone, clamp, ascii, LIMITS, fmtMHz, toneTxt, newCh, newTg, emptyState, sanitize, fromWavex, toState, apply, addTo, unite,
-	isOther, isFM, isAM, isDMR, hasTG, hasList, hasCode, hasTo, CODE_NAME, TONES, MIC_MODES, STATIONS, stationOk } from "./cps-model.js?v=8";
-import { $, $$, h, toast, download, Grid } from "./cps-grid.js?v=5";
-import { ctx, ZCOLS, LCOLS, TCOLS, countIssues, readCSV, exportCSV, exportChirp } from "./cps-cols.js?v=6";
+	isOther, isFM, isAM, isDMR, hasTG, hasList, hasCode, hasTo, CODE_NAME, TONES, MIC_MODES, STATIONS, stationOk, THEME_ROLES, THEME_PRESETS } from "./cps-model.js?v=9";
+import { $, $$, h, toast, download, Grid } from "./cps-grid.js?v=6";
+import { ctx, ZCOLS, LCOLS, TCOLS, countIssues, readCSV, exportCSV, exportChirp } from "./cps-cols.js?v=7";
 import { identify, readImage, writeImage } from "./cps-radio.js?v=4";
 import { decode, empty } from "../flasher/js/codeplug/model.js";
 import { CodeplugImage } from "../flasher/js/codeplug/image.js";
@@ -43,6 +43,47 @@ const STATION_BOX = {
 const stationMHz = (kind, f) => (f / 1000).toFixed(kind === "air" ? 3 : 1).replace(".", tr(",", "."));
 const stationBox = kind => h("div", { class: "zbox devz" }, h("div", { class: "devz-head" }, STATION_BOX[kind][0]), h("div", { id: "rs-" + kind }),
 	h("p", { class: "muted tiny" }, STATION_BOX[kind][1]));
+// The CUSTOM theme on the Radio tab: a preview, a color for each role, ready-made ones; null: as the radio has them
+const THEME_NAMES = {
+	bg: [tr("Hintergrund", "Background"), tr("auch die Schrift auf dem Akzent", "also the text on the accent")],
+	text: [tr("Schrift", "Text"), tr("Werte, Rufzeichen", "values, call signs")],
+	panel: [tr("Flächen", "Panels"), tr("Zeilen des Seitenmenüs", "the side menu's rows")],
+	gray: [tr("Beschriftung", "Labels"), tr("Nebensächliches", "what matters less")],
+	accent: [tr("Akzent", "Accent"), tr("Frequenz, Auswahl, Rahmen", "frequency, selection, frames")],
+	soft: [tr("Akzent gedämpft", "Accent, dimmed"), tr("hinter der Frequenz", "behind the frequency")],
+	red: [tr("Rot", "Red"), tr("Senden, Warnungen", "transmit, warnings")],
+	green: [tr("Grün", "Green"), tr("Empfang, AUTO", "receive, AUTO")],
+};
+const PRESET_NAMES = { whiteOnBlack: tr("Weiß auf Schwarz", "White on black"), orange: tr("Orange (wie Standard)", "Orange (as standard)"),
+	blue: tr("Blau", "Blue"), green: tr("Grün", "Green"), night: tr("Nacht (rot)", "Night (red)") };
+const themeBox = () => h("div", { class: "zbox devz" }, h("div", { class: "devz-head" }, tr("Eigene Farben (Theme CUSTOM)", "Own colors (theme CUSTOM)")),
+	h("div", { id: "rs-theme" }),
+	h("p", { class: "muted tiny" }, tr("Im Gerät unter SET > THEME > CUSTOM wählen. Ab Werk ist CUSTOM Weiß auf Schwarz. Zurück geht es jederzeit mit SET > THEME > ORANGE.",
+		"Choose SET > THEME > CUSTOM on the radio. From the factory CUSTOM is white on black. SET > THEME > ORANGE always goes back.")));
+// the contrast of two colors, 1 to 21 (WCAG)
+const lum = c => { const n = parseInt(c.slice(1), 16); return [n >> 16, n >> 8 & 255, n & 255].map(x => { x /= 255; return x <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4; }).reduce((a, x, i) => a + x * [.2126, .7152, .0722][i], 0); };
+const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+// the side menu's look, drawn small with the colors
+function themePreview(cv, t) {
+	const [bg, text, panel, gray, accent, soft, red, green] = t, c = cv.getContext("2d"), W = 240, H = 200;
+	cv.width = W * 2; cv.height = H * 2; c.scale(2, 2);
+	c.fillStyle = bg; c.fillRect(0, 0, W, H);
+	const tx = (s, x, y, col, size = 13, bold = true) => { c.fillStyle = col; c.font = `${bold ? "700 " : ""}${size}px ui-monospace, Menlo, monospace`; c.fillText(s, x, y); };
+	c.fillStyle = green; c.fillRect(0, 0, 22, 18); tx("RX", 3, 14, bg, 12);
+	tx("DMR VFO A", 28, 14, text, 12); tx("84%", 208, 14, text, 11);
+	const rows = ["AUTO", "DMR", "DST", "FM", "M17", "NXDN", "P25"];
+	rows.forEach((r, i) => {
+		const y = 22 + i * 24;
+		c.fillStyle = i === 1 ? accent : i === 6 ? green : panel; c.fillRect(0, y, 46, 22);
+		tx(r, 3, y + 16, i === 1 || i === 6 ? bg : text, 12);
+	});
+	c.strokeStyle = accent; c.lineWidth = 2; c.strokeRect(1, 23, 44, 20);
+	c.fillStyle = soft; c.fillRect(50, 22, W - 50, 52);
+	tx("438.95000", 56, 50, accent, 24); tx("TX 431.35000", 56, 68, text, 11);
+	[["SHIFT", "-7.600"], ["COLOR CODE", "1"], ["TALKGROUP", "232"]].forEach(([k, v], i) => { const y = 96 + i * 22; tx(k, 56, y, gray, 11, false); c.textAlign = "right"; tx(v, 234, y, text, 12); c.textAlign = "left"; });
+	c.fillStyle = red; c.fillRect(56, 164, 40, 18); tx("TX", 66, 178, bg, 12);
+	c.fillStyle = accent; c.fillRect(0, H - 18, W, 18); tx("DMR HEARD", 84, H - 5, bg, 12);
+}
 const MIC = [AS, ...[-12, -9, -6, -3, 0, 3, 6, 12, 18].map((db, i) => [String(i + 1), `${i + 1}  (${db > 0 ? "+" : ""}${db} dB)`])];
 const rsText = (rs, k) => {
 	if (!rs) return "";
@@ -103,18 +144,23 @@ function page() {
 		h("div", { class: "panel", id: "p-radio", hidden: true },
 			h("p", { class: "muted" }, tr("Was hier leer oder auf „wie im Gerät“ steht, bleibt im Funkgerät, wie es ist. Die Änderungen gehen mit „Ins Gerät schreiben“ hinein.",
 				"What is empty or set to \"as in the radio\" here stays as the radio has it. The changes go in with \"Write to radio\".")),
+			// in columns: the start screen over the identities, the mic gains over the tones, the air band over the FM radio,
+			// the own colors
 			h("div", { class: "rs-grid" },
-				h("div", { class: "zbox devz" }, h("div", { class: "devz-head" }, tr("Kennungen", "Identities")), ME_ROWS.slice(0, 6).map(meField)),
-				h("div", { class: "zbox devz" }, h("div", { class: "devz-head" }, tr("Startbildschirm", "Start screen")), ME_ROWS.slice(6).map(meField),
-					h("div", { class: "devz-head rs-sub" }, "DMR"),
-					rsField("gh", tr("Haltezeit Gruppenruf", "Group call hang time"), HANG), rsField("ph", tr("Haltezeit Einzelruf", "Private call hang time"), HANG)),
-				h("div", { class: "zbox devz" }, h("div", { class: "devz-head" }, tr("Signaltöne", "Signaling tones")),
-					rsField("callEndTone", tr("Ende eines Anrufs", "End of a call"), ONOFF), rsField("totWarnTone", tr("Warnung Sendezeit", "Transmit time warning"), ONOFF),
-					rsField("batteryTone", tr("Akku schwach", "Low battery"), ONOFF), rsField("txDenyTone", tr("Senden gesperrt", "Transmit denied"), ONOFF)),
-				h("div", { class: "zbox devz" }, h("div", { class: "devz-head" }, tr("Mic-Gain je Betriebsart", "Mic gain of each mode")),
-					MIC_MODES.map((m, i) => rsField("mic" + i, m, MIC)),
-					h("p", { class: "muted tiny" }, tr("5 ist normal, je Stufe 3 dB. Wie SET > MIC GAIN im Gerät; gilt nach dem nächsten Einschalten.", "5 is normal, 3 dB a step. As SET > MIC GAIN on the radio; in use from the next power-on."))),
-				stationBox("fm"), stationBox("air"))),
+				h("div", { class: "rs-col" },
+					h("div", { class: "zbox devz" }, h("div", { class: "devz-head" }, tr("Startbildschirm", "Start screen")), ME_ROWS.slice(6).map(meField),
+						h("div", { class: "devz-head rs-sub" }, "DMR"),
+						rsField("gh", tr("Haltezeit Gruppenruf", "Group call hang time"), HANG), rsField("ph", tr("Haltezeit Einzelruf", "Private call hang time"), HANG)),
+					h("div", { class: "zbox devz" }, h("div", { class: "devz-head" }, tr("Kennungen", "Identities")), ME_ROWS.slice(0, 6).map(meField))),
+				h("div", { class: "rs-col" },
+					h("div", { class: "zbox devz" }, h("div", { class: "devz-head" }, tr("Mic-Gain je Betriebsart", "Mic gain of each mode")),
+						MIC_MODES.map((m, i) => rsField("mic" + i, m, MIC)),
+						h("p", { class: "muted tiny" }, tr("5 ist normal, je Stufe 3 dB. Wie SET > MIC GAIN im Gerät; gilt nach dem nächsten Einschalten.", "5 is normal, 3 dB a step. As SET > MIC GAIN on the radio; in use from the next power-on."))),
+					h("div", { class: "zbox devz" }, h("div", { class: "devz-head" }, tr("Signaltöne", "Signaling tones")),
+						rsField("callEndTone", tr("Ende eines Anrufs", "End of a call"), ONOFF), rsField("totWarnTone", tr("Warnung Sendezeit", "Transmit time warning"), ONOFF),
+						rsField("batteryTone", tr("Akku schwach", "Low battery"), ONOFF), rsField("txDenyTone", tr("Senden gesperrt", "Transmit denied"), ONOFF))),
+				h("div", { class: "rs-col" }, stationBox("air"), stationBox("fm")),
+				h("div", { class: "rs-col" }, themeBox()))),
 		h("div", { class: "panel", id: "p-help", hidden: true }, h("div", { class: "help" },
 			h("div", { class: "cards" },
 				card(tr("Lesen & Schreiben", "Reading & writing"),
@@ -286,6 +332,7 @@ const App = {
 		for (const i of $$(".ced [data-me]")) if (i !== document.activeElement) i.value = st.me[i.dataset.me];
 		for (const i of $$(".ced [data-rs]")) i.value = rsText(st.rs, i.dataset.rs);
 		for (const kind of ["fm", "air"]) this.stations(kind);
+		this.theme();
 		$('.ced [data-act="undo"]').disabled = !this.undo.length; $('.ced [data-act="redo"]').disabled = !this.redo.length;
 		for (const a of ["zUp", "zDown", "zDup"]) $(`.ced [data-act="${a}"]`).disabled = !z || !!z.loose;
 		this.footers();
@@ -368,6 +415,30 @@ const App = {
 			h("button", { type: "button", class: "btn btn-icon", title: tr("Entfernen", "Remove"), "aria-label": tr("Entfernen", "Remove"), onclick: () => set(l => l.filter((_, j) => j !== i)) }, "✕"))),
 			h("div", { class: "st-row" }, add, h("span", { class: "muted tiny" }, `${list.length}/${s.max}`)),
 			h("button", { type: "button", class: "btn ghost", onclick: () => set(() => null) }, tr("Wie im Gerät lassen", "Leave as in the radio")));
+		if (was) box.querySelector(`[data-k="${was}"]`)?.focus();
+	},
+	theme() {
+		const box = $("#rs-theme"), t = this.state.rs?.theme;
+		const set = v => this.mutate(() => { this.state.rs.theme = v; });
+		const presets = () => h("select", { "aria-label": tr("Vorlage", "Preset"), onchange: e => { if (e.target.value) set([...THEME_PRESETS[e.target.value]]); } },
+			h("option", { value: "" }, tr("Vorlage wählen ...", "Choose a preset ...")), Object.keys(THEME_PRESETS).map(k => h("option", { value: k }, PRESET_NAMES[k])));
+		if (!t) {
+			box.replaceChildren(h("p", { class: "muted" }, tr("Wie im Gerät. Lesen zeigt sie; oder hier festlegen.", "As in the radio. Reading shows them; or set them here.")), presets());
+			return;
+		}
+		const was = box.contains(document.activeElement) ? document.activeElement.dataset.k : null;
+		const cv = h("canvas", { class: "theme-pv", "aria-label": tr("Vorschau", "Preview") });
+		themePreview(cv, t);
+		const pick = (r, i) => h("label", { class: "devz-row" }, h("span", null, THEME_NAMES[r][0], h("small", null, THEME_NAMES[r][1])),
+			h("input", { type: "color", "data-k": r, value: t[i], oninput: e => { const v = [...t]; v[i] = e.target.value; themePreview(cv, v); }, onchange: e => { const v = [...t]; v[i] = e.target.value; set(v); } }));
+		const C = Object.fromEntries(THEME_ROLES.map((r, i) => [r, t[i]]));
+		const warn = [[C.text, C.bg, 4.5, tr("Schrift auf Hintergrund", "text on the background")], [C.accent, C.bg, 3, tr("Akzent auf Hintergrund", "accent on the background")],
+			[C.bg, C.accent, 3, tr("Hintergrundfarbe als Schrift auf dem Akzent", "the background color as text on the accent")], [C.text, C.panel, 3, tr("Schrift auf den Flächen", "text on the panels")],
+			[C.accent, C.soft, 3, tr("Frequenz auf dem gedämpften Akzent", "the frequency on the dimmed accent")], [C.gray, C.bg, 3, tr("Beschriftung auf Hintergrund", "labels on the background")]]
+			.filter(([a, b, min]) => contrast(a, b) < min).map(x => x[3]);
+		box.replaceChildren(cv, ...THEME_ROLES.map(pick),
+			...(warn.length ? [h("p", { class: "notice bad" }, tr("Schwer lesbar: ", "Hard to read: ") + warn.join(", "))] : []),
+			presets(), h("button", { type: "button", class: "btn ghost", onclick: () => set(null) }, tr("Wie im Gerät lassen", "Leave as in the radio")));
 		if (was) box.querySelector(`[data-k="${was}"]`)?.focus();
 	},
 	setMe(i) {

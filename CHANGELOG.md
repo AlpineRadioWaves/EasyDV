@@ -6,6 +6,9 @@
   work offline. Online, every page and file still comes from GitHub first, so the app is never older than the site.
   The firmware images are not kept: offline, a radio is flashed with a file of one's own. `tools/make_sw.py` writes the
   service worker (`sw.js`); `tools/make_site.py release` runs it.
+- Codeplug editor, Radio tab: in columns, the start screen over the identities, the mic gains over the signaling tones,
+  the air band over the FM radio stations. New: own colors for the CUSTOM theme, with a preview, presets and a warning
+  where text would be hard to read (the theme comes with the next firmware for each radio; older ones ignore the colors).
 
 ## 0.13.7 (DM-32UV) and DM-36 0.2.6
 

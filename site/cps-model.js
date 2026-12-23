@@ -138,7 +138,31 @@ export const ME = { name: "", id: "", nx: "", p25: "", m17: "", ysf: "", l1: "",
 export const TONES = ["callEndTone", "totWarnTone", "batteryTone", "txDenyTone"];
 export const MIC_MODES = ["DMR", "DSTAR", "FM", "M17", "NXDN", "P25", "YSF"];
 const MIC_KEY = 0x7E05;
-export const RS = { gh: null, ph: null, callEndTone: null, totWarnTone: null, batteryTone: null, txDenyTone: null, mic: null, fm: null, air: null };
+export const RS = { gh: null, ph: null, callEndTone: null, totWarnTone: null, batteryTone: null, txDenyTone: null, mic: null, fm: null, air: null, theme: null };
+// EasyDV's CUSTOM theme (ui_side.h SIDE_THEME_KEY): the version (1), then eight RGB565 colors, little endian, in this
+// order. As eight "#rrggbb"; null: as the radio has them (white on black until set). SET > THEME > CUSTOM shows them
+export const THEME_ROLES = ["bg", "text", "panel", "gray", "accent", "soft", "red", "green"];
+const THEME_KEY = 0x7E07, THEME_LEN = 17;
+export const THEME_PRESETS = {
+	whiteOnBlack: ["#000000", "#ffffff", "#202020", "#b0b0b0", "#ffffff", "#505050", "#ff6050", "#50e070"],
+	orange: ["#000000", "#f8f4f0", "#202020", "#b0b0b0", "#ff9a1f", "#402800", "#ff6050", "#50e070"],
+	blue: ["#000814", "#eef4ff", "#13203a", "#9fb2cc", "#3fa9ff", "#0c2a4a", "#ff6050", "#50e070"],
+	green: ["#000000", "#e8ffe8", "#102010", "#9cc49c", "#40e060", "#0c3010", "#ff6050", "#ffd040"],
+	night: ["#000000", "#ff8a70", "#200800", "#a04030", "#ff3020", "#380800", "#ff3020", "#c06030"],
+};
+export const to565 = hex => { const n = parseInt(hex.slice(1), 16); return (n >> 19 & 31) << 11 | (n >> 10 & 63) << 5 | (n >> 3 & 31); };
+export const from565 = v => "#" + [[v >> 11 & 31, 31], [v >> 5 & 63, 63], [v & 31, 31]].map(([x, m]) => Math.round(x * 255 / m).toString(16).padStart(2, "0")).join("");
+function themeOf(bytes) {
+	const v = bytes ? getValue(decodeArea(bytes).entries, THEME_KEY) : null;
+	return v && v.length >= THEME_LEN && v[0] === 1 ? THEME_ROLES.map((_, i) => from565(v[1 + 2 * i] | v[2 + 2 * i] << 8)) : null;
+}
+function themeValue(colors) {
+	const v = new Uint8Array(THEME_LEN);
+	v[0] = 1;
+	colors.forEach((c, i) => { const x = to565(c); v[1 + 2 * i] = x & 0xFF; v[2 + 2 * i] = x >> 8; });
+	return v;
+}
+export const themeOk = t => Array.isArray(t) && t.length === 8 && t.every(c => /^#[0-9a-f]{6}$/i.test(c));
 // EasyDV's FM RADIO and AIR BAND stations (ui_side.h SIDE_FM_KEY / SIDE_AIR_KEY): the version, how many, flags (the FM
 // one's are SET settings: kept), 0, then 20 rows of the frequency and the name, sorted by frequency. FM in 10 kHz with 8
 // characters, the air band as the channel is called in 5 kHz (118.705 is 23741) with 10. As lists of { f: kHz, name };
@@ -242,7 +266,7 @@ export function toState(m) {
 	const g = m.general, s = m.modeSettings, num = v => v ? String(v) : "";
 	st.me = { name: g.radioName, id: num(g.dmrId), nx: num(s[4].unitId), p25: num(s[2].unitId), m17: s[7].src, ysf: s[6].src, l1: g.bootLine1, l2: g.bootLine2 };
 	st.rs = { gh: g.groupHang ?? null, ph: g.privateHang ?? null, mic: micOf(m.base?.bytes),
-		fm: stationsOf(m.base?.bytes, "fm"), air: stationsOf(m.base?.bytes, "air") };
+		fm: stationsOf(m.base?.bytes, "fm"), air: stationsOf(m.base?.bytes, "air"), theme: themeOf(m.base?.bytes) };
 	for (const k of TONES) st.rs[k] = typeof g[k] === "boolean" ? g[k] : null;
 	return st;
 }
@@ -305,9 +329,10 @@ export function unite(st) {
 }
 
 export class CodeplugError extends Error {}
-const OWN = [[0x7E01, 123], [0x7E02, 123], [0x7E03, 204], [0x7E04, 244], [0x7E05, 8], [0x7E06, 162]];
+const OWN = [[0x7E01, 123], [0x7E02, 123], [0x7E03, 204], [0x7E04, 244], [0x7E05, 8], [0x7E06, 162], [THEME_KEY, THEME_LEN]];
 const OWN_NAME = { 0x7E01: () => tr("VFO-Werte", "the VFOs' values"), 0x7E02: () => tr("VFO-B-Werte", "VFO B's values"), 0x7E03: () => tr("UKW-Radiosender", "the FM radio stations"),
-	0x7E04: () => tr("Flugfunk-Stationen", "the air band stations"), 0x7E05: () => tr("Mic-Gain je Betriebsart", "each mode's mic gain"), 0x7E06: () => tr("Lautstärke je Station", "each station's volume") };	// EasyDV: the side menu's VFOs, the FM and the air band stations, the modes' mic gains, the stations' volumes
+	0x7E04: () => tr("Flugfunk-Stationen", "the air band stations"), 0x7E05: () => tr("Mic-Gain je Betriebsart", "each mode's mic gain"), 0x7E06: () => tr("Lautstärke je Station", "each station's volume"),
+	[THEME_KEY]: () => tr("Farben des Themes CUSTOM", "the CUSTOM theme's colors") };	// EasyDV: the side menu's VFOs, the FM and the air band stations, the modes' mic gains, the stations' volumes
 
 export function apply(st, image) {
 	const m = decode(image);
@@ -389,7 +414,7 @@ export function apply(st, image) {
 	let free = use.max - use.used;
 	const left = [];
 	for (const [k, size] of OWN) {
-		if (getValue(area, k) || (k === MIC_KEY && rs.mic) || (k === STATIONS.fm.key && rs.fm) || (k === STATIONS.air.key && rs.air)) continue;
+		if (getValue(area, k) || (k === MIC_KEY && rs.mic) || (k === THEME_KEY && rs.theme) || (k === STATIONS.fm.key && rs.fm) || (k === STATIONS.air.key && rs.air)) continue;
 		if (free >= size + 4) free -= size + 4;
 		else left.push(OWN_NAME[k]());
 	}
@@ -412,6 +437,16 @@ export function apply(st, image) {
 			putArea(out.bytes, setValue(decodeArea(out.bytes).entries, s.key, want));
 		} catch {
 			left.push(OWN_NAME[s.key]());
+		}
+	}
+	if (themeOk(rs.theme)) {	// EasyDV's own key: read at the next start, and when the theme is chosen
+		const old = getValue(decodeArea(out.bytes).entries, THEME_KEY), want = themeValue(rs.theme);
+		if (!old || old.length !== want.length || old.some((x, i) => x !== want[i])) {
+			try {
+				putArea(out.bytes, setValue(decodeArea(out.bytes).entries, THEME_KEY, want));
+			} catch {
+				left.push(OWN_NAME[THEME_KEY]());
+			}
 		}
 	}
 	if (left.length) out.warning = tr(`Der Speicher für die Einstellungen digitaler Kanäle ist fast voll. Das Funkgerät kann daher nicht speichern: ${left.join(", ")}. Alles andere geht. Mit weniger digitalen Kanälen wird wieder Platz frei.`,
@@ -492,6 +527,7 @@ export function sanitize(j) {
 	const hang = v => Number.isInteger(v) && v >= 0 && v <= 40 ? v : null;
 	st.rs = { ...RS, gh: hang(j.rs?.gh), ph: hang(j.rs?.ph) };
 	for (const k of TONES) st.rs[k] = typeof j.rs?.[k] === "boolean" ? j.rs[k] : null;
+	if (themeOk(j.rs?.theme)) st.rs.theme = j.rs.theme.map(c => c.toLowerCase());
 	if (Array.isArray(j.rs?.mic) && j.rs.mic.length === 7 && j.rs.mic.every(x => Number.isInteger(x) && x >= 1 && x <= 9)) st.rs.mic = [...j.rs.mic];
 	for (const kind of ["fm", "air"]) if (Array.isArray(j.rs?.[kind]))
 		st.rs[kind] = j.rs[kind].filter(x => stationOk(kind, +x?.f)).slice(0, STATIONS[kind].max)
