@@ -8,7 +8,7 @@ frequency, talk. By OE4JHW.
 Also for the **Radioddity DB25-D PRO** (EasyDV 0.3.1 for the DB25-D): the same modes and the same idea on its 160x128
 screen, worked with the knob. In the web flasher choose the radio at the left. See [docs/DB25D.md](docs/DB25D.md).
 
-And, as a test version, for the **Baofeng DM-36** (EasyDV 0.2.6 for the DM-36): the DM-32UV's EasyDV, with the channel
+And, as a test version, for the **Baofeng DM-36** (EasyDV 0.2.9 for the DM-36): the DM-32UV's EasyDV, with the channel
 knob where the DM-32UV has P1 / P2. It is installed with the web flasher (choose the DM-36 at the left) or with
 RadioFoundry's tools on the computer. See [docs/DM36.md](docs/DM36.md). **Testers wanted:** please try it on your DM-36 and report what works and what
 doesn't in the [issues](https://github.com/AlpineRadioWaves/EasyDV/issues).
@@ -35,7 +35,7 @@ screen. The radio part, the modems and all the other menus are theirs.
 | Key | What it does |
 |---|---|
 | SK1 / SK2 | side menu up / down |
-| SK1 / SK2 held | monitor / scan (can be reassigned in SET > KEYS) |
+| SK1 / SK2 held | monitor / scan (can be reassigned in SET > ALL SETTINGS > Keys) |
 | Up / Down | next value on the page |
 | P1 / P2 | change the value; on a stored channel's frequency: previous / next channel of the zone, and the menu follows to its mode |
 | P1 / P2 held | previous / next zone |
@@ -61,7 +61,7 @@ screen. The radio part, the modems and all the other menus are theirs.
 
 ![Start screen, QUICK, dual watch and the held keys](docs/quick.png)
 
-The start screen shows these hints for 4 seconds; any key ends it sooner. SET > START HINTS OFF gives the short one.
+The start screen shows these hints for 4 seconds; any key ends it sooner. SET > ALL SETTINGS > Display > Start hints OFF gives the short one.
 
 `* 7` starts dual watch with A and B as they are. SK1 selects A, SK2 selects B, Back held switches the selected one
 between VFO and MEMORY, and Back twice ends it.
@@ -92,7 +92,7 @@ STEP: there P1/P2 go through the zone.
 On a multimode repeater you never know which mode is on the air. AUTO, the side menu's first row, listens on the
 frequency the radio was on (or one typed in) for DMR, P25, NXDN, YSF, M17 and D-STAR in turn. A mode heard for 1.5 s
 turns green in the side menu, and the radio goes to it with the frequency and shift; DMR with the color code and
-timeslot heard. While it is in that mode and will come back (HANG TIME), the AUTO row is framed in orange. A repeater keyed up for a moment does not count. Menu on AUTO opens its settings:
+timeslot heard; P25 with the NAC, NXDN with the RAN, YSF with the DG-ID and type, M17 with the CAN. While it is in that mode and will come back (HANG TIME), the AUTO row is framed in orange. A repeater keyed up for a moment does not count. Menu on AUTO opens its settings:
 
 | Setting | What it does |
 |---|---|

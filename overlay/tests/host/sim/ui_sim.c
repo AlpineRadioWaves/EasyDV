@@ -77,6 +77,9 @@
 #include <zlib.h>
 #if CONFIG_SIDE_MENU
 #include "ui/ui_side.h"	// splash:boot
+#if CONFIG_SIDE_MENU && !CONFIG_SPLASH_IMAGE
+static void sim_theme_put(unsigned i, uint8_t b);
+#endif
 #endif
 // The board is changed at run time here (display, key map): this file defines it writable, the UI sees it const
 #define board board_as_declared
@@ -811,6 +814,10 @@ bool radio_req_dmr_replay(radio_dmr_replay_cmd_t cmd)
 
 int32_t ui_svc_setting_get(uint8_t id)
 {
+#if CONFIG_SIDE_MENU
+	if (id == UI_SET_START_HINTS)	// the side menu's own, as ui_svc_storage.c has it
+		return ui_side_start_hints();
+#endif
 #if CONFIG_DMR_REPLAY
 	if (id == UI_SET_DMR_REPLAY)
 		return view.dmr.replay_enabled;
@@ -820,6 +827,12 @@ int32_t ui_svc_setting_get(uint8_t id)
 
 bool ui_svc_setting_set(uint8_t id, int32_t value)
 {
+#if CONFIG_SIDE_MENU
+	if (id == UI_SET_START_HINTS) {
+		ui_side_start_hints_set(value != 0);
+		return true;
+	}
+#endif
 #if CONFIG_DMR_REPLAY
 	if (id == UI_SET_DMR_REPLAY)
 		return radio_req_dmr_replay(value ? RADIO_DMR_REPLAY_ON : RADIO_DMR_REPLAY_OFF);
@@ -3810,8 +3823,14 @@ static bool check(const char *kv, char *err, size_t len)
 #if CONFIG_YSF
 		if (view.ch.mode == RADIO_MODE_YSF) code = view.ysf.rx_dgid;
 #endif
+#if CONFIG_M17
+		if (view.ch.mode == RADIO_MODE_M17) code = view.m17.tx_can;
+#endif
 		snprintf(got, sizeof got, hex ? "%03X" : "%u", (unsigned)code);
 	}
+#if CONFIG_YSF
+	else if (strcmp(key, "ysfdt") == 0) snprintf(got, sizeof got, "%u", view.ysf.tx_dt);	// YSF_DT_*: 2 DN, 3 VW
+#endif
 	else if (strcmp(key, "airtalk") == 0) {
 		uint32_t id = 0;
 #if CONFIG_P25
@@ -3924,6 +3943,8 @@ static bool check(const char *kv, char *err, size_t len)
 		snprintf(got, sizeof got, "%s", mark == (key[0] == 'm') ? want : mark ? "a mark next to it" : "nothing next to it");
 	}
 #if CONFIG_SIDE_MENU
+	else if (strcmp(key, "accent") == 0) snprintf(got, sizeof got, "%04X", side_colors->accent);	// RGB565
+	else if (strcmp(key, "bg") == 0) snprintf(got, sizeof got, "%04X", side_colors->bg);
 	else if (strcmp(key, "framed") == 0 || strcmp(key, "unframed") == 0) {
 		// a side menu row whose text is exactly the value, framed in the accent color (or not)
 		bool framed = false;
@@ -4465,7 +4486,22 @@ static bool run_token(char *t, char *err, size_t len)
 #if CONFIG_MONITOR_SCAN
 	// autohear:fm|dmr|p25|nxdn|ysf|m17|dstar  AUTO holds on that mode, as the radio core does: the view's channel is
 	// the probe's (kind AUTO); autoend: the signal is gone, AUTO listens again
+	// autohear:p25,0x2A3  with the code heard (NAC, RAN, DG-ID or CAN); autohear:ysf,42,3  and the YSF type (YSF_DT_*)
 	if (strcmp(t, "autohear") == 0 && arg != NULL) {
+		char name[8] = "";
+		const char *comma = strchr(arg, ',');
+		size_t nl = comma ? (size_t)(comma - arg) : strlen(arg);
+		if (nl >= sizeof name)
+			return false;
+		memcpy(name, arg, nl);
+		uint16_t code = UINT16_MAX;
+		uint8_t dt = 0xFFu;
+		if (comma) {
+			char *e;
+			code = (uint16_t)strtoul(comma + 1, &e, 0);
+			if (*e == ',')
+				dt = (uint8_t)strtoul(e + 1, NULL, 0);
+		}
 		static const struct { const char *n; uint8_t mc, mode; } m[] = {
 			{ "fm", MC_FM, RADIO_MODE_FM }, { "dmr", MC_DMR, RADIO_MODE_DMR }, { "p25", MC_P25, RADIO_MODE_P25 },
 			{ "nxdn", MC_NXDN48, RADIO_MODE_NXDN }, { "ysf", MC_YSF, RADIO_MODE_YSF },
@@ -4473,8 +4509,10 @@ static bool run_token(char *t, char *err, size_t len)
 		if (!view.monitor_scan.auto_digital)
 			return false;
 		for (size_t i = 0; i < sizeof m / sizeof m[0]; i++) {
-			if (strcmp(arg, m[i].n) != 0)
+			if (strcmp(name, m[i].n) != 0)
 				continue;
+			view.monitor_scan.id = code;
+			view.monitor_scan.ysf_dt = dt;
 			view.monitor_scan.state = MC_HELD;
 			view.monitor_scan.mode = m[i].mc;
 			view.monitor_scan.hz = view.ch.rx_hz;
@@ -4893,6 +4931,18 @@ static bool run_token(char *t, char *err, size_t len)
 		ui_svc_setting_set(UI_SET_GPS, strcmp(arg, "on") == 0);
 		return true;
 	}
+#if CONFIG_SIDE_MENU && !CONFIG_SPLASH_IMAGE
+	// themekv:01... the CUSTOM theme's record as the codeplug editor writes it, in hex
+	if (strcmp(t, "themekv") == 0 && arg != NULL) {
+		if (strlen(arg) != 2u * SIDE_THEME_LEN)
+			return false;
+		for (unsigned i = 0; i < SIDE_THEME_LEN; i++) {
+			char two[3] = { arg[2 * i], arg[2 * i + 1], 0 };
+			sim_theme_put(i, (uint8_t)strtoul(two, NULL, 16));
+		}
+		return true;
+	}
+#endif
 	if (strcmp(t, "battery") == 0 && arg != NULL) {
 		view.battery_pct = (uint8_t)atoi(arg);
 		advance(1100);
@@ -5173,12 +5223,15 @@ void radio_req_m17_settings(const radio_m17_settings_t *s)
 }
 #if !CONFIG_SPLASH_IMAGE
 static uint8_t sim_fm[SIDE_FM_LEN], sim_airst[SIDE_AIR_LEN], sim_level[SIDE_LEVEL_LEN], sim_station[SIDE_STATION_LEN];
+static uint8_t sim_theme[SIDE_THEME_LEN];	// the CUSTOM theme's colors (themekv:)
+static void sim_theme_put(unsigned i, uint8_t b) { sim_theme[i] = b; }
 static void sim_side_reset(void)
 {
 	memset(sim_fm, 0, sizeof sim_fm);
 	memset(sim_airst, 0, sizeof sim_airst);
 	memset(sim_level, 0, sizeof sim_level);
 	memset(sim_station, 0, sizeof sim_station);
+	memset(sim_theme, 0, sizeof sim_theme);
 }
 int codeplug_kv_get(uint16_t key, void *buf, uint16_t max)
 {
@@ -5189,6 +5242,10 @@ int codeplug_kv_get(uint16_t key, void *buf, uint16_t max)
 	if (key == SIDE_STATION_KEY && max >= SIDE_STATION_LEN && sim_station[0] != 0) {
 		memcpy(buf, sim_station, SIDE_STATION_LEN);
 		return SIDE_STATION_LEN;
+	}
+	if (key == SIDE_THEME_KEY && max >= SIDE_THEME_LEN && sim_theme[0] != 0) {
+		memcpy(buf, sim_theme, SIDE_THEME_LEN);
+		return SIDE_THEME_LEN;
 	}
 	if (key == SIDE_LEVEL_KEY && max >= SIDE_LEVEL_LEN && sim_level[0] != 0) {
 		memcpy(buf, sim_level, SIDE_LEVEL_LEN);

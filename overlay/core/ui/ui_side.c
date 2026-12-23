@@ -108,7 +108,8 @@ static const uint8_t fields[NAV_COUNT][FIELDS_MAX] = {
 	{ F_FREQ, F_SHIFT },
 #endif
 	{ F_NONE }, { F_NONE },
-	{ F_CALL, F_IDS, F_KEYS, F_LIGHT, F_MIC, F_VOL, F_HINTS,
+	// the keys and the start hints are in ALL SETTINGS (Keys, Display > Start hints)
+	{ F_CALL, F_IDS, F_LIGHT, F_MIC, F_VOL,
 #if MDC_LISTEN
 	  F_MDC,
 #endif
@@ -174,6 +175,12 @@ static struct {
 	uint8_t aut_went;	// SWITCH: the menu row it went to, NONE none: back to AUT when it is quiet there
 	uint32_t aut_quiet;	// the last time something was heard or sent there
 	uint32_t aut_off_ms;	// since when AUTO's search has not run (1 + the time), 0 it runs
+	// The code AUTO heard with the mode (P25 NAC, NXDN RAN, YSF DG-ID and type, M17 CAN): set once the radio is in
+	// that mode (aut_codes), the mode change being a request the radio takes after this pass
+	uint8_t aut_code_mode;	// RADIO_MODE_* it is for, RADIO_MODE_AUTO none
+	uint16_t aut_code;
+	uint8_t aut_code_dt;	// YSF: the type heard, 0xFF none
+	uint32_t aut_code_ms;
 #endif
 	uint8_t want, want_tries;	// a mode asked of the radio (enter_vfo), NONE none: asked again until it is there
 	uint32_t want_ms;
@@ -989,6 +996,17 @@ static void hints_toggle(void)
 	fm_store();
 }
 
+// ALL SETTINGS > Display > Start hints (UI_SET_START_HINTS): the same flag
+// Read from what the side menu loaded at its start, not from the codeplug: ui_svc_setting_get is on every task's
+// deepest path already (the crash report), and the menu that changes it comes after the load
+bool ui_side_start_hints(void) { return (sd.fm[2] & SIDE_FM_NO_HINTS) == 0; }
+
+void ui_side_start_hints_set(bool on)
+{
+	if (sd.loaded && ui_side_start_hints() != on)
+		hints_toggle();
+}
+
 #if MDC_LISTEN
 // SET > MDC ID: MDC-1200 IDs on every FM frequency, or only on the channels set to decode them
 static void mdc_apply(void) { mdc_listen_set((sd.fm[2] & SIDE_FM_MDC) != 0); }
@@ -1312,6 +1330,25 @@ static void power_key(const radio_view_t *v)
 	toast2("POWER ", ui_power_name(next, v->ch.tx_hz));
 }
 
+// Holding 1: the zone list, on the zone in use. OK goes into it, a digit picks one, as on the ZONE row
+static void zones_key(const radio_view_t *v)
+{
+	uint16_t n = codeplug_zone_count();
+	if (v->state == RS_TX || n == 0)
+		return;
+	close_all();
+	sd.keys = false;
+	sd.page = 0;
+	sd.nav = NAV_ZONES;
+#if SIDE_AUT
+	sd.aut_went = NONE;	// walked away from where AUT went: it stays there
+#endif
+	sd.cur = v->zone_index < n ? v->zone_index : 0;
+	sd.pending = false;
+	sd.nav_ms = sd.now;
+	ui_dirty();
+}
+
 void ui_side_menu_step(int dir)
 {
 	close_all();
@@ -1407,6 +1444,8 @@ static void store(void)
 		sd.change_ms = sd.now;	// a write is going on: later
 }
 
+static void theme_reload(void);
+
 static void load(const radio_view_t *v)
 {
 	sd.loaded = true;
@@ -1416,6 +1455,11 @@ static void load(const radio_view_t *v)
 #endif
 	level_load();
 	station_load();
+	theme_reload();	// the theme was set before the codeplug could be read
+	if (ui_st.large_text) {		// Large text is gone from Settings: what an older version left on would stay on unseen
+		ui_st.large_text = false;
+		ui_svc_setting_set(UI_SET_LARGE_TEXT, 0);
+	}
 	sd.ab = v->vfo_index & 1u;
 	for (uint16_t i = 0; i < 2; i++) {
 		int n = codeplug_kv_get((uint16_t)(SIDE_KV_KEY + i), sd.rec[i], SIDE_KV_LEN);
@@ -1888,6 +1932,8 @@ static void aut_go(const radio_view_t *v, uint8_t mc)
 #if CONFIG_DMR
 	uint8_t cc = v->monitor_scan.cc, ts = v->monitor_scan.ts;
 #endif
+	uint16_t code = v->monitor_scan.id;
+	uint8_t dt = v->monitor_scan.ysf_dt;
 	close_all();
 	sd.keys = sd.pending = false;
 	sd.page = 0;
@@ -1906,6 +1952,14 @@ static void aut_go(const radio_view_t *v, uint8_t mc)
 			ui_svc_dmr_timeslot(ts);
 	}
 #endif
+	sd.aut_code_mode = RADIO_MODE_AUTO;
+	if (code != UINT16_MAX && (mc == MC_P25 || mc == MC_NXDN48 || mc == MC_NXDN96 || mc == MC_YSF || mc == MC_M17)) {
+		sd.aut_code_mode = mc == MC_P25 ? RADIO_MODE_P25 : mc == MC_YSF ? RADIO_MODE_YSF :
+			mc == MC_M17 ? RADIO_MODE_M17 : RADIO_MODE_NXDN;
+		sd.aut_code = code;
+		sd.aut_code_dt = mc == MC_YSF ? dt : 0xFFu;
+		sd.aut_code_ms = sd.now;
+	}
 	sd.aut_went = aut_hang() == 0 ? NONE : n;
 	sd.aut_quiet = sd.now;
 	toast2(aut_name(mc), " HEARD");
@@ -2897,6 +2951,8 @@ bool ui_side_key(const radio_view_t *v, const input_event_t *ev)
 		settle(v);
 	if (ev->action >= ACT_DIGIT_0 && ev->action <= ACT_DIGIT_9) {
 		int d = ev->action - ACT_DIGIT_0;
+		if (ev->gesture == GESTURE_LONG && d == 1 && !sd.typing)
+			zones_key(v);
 		if (ev->gesture == GESTURE_LONG && d == 2 && !sd.typing)
 			fm_key(v);
 #if CONFIG_MONITOR_SCAN
@@ -3011,6 +3067,51 @@ bool ui_side_key(const radio_view_t *v, const input_event_t *ev)
 
 // --- every UI pass ---
 
+#if SIDE_AUT
+#define AUT_CODE_MS	4000u	// the mode change AUTO asked for has this long to come about
+
+// The code AUTO heard with the mode, set on the VFO once the radio is in that mode: a repeater that opens only on its
+// NAC, RAN, DG-ID or CAN takes the transmissions too. A DMR talkgroup, P25 or NXDN group is never taken: a call heard
+// in passing would decide where one talks
+static void aut_codes(const radio_view_t *v)
+{
+	if (sd.aut_code_mode == RADIO_MODE_AUTO)
+		return;
+	if (sd.now - sd.aut_code_ms > AUT_CODE_MS) {
+		sd.aut_code_mode = RADIO_MODE_AUTO;
+		return;
+	}
+	if (!v->vfo || v->ch.mode != sd.aut_code_mode || v->state == RS_TX)
+		return;
+	uint8_t m = sd.aut_code_mode;
+	sd.aut_code_mode = RADIO_MODE_AUTO;
+	switch (m) {
+#if CONFIG_P25 || CONFIG_NXDN
+	case RADIO_MODE_P25:
+	case RADIO_MODE_NXDN:
+		ui_svc_air_code(sd.aut_code);
+		break;
+#endif
+#if CONFIG_YSF
+	case RADIO_MODE_YSF:
+		ui_svc_air_code(sd.aut_code);
+		if (sd.aut_code_dt == YSF_DT_VD_MODE2 || sd.aut_code_dt == YSF_DT_VOICE_FR || sd.aut_code_dt == YSF_DT_VD_MODE1)
+			ysf_type_set(v, sd.aut_code_dt);
+		break;
+#endif
+#if CONFIG_M17
+	case RADIO_MODE_M17:
+		if (sd.aut_code < 16u)
+			set_m17(v, sd.aut_code, NULL);
+		break;
+#endif
+	default:
+		break;
+	}
+	ui_dirty();
+}
+#endif
+
 void ui_side_init(void)
 {
 	memset(&sd, 0, sizeof sd);
@@ -3018,6 +3119,7 @@ void ui_side_init(void)
 	sd.want = NONE;
 #if SIDE_AUT
 	sd.aut_went = NONE;
+	sd.aut_code_mode = RADIO_MODE_AUTO;
 #endif
 }
 
@@ -3171,6 +3273,7 @@ void ui_side_tick(const radio_view_t *v, uint32_t now_ms)
 #endif
 #if SIDE_AUT
 	aut_tick(v, now_ms);
+	aut_codes(v);
 #endif
 	uint8_t at = radio_nav(v);
 	bool dual = false;
@@ -3292,19 +3395,50 @@ bool ui_side_look(const radio_view_t *v)
 
 // --- drawing ---
 
-static const side_colors_t themes[3] = {
+static const side_colors_t themes[2] = {
 	{ RGB565(0, 0, 0), SIDE_WHITE, SIDE_PANEL, SIDE_GRAY, SIDE_ORANGE, SIDE_AMBER, RGB565(0xFF, 0x60, 0x50),
 	  RGB565(0x50, 0xE0, 0x70) },
-	{ RGB565(0, 0, 0), RGB565(255, 255, 255), SIDE_PANEL, SIDE_GRAY, RGB565(255, 255, 255), RGB565(0x50, 0x50, 0x50),
-	  RGB565(0xFF, 0x60, 0x50), RGB565(0x50, 0xE0, 0x70) },
 	{ RGB565(255, 255, 255), RGB565(0, 0, 0), RGB565(0xE0, 0xE0, 0xE0), RGB565(0x50, 0x50, 0x50), RGB565(0, 0, 0),
 	  RGB565(0xB8, 0xB8, 0xB8), RGB565(0xC0, 0, 0), RGB565(0, 0x80, 0x20) },
 };
+// CUSTOM: white on black until the codeplug editor gave it colors of its own
+static const side_colors_t custom_default = {
+	RGB565(0, 0, 0), RGB565(255, 255, 255), SIDE_PANEL, SIDE_GRAY, RGB565(255, 255, 255), RGB565(0x50, 0x50, 0x50),
+	RGB565(0xFF, 0x60, 0x50), RGB565(0x50, 0xE0, 0x70)
+};
+static side_colors_t custom;
 const side_colors_t *side_colors = &themes[0];
+static uint8_t theme_now = UI_THEME_DARK;
+
+// Read again at every start and whenever the theme is set: the codeplug editor writes it while the radio is on
+static void custom_load(void)
+{
+	uint8_t b[SIDE_THEME_LEN];
+	custom = custom_default;
+	if (codeplug_kv_get(SIDE_THEME_KEY, b, SIDE_THEME_LEN) < (int)SIDE_THEME_LEN || b[0] != 1u)
+		return;
+	color_t c[8];
+	_Static_assert(sizeof(side_colors_t) == sizeof c, "the stored colors are side_colors_t's, in its order");
+	for (unsigned i = 0; i < 8u; i++)
+		c[i] = (color_t)(b[1u + 2u * i] | b[2u + 2u * i] << 8);
+	memcpy(&custom, c, sizeof custom);
+}
 
 void ui_side_theme(uint8_t theme)
 {
-	side_colors = &themes[theme == UI_THEME_LIGHT ? 2 : theme == UI_THEME_HIGH_CONTRAST ? 1 : 0];
+	theme_now = theme;
+	if (theme == UI_THEME_HIGH_CONTRAST) {
+		custom_load();
+		side_colors = &custom;
+	} else {
+		side_colors = &themes[theme == UI_THEME_LIGHT ? 1 : 0];
+	}
+}
+
+static void theme_reload(void)
+{
+	if (theme_now == UI_THEME_HIGH_CONTRAST)
+		ui_side_theme(theme_now);
 }
 
 #define C_OR	(side_colors->accent)
@@ -3872,7 +4006,7 @@ static const char *key_fn_text(uint8_t row)
 // --- holding 5: what every key does when it is held ---
 
 static const struct { const char *key, *what; } held[] = {
-	{ "0", "RECENT CALLS" }, { "2", "FM RADIO / AIR BAND" },
+	{ "0", "RECENT CALLS" }, { "1", "ZONES" }, { "2", "FM RADIO / AIR BAND" },
 #if CONFIG_MONITOR_SCAN
 	{ "3", "FREQUENCY SCAN" },
 #endif
@@ -3892,9 +4026,13 @@ static void held_draw(void)
 	gfx_clear(C_BK);
 	ui_side_strip(v, v->state, NULL, ui_layout.strip_h);
 	int y = ui_layout.strip_h + 3;
-	gfx_text(f, 4, y, "HOLD KEY", C_OR);
-	y += f->h + 2;
-	int rh = (ui_layout.hint_y - y) / n;
+	int rh = (ui_layout.hint_y - y - f->h - 2) / n;
+	if (rh > f->h) {		// the title only where the rows still fit under it
+		gfx_text(f, 4, y, "HOLD KEY", C_OR);
+		y += f->h + 2;
+	} else {
+		rh = (ui_layout.hint_y - y) / n;
+	}
 	for (int i = 0; i < n; i++, y += rh) {
 		const char *key, *what;
 		if (i < (int)HELD_ROWS) {

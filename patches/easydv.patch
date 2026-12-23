@@ -2191,7 +2191,7 @@ index 46c667c..fd494ee 100644
  	sb_freq(&b, ch.rx_hz);
  	sb_str(&b, TEXT_ALT_CLOSE);
 diff --git a/core/ui/ui_menus.c b/core/ui/ui_menus.c
-index dfa36b8..05bebcc 100644
+index dfa36b8..2b2382f 100644
 --- a/core/ui/ui_menus.c
 +++ b/core/ui/ui_menus.c
 @@ -110,6 +110,12 @@ extern const ui_scr_def_t ui_satellite_screen;	// ui_satellite.c
@@ -2550,7 +2550,7 @@ index dfa36b8..05bebcc 100644
  	}
  	channel_t ch = { .rx_hz = m->hz, .tx_hz = m->hz, .rx_only = true, .bw = RADIO_BW_12K5,
  			 .power = CODEPLUG_POWER_DEFAULT, .system = CODEPLUG_SYSTEM_NONE, .rx_tone = m->copied_tone };
-@@ -8732,11 +8917,41 @@ static void monitor_save(void)
+@@ -8732,12 +8917,42 @@ static void monitor_save(void)
  	if (m->tg != UINT32_MAX)
  		ch.contact = codeplug_contact_find_index(m->tg, true, NULL);
  #endif
@@ -2571,8 +2571,8 @@ index dfa36b8..05bebcc 100644
 +	monitor_zones = on;
 +	ui_frame()->focus = on ? ui_view()->zone_index : MS_SAVE;
 +	ui_frame()->top = 0;
-+}
-+
+ }
+ 
 +static void monitor_save_in(uint16_t zone)
 +{
 +	static zone_t z;	// too big for the stack
@@ -2590,11 +2590,12 @@ index dfa36b8..05bebcc 100644
 +		(void)ze_post();
 +	}
 +	monitor_zones_show(false);
- }
++}
 +#endif
- 
++
  #if CONFIG_MONITOR_SCAN
  #define AUTO_MAP_RESELECT() radio_req_monitor_scan(RADIO_MONITOR_SKIP)
+ #include "ui/auto_site.inc"
 @@ -8755,6 +8970,12 @@ static void monitor_select(uint16_t i, bool hold)
  {
  	(void)hold;
@@ -2645,7 +2646,7 @@ index dfa36b8..05bebcc 100644
  #endif
 +#if CONFIG_SIDE_MENU
 +static const int16_t v_theme[] = { UI_THEME_DARK, UI_THEME_HIGH_CONTRAST, UI_THEME_LIGHT };
-+static const tr_id_t n_theme[] = { TRN(SET_VALUE_ACCENT_ORANGE, "Orange"), TRN(SET_VALUE_THEME_WHITE_ON_BLACK, "Black/White"),
++static const tr_id_t n_theme[] = { TRN(SET_VALUE_ACCENT_ORANGE, "Orange"), TRN(SET_VALUE_THEME_CUSTOM, "Custom"),
 +	TRN(SET_VALUE_THEME_BLACK_ON_WHITE, "White/Black") };	// the background first
 +#else
  static const int16_t v_theme[] = { UI_THEME_DARK, UI_THEME_LIGHT, UI_THEME_HIGH_CONTRAST, UI_THEME_NIGHT,
@@ -2659,7 +2660,7 @@ index dfa36b8..05bebcc 100644
  static const int16_t v_tot[] = { 0, 30, 60, 120, 180, 300, 600 };
  static const tr_id_t n_tot[] = { TRN(VALUE_OFF, "Off"), TRX(VALUE_30_S, "30 s"), TRN(VALUE_1_MIN, "1 min"),
  	TRN(VALUE_2_MIN, "2 min"), TRN(VALUE_3_MIN, "3 min"), TRN(VALUE_5_MIN, "5 min"), TRN(VALUE_10_MIN, "10 min") };
-@@ -9626,7 +9868,11 @@ static const set_item_t s_display[] = {
+@@ -9626,12 +9868,20 @@ static const set_item_t s_display[] = {
  	NUMBER(TRN(SET_LABEL_BRIGHTNESS, "Brightness"), "backlight", UI_SET_BRIGHTNESS, 10, 100, 10, "%"),
  	LIST(TRN(SET_LABEL_BACKLIGHT_DIM_OFF, "Backlight Dim/Off"), "timeout", UI_SET_BACKLIGHT_S, v_backlight,
  		n_backlight),
@@ -2672,7 +2673,16 @@ index dfa36b8..05bebcc 100644
  	LIST(TRN(SET_LABEL_THEME, "Theme"), "contrast night green", UI_SET_THEME, v_theme, n_theme),
  	LIST(TRN(SET_LABEL_HIGHLIGHT_COLOR, "Highlight color"), "accent", UI_SET_ACCENT, v_accent, n_accent),
  	TOGGLE(TRN(SET_LABEL_FILLED_STATUS_BAR, "Filled status bar"), "top line", UI_SET_STRIP),
-@@ -9644,7 +9890,7 @@ static const set_item_t s_display[] = {
+ #endif
++#if CONFIG_SIDE_MENU	// its own start screen has the hints; its Home and dual watch keep one text size
++	TOGGLE(TRN(SET_LABEL_START_HINTS, "Start hints"), "splash boot screen help", UI_SET_START_HINTS),
++#else
+ 	TOGGLE(TRN(SET_LABEL_LARGE_TEXT, "Large text"), "accessibility", UI_SET_LARGE_TEXT),
++#endif
+ 	TOGGLE(TRN(SET_LABEL_HINT_ROW, "Hint row"), "help", UI_SET_HINTS),
+ #if CONFIG_DMR
+ 	TOGGLE(TRN(SET_LABEL_TG_NAME_FIRST, "Talkgroup name first"), "talk line label TG number Home",
+@@ -9644,7 +9894,7 @@ static const set_item_t s_display[] = {
  #endif
  	LIST(TRN(SET_LABEL_STATUS_LEDS, "Status LEDs"), "light amber blink scan", UI_SET_RADIO_LED_MODE, v_led_mode, n_led_mode),
  	TOGGLE(TRN(SET_LABEL_HOME_ZONE, "Zone name on Home"), "display current zone name", UI_SET_HOME_ZONE),
@@ -2681,7 +2691,7 @@ index dfa36b8..05bebcc 100644
  	LIST(TRN(SET_LABEL_HOME_TEXT_COLOR, "Home text color"), "home foreground", UI_SET_HOME_TEXT_COLOR, v_accent, n_accent),
  #endif
  #if CONFIG_DUAL_WATCH
-@@ -9656,7 +9902,9 @@ static const set_item_t s_display[] = {
+@@ -9656,7 +9906,9 @@ static const set_item_t s_display[] = {
  #endif
  	// Last, so the rows above keep their places; its search words are "language" in other languages, for a user who
  	// can't read the English
@@ -2691,7 +2701,7 @@ index dfa36b8..05bebcc 100644
  };
  #if CONFIG_DSTAR_TX_EQ
  static const int16_t v_dstar_tx_eq[] = { DSTAR_TX_EQ_NORMAL, DSTAR_TX_EQ_LOW_CUT, DSTAR_TX_EQ_BRIGHT,
-@@ -9958,6 +10206,11 @@ static bool set_hidden(const set_item_t *s)
+@@ -9958,6 +10210,11 @@ static bool set_hidden(const set_item_t *s)
  #if CONFIG_KEY_ASSIGN
  	if (s->type != ST_ACTION && s->id >= UI_SET_KEY_FIRST && s->id <= UI_SET_KEY_LAST) {
  		key_labels();
@@ -2703,7 +2713,7 @@ index dfa36b8..05bebcc 100644
  		// a key this radio doesn't have (side keys, then the keys programmable on Home)
  		return (s->id - UI_SET_KEY_FIRST) / 2 >= board.side_key_count + board.home_key_count;
  	}
-@@ -10334,6 +10587,9 @@ static const char *set_why_not(const set_item_t *s)
+@@ -10334,6 +10591,9 @@ static const char *set_why_not(const set_item_t *s)
  	case UI_SET_VOX_TAIL_MS:
  		return feats() & UI_FEAT_VOX ? NULL : TR(WHY_VOX_NOT_ON_RADIO_YET, "VOX: not on this radio yet");
  	case UI_SET_MIC_GAIN:
@@ -2713,7 +2723,7 @@ index dfa36b8..05bebcc 100644
  		if (!mic_gain_available())
  			return TR(WHY_MIC_GAIN_NOT_IN_BUILD, "Mic gain: not in this build");
  		return mic_agc_on() ? TR(SET_WHY_MIC_AGC_SETS_LEVEL, "Mic AGC sets the level") : NULL;
-@@ -11428,6 +11684,12 @@ const ui_scr_def_t *const ui_scr[SCR_COUNT] = {
+@@ -11428,6 +11688,12 @@ const ui_scr_def_t *const ui_scr[SCR_COUNT] = {
  	[SCR_ACTIONS] = &actions_screen, [SCR_CONTACTS] = &contacts_screen,
  	[SCR_MESSAGES] = &messages_screen, [SCR_MESSAGE] = &message_screen, [SCR_COMPOSE] = &compose_screen,
  	[SCR_MESSAGE_READ] = &message_read_screen,
@@ -3324,7 +3334,7 @@ index bcf8cfb..ce7580e 100644
  // Hotspot mode (hostlink in MMDVM mode): frequencies, color code, TX / RX, last call, how to leave
  void ui_draw_hotspot(const radio_view_t *v, const hotspot_view_t *h, const ui_state_t *s);
 diff --git a/core/ui/ui_svc.h b/core/ui/ui_svc.h
-index ebdd5c0..a548ef7 100644
+index ebdd5c0..cf06cef 100644
 --- a/core/ui/ui_svc.h
 +++ b/core/ui/ui_svc.h
 @@ -313,6 +313,22 @@ bool ui_svc_satellite_view(radio_satellite_view_t *view);
@@ -3350,8 +3360,16 @@ index ebdd5c0..a548ef7 100644
  #endif
  // One satellite for the GPS screen's sky plot and signal bars
  enum { UI_GNSS_GPS, UI_GNSS_GLONASS, UI_GNSS_GALILEO, UI_GNSS_BEIDOU, UI_GNSS_QZSS, UI_GNSS_COUNT };
+@@ -522,6 +538,7 @@ typedef enum {
+ 	UI_SET_AIRBAND_STEP,
+ 	UI_SET_SCAN_START, UI_SET_SCAN_RESUME, UI_SET_SCAN_HOLD,
+ 	UI_SET_ALIAS_FORMAT,
++	UI_SET_START_HINTS,	// EasyDV: the start screen with its hints and bar (ui_side_start_hints)
+ 	UI_SET_COUNT
+ } ui_setting_t;
+ 
 diff --git a/core/ui/ui_svc_storage.c b/core/ui/ui_svc_storage.c
-index 82f90db..8648336 100644
+index 82f90db..2a18d66 100644
 --- a/core/ui/ui_svc_storage.c
 +++ b/core/ui/ui_svc_storage.c
 @@ -16,6 +16,9 @@
@@ -3364,7 +3382,43 @@ index 82f90db..8648336 100644
  #include "i18n.h"
  #include "radio/radio.h"
  #include "settings/settings.h"
-@@ -1932,6 +1935,245 @@ bool ui_svc_write_channel_air_own(uint16_t number, const channel_t *ch, uint16_t
+@@ -163,6 +166,12 @@ static uint16_t data_row_key(uint8_t id)
+ static bool data_id_post(uint16_t key, uint32_t id);	// a job too: the key's write is the housekeeping task's
+ #endif
+ 
++#if CONFIG_SIDE_MENU
++// The start hints are the side menu's (ui_side.c); a build or test without it has none to keep
++__attribute__((weak)) bool ui_side_start_hints(void) { return true; }
++__attribute__((weak)) void ui_side_start_hints_set(bool on) { (void)on; }
++#endif
++
+ int32_t ui_svc_setting_get(uint8_t id)
+ {
+ 	radio_settings_t rs;
+@@ -179,6 +188,10 @@ int32_t ui_svc_setting_get(uint8_t id)
+ 	}
+ #endif
+ 	switch (id) {
++#if CONFIG_SIDE_MENU
++	case UI_SET_START_HINTS:	// the side menu's own (ui_side.c)
++		return ui_side_start_hints();
++#endif
+ 	case UI_SET_KEY_TONES:
+ 	case UI_SET_TONE_VOLUME:
+ 	case UI_SET_TOT_S:
+@@ -530,6 +543,11 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
+ 	}
+ #endif
+ 	switch (id) {
++#if CONFIG_SIDE_MENU
++	case UI_SET_START_HINTS:
++		ui_side_start_hints_set(value != 0);
++		return true;
++#endif
+ 	case UI_SET_KEY_TONES:
+ 	case UI_SET_TONE_VOLUME:
+ 	case UI_SET_TOT_S:
+@@ -1932,6 +1950,245 @@ bool ui_svc_write_channel_air_own(uint16_t number, const channel_t *ch, uint16_t
  }
  #endif
  

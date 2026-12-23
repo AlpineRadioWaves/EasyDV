@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.13.10 (DM-32UV) and DM-36 0.2.9
+
+The DB25-D PRO gets the same (without AUTO) with its next version, 0.3.3, once it is tested on the radio.
+
+- SET > THEME: CUSTOM takes the place of BLACK/WHITE. Its colors come from the codeplug editor (Radio tab, "Own
+  colors"): eight roles with a preview, ready-made ones, and a warning where text would be hard to read. Without colors
+  of its own CUSTOM is white on black, as the theme it replaces. SET > THEME > ORANGE always goes back.
+- SET is shorter: KEYS is in ALL SETTINGS (Keys) only, START HINTS moved to ALL SETTINGS > Display > Start hints.
+- ALL SETTINGS > Display: Large text is gone. It changed only RadioFoundry's own Home and the dual watch view; a radio
+  that had it on has it off again.
+- AUTO takes the code it heard with the mode: the P25 NAC, the NXDN RAN, the YSF DG-ID and type (DN / VW) and the
+  M17 CAN, as DMR takes the color code and timeslot. A repeater that opens only on its code takes the transmissions
+  too. A talkgroup is never taken: a call heard in passing would decide where one talks.
+- Holding 1 opens the zone list, on the zone in use. The list of held keys (5 held) has it too; where its rows don't
+  fit under the title any more, the title goes.
+
 ## Website, 2026-12-23
 
 - The site can be installed as an app (Chrome, Edge): the web flasher, the codeplug editor and the manual then also

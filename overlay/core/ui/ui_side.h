@@ -41,12 +41,17 @@
 #define SIDE_FM_AUT_ASK		32u	// SET > AUTO MODE is ASK: AUT asks before it goes to the mode it hears
 #define SIDE_FM_AUT_HANG	192u	// ... and its mode hang time, bits 7:6: 0 30 s, 1 60 s, 2 STAY, 3 10 s
 
+// The CUSTOM theme's colors, from the codeplug editor: the version (1), then the eight colors of side_colors_t in its
+// order, RGB565 little endian. Without it the theme is white on black, as the one it took the place of
+#define SIDE_THEME_KEY	0x7E07u
+#define SIDE_THEME_LEN	(1u + 8u * 2u)
+
 // The look's colors (Settings > Display > Theme): bg is also the text on the accent, on the hint row and on the pill
 typedef struct {
 	color_t bg, text, panel, gray, accent, soft, red, green;
 } side_colors_t;
 extern const side_colors_t *side_colors;
-void ui_side_theme(uint8_t theme);	// UI_THEME_DARK orange, UI_THEME_HIGH_CONTRAST white on black, UI_THEME_LIGHT black on white
+void ui_side_theme(uint8_t theme);	// UI_THEME_DARK orange, UI_THEME_HIGH_CONTRAST CUSTOM (SIDE_THEME_KEY), UI_THEME_LIGHT black on white
 
 #define SIDE_ORANGE	RGB565(0xFF, 0x9A, 0x1F)
 #define SIDE_AMBER	RGB565(0x40, 0x28, 0x00)
@@ -81,6 +86,8 @@ void ui_side_splash(const char *board_name, const char *version, const char *lin
 // ui_side_boot_drawn: it was drawn with them (not the owner's own picture); then ui_side_boot_bar while it shows (left
 // of total ms) and ui_side_boot_end when it goes
 bool ui_side_boot_hints(void);
+bool ui_side_start_hints(void);			// ALL SETTINGS > Display > Start hints
+void ui_side_start_hints_set(bool on);
 bool ui_side_boot_drawn(void);
 void ui_side_boot_bar(uint32_t left, uint32_t total);
 void ui_side_boot_end(void);

@@ -1896,7 +1896,7 @@ index 7d5d009..e0fe328 100644
  		return;
  	}
 diff --git a/core/ui/ui_side.c b/core/ui/ui_side.c
-index 1479007..8925dac 100644
+index 840cb0a..7601aad 100644
 --- a/core/ui/ui_side.c
 +++ b/core/ui/ui_side.c
 @@ -38,7 +38,16 @@
@@ -1916,7 +1916,7 @@ index 1479007..8925dac 100644
  #define HOLD_MS		700u	// after a mode change: the view may still show the old frequency
  #define TAP_MS		1000u	// the same key again within this time types its next letter
  #define STORE_MS	5000u	// quiet this long before the modes' values are written
-@@ -151,6 +160,11 @@ static struct {
+@@ -153,6 +162,11 @@ static struct {
  	int16_t test_level;	// its last reading, hal_radio_t.mic_test's
  	uint32_t test_ms, test_at, loud_ms;	// when it began, was read, was too loud
  	bool pending;		// the radio is not on nav's mode yet
@@ -1928,7 +1928,7 @@ index 1479007..8925dac 100644
  	bool typing;
  	bool loaded, changed;
  	uint8_t len;
-@@ -279,16 +293,27 @@ static const uint8_t *page_fields(const radio_view_t *v)
+@@ -288,16 +302,27 @@ static const uint8_t *page_fields(const radio_view_t *v)
  	static uint8_t with[FIELDS_MAX];
  	if (sd.nav == NAV_SETUP && sd.page == PAGE_IDS)
  		return id_fields;
@@ -1964,7 +1964,7 @@ index 1479007..8925dac 100644
  }
  
  // From the radio core's view: it keeps the setting and saves it, the settings store has it only later
-@@ -386,6 +411,7 @@ static void close_all(void)
+@@ -395,6 +420,7 @@ static void close_all(void)
  	sd.text[0] = 0;
  	sd.tap = 0;
  	sd.list = LIST_NONE;
@@ -1972,7 +1972,7 @@ index 1479007..8925dac 100644
  }
  
  static void changed(void)
-@@ -725,7 +751,7 @@ static void fm_save(const radio_view_t *v)
+@@ -734,7 +760,7 @@ static void fm_save(const radio_view_t *v)
  		memmove(fm_row((uint8_t)(i + 1u)), fm_row(i), (size_t)(n - i) * fm_row_len());
  		fm_row(i)[0] = (uint8_t)f;
  		fm_row(i)[1] = (uint8_t)(f >> 8);
@@ -1981,7 +1981,7 @@ index 1479007..8925dac 100644
  		fm_table()[1]++;
  		stations_store();
  		if (sd.air) {
-@@ -1317,6 +1343,7 @@ static void power_key(const radio_view_t *v)
+@@ -1355,6 +1381,7 @@ static void zones_key(const radio_view_t *v)
  void ui_side_menu_step(int dir)
  {
  	close_all();
@@ -1989,7 +1989,7 @@ index 1479007..8925dac 100644
  	sd.keys = false;
  	sd.page = 0;
  	sd.cur = 0;
-@@ -1334,6 +1361,7 @@ void ui_side_menu_step(int dir)
+@@ -1372,6 +1399,7 @@ void ui_side_menu_step(int dir)
  	}
  	sd.pending = sd.nav < NAV_MODES;
  	sd.nav_ms = sd.now;
@@ -1997,7 +1997,7 @@ index 1479007..8925dac 100644
  	ui_dirty();
  }
  
-@@ -2625,6 +2653,11 @@ static void list_take(const radio_view_t *v)
+@@ -2696,6 +2724,11 @@ static void list_take(const radio_view_t *v)
  
  // --- keys ---
  
@@ -2009,7 +2009,7 @@ index 1479007..8925dac 100644
  static void select_key(const radio_view_t *v)
  {
  	if (sd.typing) {
-@@ -2635,12 +2668,46 @@ static void select_key(const radio_view_t *v)
+@@ -2706,12 +2739,46 @@ static void select_key(const radio_view_t *v)
  		list_take(v);
  		return;
  	}
@@ -2057,7 +2057,7 @@ index 1479007..8925dac 100644
  		sd.nav = NAV_CHAN;
  		return;
  	}
-@@ -2703,6 +2770,13 @@ static void select_key(const radio_view_t *v)
+@@ -2774,6 +2841,13 @@ static void select_key(const radio_view_t *v)
  
  static void hold_select(const radio_view_t *v)
  {
@@ -2071,7 +2071,7 @@ index 1479007..8925dac 100644
  	if (sd.nav >= NAV_MODES || sd.pending)
  		return;
  	if (sd.nav == NAV_AUTO) {
-@@ -2741,6 +2815,8 @@ static void back_key(const radio_view_t *v)
+@@ -2812,6 +2886,8 @@ static void back_key(const radio_view_t *v)
  			sd.text[--sd.len] = 0;
  		if (sd.len == 0 || (field() == F_SHIFT && sd.len == 1))
  			close_all();
@@ -2080,7 +2080,7 @@ index 1479007..8925dac 100644
  	} else if (sd.list != LIST_NONE) {
  		sd.list = LIST_NONE;
  	} else if (ui_st.banner.kind != UI_BANNER_NONE) {
-@@ -2762,6 +2838,7 @@ static void back_key(const radio_view_t *v)
+@@ -2833,6 +2909,7 @@ static void back_key(const radio_view_t *v)
  	} else if (sd.nav >= NAV_MODES) {
  		sd.nav = radio_nav(v);
  		sd.cur = 0;
@@ -2088,7 +2088,7 @@ index 1479007..8925dac 100644
  	} else if (radio_page(v)) {
  		fm_off(v);
  	} else {
-@@ -2778,11 +2855,15 @@ static void move(const radio_view_t *v, int dir)
+@@ -2849,11 +2926,15 @@ static void move(const radio_view_t *v, int dir)
  	}
  	if (sd.typing)
  		commit(v);
@@ -2104,7 +2104,7 @@ index 1479007..8925dac 100644
  // Holding #: the talk target is the DMR page's
  bool ui_side_talk_page(void)
  {
-@@ -2875,10 +2956,135 @@ bool ui_side_dual_key(const radio_view_t *v, const input_event_t *ev)
+@@ -2946,10 +3027,135 @@ bool ui_side_dual_key(const radio_view_t *v, const input_event_t *ev)
  }
  #endif
  
@@ -2240,7 +2240,7 @@ index 1479007..8925dac 100644
  	if (sd.pending && ev->action != ACT_MENU_UP && ev->action != ACT_MENU_DOWN)
  		settle(v);
  	if (ev->action >= ACT_DIGIT_0 && ev->action <= ACT_DIGIT_9) {
-@@ -2936,7 +3142,7 @@ bool ui_side_key(const radio_view_t *v, const input_event_t *ev)
+@@ -3009,7 +3215,7 @@ bool ui_side_key(const radio_view_t *v, const input_event_t *ev)
  			ui_svc_scan_next();
  			return true;
  		}
@@ -2249,7 +2249,7 @@ index 1479007..8925dac 100644
  			move(v, dir);
  			return true;
  		}
-@@ -3125,8 +3331,15 @@ void ui_side_tick(const radio_view_t *v, uint32_t now_ms)
+@@ -3244,8 +3450,15 @@ void ui_side_tick(const radio_view_t *v, uint32_t now_ms)
  		close_all();
  		ui_dirty();
  	}
@@ -2265,7 +2265,7 @@ index 1479007..8925dac 100644
  	{
  		bool was = station_heard();
  		station_tick(v, now_ms);
-@@ -3273,7 +3486,7 @@ bool ui_side_on(const radio_view_t *v)
+@@ -3393,7 +3606,7 @@ bool ui_side_on(const radio_view_t *v)
  
  bool ui_side_look(const radio_view_t *v)
  {
@@ -2274,7 +2274,7 @@ index 1479007..8925dac 100644
  }
  
  // --- drawing ---
-@@ -3311,8 +3524,14 @@ static void text_right(const font_t *f, int x1, int y, const char *s, color_t c)
+@@ -3462,8 +3675,14 @@ static void text_right(const font_t *f, int x1, int y, const char *s, color_t c)
  	gfx_text(f, x1 - gfx_text_width(f, s), y, s, c);
  }
  
@@ -2289,7 +2289,7 @@ index 1479007..8925dac 100644
  	const font_t *f = ui_layout.small;
  	int w = gfx_width();
  	bool wait = sd.pending && sd.nav < NAV_MODES && radio_nav(v) != sd.nav;
-@@ -3461,7 +3680,7 @@ static void draw_freq(const radio_view_t *v, int y, int h)
+@@ -3619,7 +3838,7 @@ static void draw_freq(const radio_view_t *v, int y, int h)
  	if (sd.air) {
  		sb_str(&b, air_wide() ? "# STEP 25 KHZ" : "# STEP 8.33 KHZ");
  	} else if (v->bcast) {
@@ -2298,7 +2298,7 @@ index 1479007..8925dac 100644
  	} else if (v->am) {
  		sb_str(&b, "RECEIVE ONLY");
  	} else {
-@@ -3815,8 +4034,12 @@ static const char *key_fn_text(uint8_t row)
+@@ -3998,8 +4217,12 @@ static const char *key_fn_text(uint8_t row)
  		[KEYFN_SCAN_SKIP] = "SCAN SKIP", [KEYFN_MONITOR_TOGGLE] = "MONITOR", [KEYFN_DGID_UP] = "DG-ID +",
  		[KEYFN_DGID_DOWN] = "DG-ID -", [KEYFN_TALKAROUND] = "TALKAROUND", [KEYFN_BCAST_FM] = "FM RADIO",
  	};
@@ -2311,19 +2311,19 @@ index 1479007..8925dac 100644
  	int32_t fn = ui_svc_setting_get((uint8_t)(UI_SET_KEY_FIRST + row));
  	if (key_fixed(row) || fn == KEYFN_DEFAULT)
  		return row < sizeof def / sizeof def[0] ? def[row] : "DEFAULT";
-@@ -3826,7 +4049,10 @@ static const char *key_fn_text(uint8_t row)
+@@ -4009,7 +4232,10 @@ static const char *key_fn_text(uint8_t row)
  // --- holding 5: what every key does when it is held ---
  
  static const struct { const char *key, *what; } held[] = {
--	{ "0", "RECENT CALLS" }, { "2", "FM RADIO / AIR BAND" },
-+	{ "0", "RECENT CALLS" },
+-	{ "0", "RECENT CALLS" }, { "1", "ZONES" }, { "2", "FM RADIO / AIR BAND" },
++	{ "0", "RECENT CALLS" }, { "1", "ZONES" },
 +#if CONFIG_BCAST_FM
 +	{ "2", "FM RADIO / AIR BAND" },
 +#endif
  #if CONFIG_MONITOR_SCAN
  	{ "3", "FREQUENCY SCAN" },
  #endif
-@@ -3834,12 +4060,28 @@ static const struct { const char *key, *what; } held[] = {
+@@ -4017,12 +4243,28 @@ static const struct { const char *key, *what; } held[] = {
  #if CONFIG_SATELLITE_TLE
  	{ "9", "SATELLITES" },
  #endif
@@ -2353,7 +2353,7 @@ index 1479007..8925dac 100644
  	const font_t *f = ui_layout.tiny;
  	const radio_view_t *v = ui_view();
  	int w = gfx_width(), n = (int)HELD_ROWS + key_rows() / 2;
-@@ -3872,6 +4114,14 @@ static bool held_key(const input_event_t *ev)
+@@ -4059,6 +4301,14 @@ static bool held_key(const input_event_t *ev)
  {
  	if (ev->gesture == GESTURE_REPEAT)
  		return true;
@@ -2368,7 +2368,7 @@ index 1479007..8925dac 100644
  	if (ev->action >= ACT_DIGIT_0 && ev->action <= ACT_DIGIT_9) {
  		ui_go_home();
  		if (ev->gesture == GESTURE_LONG && ev->action != ACT_DIGIT_5)
-@@ -4258,6 +4508,10 @@ static void draw_toast(int y1, int foot)
+@@ -4445,6 +4695,10 @@ static void draw_toast(int y1, int foot)
  
  void __attribute__((noinline)) ui_side_draw(const radio_view_t *v)
  {
@@ -2379,7 +2379,7 @@ index 1479007..8925dac 100644
  	int h = gfx_height();
  	int top = ui_layout.small->h + 4, foot = ui_layout.tiny->h + 2, y1 = h - foot;
  	gfx_clear(C_BK);
-@@ -4329,12 +4583,20 @@ void __attribute__((noinline)) ui_side_draw(const radio_view_t *v)
+@@ -4518,12 +4772,20 @@ void __attribute__((noinline)) ui_side_draw(const radio_view_t *v)
  // The arrows walk the 3 by 3 tiles; each edge leads to the other side
  void ui_side_quick_move(uint8_t *focus, int dx, int dy)
  {
@@ -2400,7 +2400,7 @@ index 1479007..8925dac 100644
  	const font_t *lf = ui_layout.tiny;
  	int w = gfx_width(), h = gfx_height();
  	int top = ui_layout.small->h + 4, foot = lf->h + 2, y1 = h - foot;
-@@ -4469,6 +4731,48 @@ void ui_side_boot_bar(uint32_t left, uint32_t total)
+@@ -4658,6 +4920,48 @@ void ui_side_boot_bar(uint32_t left, uint32_t total)
  	gfx_clip_off();
  }
  
@@ -2449,7 +2449,7 @@ index 1479007..8925dac 100644
  void __attribute__((noinline)) ui_side_splash(const char *board_name, const char *version, const char *line1, const char *line2)
  {
  	const font_t *f = ui_layout.small, *s = ui_layout.tiny;
-@@ -4477,6 +4781,10 @@ void __attribute__((noinline)) ui_side_splash(const char *board_name, const char
+@@ -4666,6 +4970,10 @@ void __attribute__((noinline)) ui_side_splash(const char *board_name, const char
  	int w = gfx_width(), h = gfx_height(), x0 = (w - 220) / 2;
  	bool hints = splash_hints;
  	gfx_clear(C_BK);
@@ -2461,10 +2461,10 @@ index 1479007..8925dac 100644
  		for (int x = 0; x < 220; x++) {
  			int c = alpine(x, y);
 diff --git a/core/ui/ui_side.h b/core/ui/ui_side.h
-index 61dc1a0..574fe12 100644
+index 049addc..14a37f3 100644
 --- a/core/ui/ui_side.h
 +++ b/core/ui/ui_side.h
-@@ -54,6 +54,12 @@ void ui_side_theme(uint8_t theme);	// UI_THEME_DARK orange, UI_THEME_HIGH_CONTRA
+@@ -59,6 +59,12 @@ void ui_side_theme(uint8_t theme);	// UI_THEME_DARK orange, UI_THEME_HIGH_CONTRA
  #define SIDE_WHITE	RGB565(0xF8, 0xF4, 0xF0)
  #define SIDE_GRAY	RGB565(0xB0, 0xB0, 0xB0)
  
@@ -2477,7 +2477,7 @@ index 61dc1a0..574fe12 100644
  void ui_side_init(void);
  bool ui_side_look(const radio_view_t *v);	// this panel has the look (dual watch too)
  bool ui_side_on(const radio_view_t *v);		// false where the classic Home has to show (dual watch, small panels)
-@@ -65,6 +71,7 @@ bool ui_side_key(const radio_view_t *v, const input_event_t *ev);
+@@ -70,6 +76,7 @@ bool ui_side_key(const radio_view_t *v, const input_event_t *ev);
  void ui_side_quick_move(uint8_t *focus, int dx, int dy);	// quick settings: the arrows on its tiles
  void ui_side_quick_draw(const radio_view_t *v);
  bool ui_side_talk_page(void);
@@ -2485,7 +2485,7 @@ index 61dc1a0..574fe12 100644
  bool ui_side_reverse(const radio_view_t *v);	// holding # in FM. false: not this key's page
  void ui_side_vfo_toggle(const radio_view_t *v);
  #if CONFIG_DUAL_WATCH
-@@ -86,6 +93,7 @@ void ui_side_boot_bar(uint32_t left, uint32_t total);
+@@ -93,6 +100,7 @@ void ui_side_boot_bar(uint32_t left, uint32_t total);
  void ui_side_boot_end(void);
  void ui_side_menu_step(int dir);		// SK1 (-1) and SK2 (+1)
  void ui_side_tx_mic(const radio_view_t *v, int dir);	// P1 (-1) and P2 (+1) while PTT transmits
@@ -9514,10 +9514,10 @@ index 3001a4e..bae559f 100644
  		printf("sharedPttTest: all passed\n");
  	}
 diff --git a/tests/host/sim/ui_sim.c b/tests/host/sim/ui_sim.c
-index f1b4cd4..f6aeca4 100644
+index cbfc9fa..477fd1e 100644
 --- a/tests/host/sim/ui_sim.c
 +++ b/tests/host/sim/ui_sim.c
-@@ -317,7 +317,11 @@ void gfx_draw_trace(gfx_trace_kind_t kind, int x, int y, int w, int h, const int
+@@ -320,7 +320,11 @@ void gfx_draw_trace(gfx_trace_kind_t kind, int x, int y, int w, int h, const int
  
  const sim_geom_t sim_geoms[] = {
  	{ "160x120i5", 160, 120, 4, 5, 0, false, false },	// DM-1701: the lens hides 5 px left and right (boards/dm1701/config.mk)
@@ -9529,7 +9529,7 @@ index f1b4cd4..f6aeca4 100644
  	{ "128x64", 128, 64, 1, 0, 0, false, false },	// GD-77 class, mono
  	// DM-32UV: 16 colors, the bezel hides 10 px left and right, 5 top and bottom; FONT_BIG
  	{ "240x320i10x5", 240, 320, 4, 10, 5, true, true },
-@@ -3409,7 +3413,9 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
+@@ -3422,7 +3426,9 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
  	disp.inset_left = disp.inset_right = g->inset;
  	disp.inset_top = disp.inset_bottom = g->inset_tb;
  	font_aa_on = g->aa;
@@ -9539,7 +9539,7 @@ index f1b4cd4..f6aeca4 100644
  	worst = false;
  	full_contacts = 0;
  	full_channels = false;
-@@ -3419,7 +3425,15 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
+@@ -3432,7 +3438,15 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
  	board.side_keys = maps[map].side;
  	board.side_key_names = maps[map].names;
  	board.side_key_count = maps[map].side_n;
@@ -9556,7 +9556,7 @@ index f1b4cd4..f6aeca4 100644
  	// The DM-32UV's programmable arrows
  	static const uint8_t home_keys[] = { 0, 0 };
  	static const char *const home_names[] = { "P1", "P2" };
-@@ -3428,6 +3442,9 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
+@@ -3441,6 +3455,9 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
  	board.home_key_count = 2;
  #endif
  	board.caps = maps[map].caps;
@@ -9566,7 +9566,7 @@ index f1b4cd4..f6aeca4 100644
  	board.bcast = NULL;
  	board.dmr = NULL;
  	board.bands = bands;
-@@ -4062,12 +4079,14 @@ static bool run_token(char *t, char *err, size_t len)
+@@ -4092,12 +4109,14 @@ static bool run_token(char *t, char *err, size_t len)
  		advance(1500);
  		return true;
  	}
@@ -9725,7 +9725,7 @@ index 0000000..44efebd
 +#endif
 diff --git a/tests/host/uiSideDb25dTest.c b/tests/host/uiSideDb25dTest.c
 new file mode 100644
-index 0000000..06bace3
+index 0000000..bd9458b
 --- /dev/null
 +++ b/tests/host/uiSideDb25dTest.c
 @@ -0,0 +1,179 @@
@@ -9781,13 +9781,13 @@ index 0000000..06bace3
 +	{ "not over a value that is open", "down ok rx:9991234,91,g wait:300 expect:shows=TIMESLOT" },
 +	{ "how strong FM comes in", "menu+ menu+ wait:1500 level:-75 wait:300 expect:shows=S9+18" },
 +	{ "the needle", "wait:900 long:6 level:-78 wait:2000 expect:shows=S9+15" },
-+	{ "setup: the knob walks, OK opens, the knob changes", "menu- wait:1500 enc+ enc+ enc+ ok expect:shows=LIGHT enc- wait:100 "
-+	  "expect:shows=90_% ok expect:shows=SETUP expect:shows=4/9 expect:writes=0" },
++	{ "setup: the knob walks, OK opens, the knob changes", "menu- wait:1500 enc+ enc+ ok expect:shows=LIGHT enc- wait:100 "
++	  "expect:shows=90_% ok expect:shows=SETUP expect:shows=3/7 expect:writes=0" },
 +	{ "setup: a number typed", "menu- wait:1500 enc+ ok expect:shows=RADIO_IDS 2 3 2 expect:shows=232 expect:shows=OK:_DONE" },
 +	{ "setup: the three IDs, and back", "menu- wait:1500 enc+ ok expect:shows=DMR_ID expect:shows=NXDN_ID expect:shows=1/3 enc+ ok "
-+	  "expect:shows=NXDN_ID ok back wait:100 expect:shows=2/9" },
-+	{ "the keys page", "menu- wait:1500 enc+ enc+ ok expect:shows=P1_HOLD ok expect:toast=FIXED:_SIDE_MENU enc+ ok enc+ wait:100 "
-+	  "expect:shows=P1_HOLD back back back wait:100 expect:shows=A_CH3" },
++	  "expect:shows=NXDN_ID ok back wait:100 expect:shows=2/7" },
++	{ "SETUP has no KEYS and no START HINTS: they are in Settings", "menu- wait:1500 enc+ enc+ expect:shows=LIGHT expect:hides=KEYS "
++	  "expect:hides=START_HINTS" },
 +	{ "the knob's press on Home: the zones", "ok wait:100 expect:shows=ZONES expect:shows=1/3 enc+ ok wait:900 expect:zone=1 "
 +	  "expect:toast=ZONE_SIMPLEX expect:hides=ZONES" },
 +	{ "back leaves the zones as they were", "ok enc+ back wait:300 expect:zone=0 expect:hides=ZONES" },
@@ -9825,8 +9825,8 @@ index 0000000..06bace3
 +		start(flows[i].name, flows[i].script);
 +	// Each mode's mic gain (SET > MIC GAIN): the knob walks the modes, OK lets it change one
 +	#define LV(mode) mode_level(RADIO_MODE_##mode)
-+	#define SET_MIC "menu- wait:1500 enc+ enc+ enc+ enc+ ok "
-+	#define SET_VOL "menu- wait:1500 enc+ enc+ enc+ enc+ enc+ ok "
++	#define SET_MIC "menu- wait:1500 enc+ enc+ enc+ ok "
++	#define SET_VOL "menu- wait:1500 enc+ enc+ enc+ enc+ ok "
 +	if (start("mic gain with the knob", SET_MIC "expect:shows=MIC_GAIN expect:shows=1/7 enc+ ok enc+ enc+ wait:100 "
 +		  "expect:shows=+6_dB back back wait:1500 expect:shows=MIC_GAIN") &&
 +	    (LV(DSTAR) != 7 || LV(DMR) != 5 || sim_rec.level_stores != 1))
