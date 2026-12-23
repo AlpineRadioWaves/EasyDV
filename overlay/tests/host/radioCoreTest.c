@@ -15392,8 +15392,8 @@ static void test_monitor_air(void)
 #endif
 
 #if CONFIG_SIDE_MENU && CONFIG_MONITOR_SCAN
-// The side menu's AUTO also finds FM: a signal no digital probe decodes, two rounds in a row. One round is not
-// enough, a carrier that goes is not FM, and FM ends when the carrier does
+// The side menu's AUTO is for the digital modes only: a carrier that nothing decodes (an FM signal, a strong
+// interferer) is never taken for FM, and AUTO keeps searching. Back to FM by the menu, the VFO keeps the frequency
 static void test_side_auto_fm(void)
 {
 	req(RREQ_VFO, 1);
@@ -15403,45 +15403,21 @@ static void test_side_auto_fm(void)
 	hw.st.noise = 20;
 	run(150);
 	CHECK(sm.monitor_session.owns_rx && sm.view.monitor_scan.auto_digital);
-	CHECK(sm.monitor_session.scan.cfg.enabled & (1u << MC_FM));
-	uint32_t round = sm.monitor_session.scan.cfg.verify - 6000u, t0 = now - 150u;	// less the room for held syncs
+	CHECK(!(sm.monitor_session.scan.cfg.enabled & (1u << MC_FM)));
+	uint32_t round = sm.monitor_session.scan.cfg.verify - 6000u;	// less the room for held syncs
 	int calls = hw.tx_calls;
-	run(round / 2);
-	CHECK(sm.view.monitor_scan.state != MC_HELD);
-	while (sm.view.monitor_scan.state != MC_HELD && now - t0 < 4u * round)
+	bool held = false;
+	for (uint32_t t = 0; t < 4u * round; t += 10u) {	// a clean carrier: four rounds
 		run(10);
-	run(50);
-	CHECK(sm.view.monitor_scan.state == MC_HELD && sm.view.monitor_scan.mode == MC_FM && hw.audio);
-	CHECK(now - t0 >= round);		// not in the first round
-	CHECK(hw.tx_calls == calls);
-	hw.st.rssi_dbm = -130;
-	hw.st.noise = 120;
-	run(2500);
-	CHECK(sm.view.monitor_scan.state != MC_HELD && !hw.audio);
-	// A carrier for one round only: no FM
-	hw.st.rssi_dbm = -72;
-	hw.st.noise = 20;
-	run(round / 2);
-	hw.st.rssi_dbm = -130;
-	hw.st.noise = 120;
-	run(round);
-	hw.st.rssi_dbm = -72;
-	hw.st.noise = 20;
-	run(round / 2);
-	CHECK(sm.view.monitor_scan.state != MC_HELD);
-	// An idle DMR repeater: a carrier with bursts but no call. Not FM, however long
-	hw.st.rssi_dbm = -130;
-	hw.st.noise = 120;
-	run(round);
-	hw.st.rssi_dbm = -72;
-	hw.st.noise = 20;
-	dmr_burst_t idle = { .kind = DMR_BURST_IDLE, .sync = DMR_SYNC_BS, .cc = 1, .ts = 1, .in_step = true };
-	for (uint32_t t = 0; t < 3u * round; t += 30u) {
-		idle.ts = idle.ts == 1 ? 2 : 1;
-		sim_rx(&idle);
-		run(30);
+		held = held || sm.view.monitor_scan.state == MC_HELD;
 	}
-	CHECK(sm.view.monitor_scan.state != MC_HELD || sm.view.monitor_scan.mode != MC_FM);
+	hw.st.rssi_dbm = -108;
+	hw.st.noise = 120;
+	for (uint32_t t = 0; t < 4u * round; t += 10u) {	// a weak one with noise
+		run(10);
+		held = held || sm.view.monitor_scan.state == MC_HELD;
+	}
+	CHECK(!held && sm.monitor_session.owns_rx && hw.tx_calls == calls);
 	hw.st.rssi_dbm = -130;
 	hw.st.noise = 120;
 	req(RREQ_MODE, RADIO_MODE_FM);

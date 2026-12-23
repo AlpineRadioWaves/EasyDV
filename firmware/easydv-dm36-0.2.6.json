@@ -2,18 +2,18 @@
   "format": "rfoundry-release/1",
   "board": "dm36",
   "board_name": "Baofeng DM-36",
-  "version": "0.1.5",
-  "git": "easydv-0.1.5",
-  "git_full": "easydv-0.1.5",
+  "version": "0.2.6",
+  "git": "easydv-0.2.6",
+  "git_full": "easydv-0.2.6",
   "image": {
-    "file": "easydv-dm36-0.1.5.bin",
-    "size": 822548,
-    "sha256": "4fd569c86e6cf8ecb94e7b3e1d74a08b9baa9d9e12166be46f8704ec7287a74e"
+    "file": "easydv-dm36-0.2.6.bin",
+    "size": 825944,
+    "sha256": "83eb0b5cd5d070a1d5a8083270f10ca892a2a7146a53484f06615b79b7033392"
   },
   "ranges": [
     {
       "addr": "0x0300C000",
-      "size": 822548
+      "size": 825944
     }
   ],
   "sectors": [

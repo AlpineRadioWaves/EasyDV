@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.13.7 (DM-32UV) and DM-36 0.2.6
+
+- AUTO searches the digital modes only (DMR, P25, NXDN, YSF, M17, D-STAR): it went to FM on a strong interferer, a
+  carrier that nothing decodes just as an FM signal.
+- AUTO: after it went to a mode heard, the AUTO row stays framed in orange as long as it will come back (HANG TIME
+  10, 30 or 60 s), so it shows that AUTO is still at work.
+- AUTO: a search that has stopped is started again after 2 s (SEARCH STOPPED shows it meanwhile). Leaving AUTO no
+  longer stops the search with a separate command, which could leave it suspended.
+- DM-36: AUTO as on the DM-32UV, with the orange frame and the hang time.
+- DM-36: M17, YSF and P25 receive and transmit with a wider RF filter (0x3028, after RadioFoundry #1825): M17 was heard
+  for its LSF and lost right after. M17 receive on the DM-36 still does not sound clean.
+- The manual says that AUTO does not work every time and that finding a mode can take 10 seconds or more.
+
 ## 0.13.3 (DM-32UV)
 
 - AUTO, the side menu's first row: listens on one frequency for DMR, P25, NXDN, YSF, M17, D-STAR and FM in turn and

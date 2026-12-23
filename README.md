@@ -8,7 +8,7 @@ frequency, talk. By OE4JHW.
 Also for the **Radioddity DB25-D PRO** (EasyDV 0.3.1 for the DB25-D): the same modes and the same idea on its 160x128
 screen, worked with the knob. In the web flasher choose the radio at the left. See [docs/DB25D.md](docs/DB25D.md).
 
-And, as a test version, for the **Baofeng DM-36** (EasyDV 0.1.5 for the DM-36): the DM-32UV's EasyDV, with the channel
+And, as a test version, for the **Baofeng DM-36** (EasyDV 0.2.6 for the DM-36): the DM-32UV's EasyDV, with the channel
 knob where the DM-32UV has P1 / P2. It is installed with the web flasher (choose the DM-36 at the left) or with
 RadioFoundry's tools on the computer. See [docs/DM36.md](docs/DM36.md). **Testers wanted:** please try it on your DM-36 and report what works and what
 doesn't in the [issues](https://github.com/AlpineRadioWaves/EasyDV/issues).
@@ -87,12 +87,12 @@ NARROW; 2.5, 5, 6.25, 8.33, 10, 12.5, 20, 25, 50 and 100 kHz are the others. Rep
 6.25 kHz, are then a few presses away. It is the same setting as VFO STEP in the main menu. A stored channel has no
 STEP: there P1/P2 go through the zone.
 
-## AUTO: every mode on one frequency
+## AUTO: every digital mode on one frequency
 
 On a multimode repeater you never know which mode is on the air. AUTO, the side menu's first row, listens on the
-frequency the radio was on (or one typed in) for DMR, P25, NXDN, YSF, M17, D-STAR and FM in turn. A mode heard for
-1.5 s turns green in the side menu, and the radio goes to it with the frequency and shift; DMR with the color code and
-timeslot heard. A repeater keyed up for a moment does not count. Menu on AUTO opens its settings:
+frequency the radio was on (or one typed in) for DMR, P25, NXDN, YSF, M17 and D-STAR in turn. A mode heard for 1.5 s
+turns green in the side menu, and the radio goes to it with the frequency and shift; DMR with the color code and
+timeslot heard. While it is in that mode and will come back (HANG TIME), the AUTO row is framed in orange. A repeater keyed up for a moment does not count. Menu on AUTO opens its settings:
 
 | Setting | What it does |
 |---|---|
@@ -101,8 +101,9 @@ timeslot heard. A repeater keyed up for a moment does not count. Menu on AUTO op
 | HANG TIME | 10, 30 or 60 s, or STAY: how long the radio stays in that mode after the last reception or transmission before AUTO searches every mode again |
 
 AUTO does not transmit. The bottom of the page shows the mode it tries and whether that mode's decoder has a sync.
-**It can find a mode, but it may not:** that depends on reception and signal strength. A round through every mode takes
-a few seconds, and FM is taken only after two rounds without a digital signal.
+**AUTO does not work 100 % of the time.** It can find a mode, but it may not, and finding it can take a while: if a
+transmission is already running when AUTO listens for its mode, 10 seconds or more can pass before it is recognized.
+Whether and how fast it works depends on reception and signal strength. FM is not one of them: a carrier that no decoder takes could as well be an interferer.
 
 ![AUTO: listening, YSF heard, its settings, CONFIRM FIRST](docs/auto.png)
 

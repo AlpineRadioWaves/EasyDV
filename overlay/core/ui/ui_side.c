@@ -55,6 +55,7 @@
 #define NAV_AUTO	(SIDE_AUT ? SIDE_MODES : 0xFEu)
 #define AUT_HEAR_MS	1500u	// a mode heard this long is a transmission, not a repeater keyed up for a moment
 #define AUT_ASK_MS	30000u	// ASK: the question goes when nobody answers
+#define AUT_RESTART_MS	2000u	// AUTO's search stopped this long: started again
 #define WANT_RETRY_MS	1200u	// a mode asked of the radio and not there yet: asked again after this long ...
 #define WANT_TRIES	3u	// ... this often
 enum { NAV_CHAN = NAV_MODES, NAV_ZONES, NAV_SETUP, NAV_COUNT };
@@ -172,6 +173,7 @@ static struct {
 	uint32_t aut_ask_ms;
 	uint8_t aut_went;	// SWITCH: the menu row it went to, NONE none: back to AUT when it is quiet there
 	uint32_t aut_quiet;	// the last time something was heard or sent there
+	uint32_t aut_off_ms;	// since when AUTO's search has not run (1 + the time), 0 it runs
 #endif
 	uint8_t want, want_tries;	// a mode asked of the radio (enter_vfo), NONE none: asked again until it is there
 	uint32_t want_ms;
@@ -1172,12 +1174,8 @@ static void enter_vfo(const radio_view_t *v, uint8_t variant)
 		radio_req_vfo_set(rx);
 	} else if (v->bcast)
 		radio_req_vfo_set(rx);	// ends the broadcast radio: the VFO's own settings are back before the mode
-#if SIDE_AUT
-	// Out of AUTO: its search stops first, with the monitor session's own command (it always gets through); the mode
-	// that follows then finds the radio on its VFO again
-	if (mode != RADIO_MODE_AUTO && aut_on(v))
-		radio_req_monitor_scan(RADIO_MONITOR_STOP);
-#endif
+	// Out of AUTO: the mode request is the search's way out (radio_auto_navigation); a separate stop would leave it
+	// suspended if the mode were refused
 	if (!ui_svc_vfo_mode(mode, variant)) {
 		ui_toast("MODE NOT AVAILABLE");
 		return;
@@ -1919,6 +1917,19 @@ static void aut_go(const radio_view_t *v, uint8_t mc)
 static void aut_tick(const radio_view_t *v, uint32_t now)
 {
 	uint8_t heard = MC_UNKNOWN, n, variant;
+	// On AUTO with its search stopped (the radio core suspends it on a stop that a refused mode change left behind):
+	// asking for AUTO again starts it (RREQ_MODE clears the suspension even when the mode is already AUTO)
+	if (sd.nav == NAV_AUTO && v->vfo && v->ch.mode == RADIO_MODE_AUTO && v->monitor_scan.state == MC_OFF &&
+	    !sd.pending && sd.want == NONE && v->state != RS_TX && !radio_page(v)) {
+		if (sd.aut_off_ms == 0) {
+			sd.aut_off_ms = now | 1u;
+		} else if (now - sd.aut_off_ms >= AUT_RESTART_MS) {
+			ui_svc_mode(RADIO_MODE_AUTO);
+			sd.aut_off_ms = now | 1u;
+		}
+	} else {
+		sd.aut_off_ms = 0;
+	}
 	if (aut_on(v) && v->monitor_scan.state == MC_HELD && aut_target(v->monitor_scan.mode, &n, &variant))
 		heard = v->monitor_scan.mode;
 	if (heard != sd.aut_heard) {
@@ -3415,6 +3426,13 @@ static void draw_menu(const radio_view_t *v, int y, int h)
 		gfx_fill(0, ry, SIDE_W, rh - 1, rx ? C_GRN : sel ? C_OR : on ? C_AM : C_PN);
 		gfx_text(f, 3, mid(ry, rh - 1, f), v->am && i == mode_nav(RADIO_MODE_FM) ? "AM" : menu_name[i],
 			 rx || sel ? C_BK : on ? C_OR : C_WH);
+#if SIDE_AUT
+		// AUTO went to the mode heard and comes back when it is quiet there (HANG TIME): it is still at work
+		if (i == NAV_AUTO && sd.aut_went != NONE && !sel) {
+			gfx_rect(0, ry, SIDE_W, rh - 1, C_OR);
+			gfx_rect(1, ry + 1, SIDE_W - 2, rh - 3, C_OR);
+		}
+#endif
 	}
 }
 
@@ -3606,7 +3624,10 @@ static void draw_aut_wait(const radio_view_t *v, int y)
 	sbuf_t b;
 	bool sync = false;
 	sb_init(&b, t, sizeof t);
-	if (v->monitor_scan.state == MC_LISTEN || v->monitor_scan.state == MC_SETTLE || v->ch.kind != CODEPLUG_KIND_AUTO) {
+	if (v->monitor_scan.state == MC_OFF) {
+		sb_str(&b, "SEARCH STOPPED");
+	} else if (v->monitor_scan.state == MC_LISTEN || v->monitor_scan.state == MC_SETTLE ||
+		   v->ch.kind != CODEPLUG_KIND_AUTO) {
 		sb_str(&b, "WAITING FOR A SIGNAL");
 	} else {
 		sb_str(&b, "TRYING ");
@@ -3658,6 +3679,26 @@ static void draw_heard(const radio_view_t *v, int y)
 		gfx_text(f, BOX_X + 4, y + f->h, fit, C_WH);
 		return;
 	}
+#if CONFIG_M17
+	// Codec 2 is computed by the CPU: when it can't keep up, the radio core turns voice off (RADIO_M17_SLOW). The
+	// longest decode and encode of a 20 ms block, the budget 18 ms
+	if (v->ch.mode == RADIO_MODE_M17 && (v->m17.flags & RADIO_M17_SLOW) != 0) {
+		sbuf_t b;
+		gfx_text(f, BOX_X + 4, y, "CODEC 2 TOO SLOW", C_RED);
+		sb_init(&b, t, sizeof t);
+		sb_str(&b, "DEC ");
+		sb_u32(&b, v->m17.dec_t10 / 10u, 1);
+		sb_chr(&b, '.');
+		sb_u32(&b, v->m17.dec_t10 % 10u, 1);
+		sb_str(&b, " ENC ");
+		sb_u32(&b, v->m17.enc_t10 / 10u, 1);
+		sb_chr(&b, '.');
+		sb_u32(&b, v->m17.enc_t10 % 10u, 1);
+		sb_str(&b, " MS");
+		gfx_text(f, BOX_X + 4, y + f->h, t, C_WH);
+		return;
+	}
+#endif
 	if (v->ch.mode == RADIO_MODE_FM) {
 		sbuf_t b;
 		gfx_text(f, BOX_X + 4, y, v->monitor ? "SQUELCH OPEN" : "SIGNAL", C_GR);

@@ -10456,10 +10456,17 @@ static void replay_request(radio_sm_t *sm, int32_t cmd, uint32_t now_ms)
 #define MONITOR_SETTLE_MS	25u
 #define MONITOR_DWELL_MS	75u
 #define MONITOR_ANALOG_MS	150u
-// EasyDV's AUTO (the side menu's AUT) also finds FM: a signal no digital probe decoded, in two rounds in a row, and
-// no DMR bursts in them. A digital signal that a probe misses once is not taken for FM that way
-#define AUTO_FM		CONFIG_SIDE_MENU
+// EasyDV's AUTO could also take FM: a signal no digital probe decoded, in two rounds in a row, and no DMR bursts in
+// them. Off: a strong interferer looks just the same (a carrier nothing decodes), and AUTO went to FM on one. AUTO is
+// for the digital modes only, as the radio core's own
+#define AUTO_FM		0
 #define AUTO_FM_ROUNDS	2u
+// DMR bursts with a sync in one round that make it DMR, not FM: an idle repeater sends one every 30 ms, FM speech
+// gives the decoder a false one now and then
+#define AUTO_DMR_SYNCS	6u
+// ... and a signal this strong counts for FM too, without the receiver's quiet carrier (st->carrier or its noise
+// under the squelch), which a weak FM signal doesn't give: a carrier no digital decoder takes is FM
+#define AUTO_FM_RSSI_DBM	(-115)
 // ... and takes a decoder that holds its mode's sync this long for that mode, as the monitor scan does for P25. The
 // caller's name or ID comes later: D-STAR's from the slow data, M17's from the LICH, NXDN's from the SACCH, P25's from
 // LDU1. A probe is shorter than that on a late entry, so AUTO found these modes only now and then
@@ -10829,7 +10836,7 @@ static void auto_t3_poll(radio_sm_t *sm, uint32_t now)
 static bool monitor_control_burst(const dmr_burst_t *b, uint32_t now_ms, void *ctx)
 {
 	radio_sm_t *owner = ctx;
-	if (b->sync != DMR_SYNC_NONE)
+	if (b->sync != DMR_SYNC_NONE && owner->auto_dmr_syncs < 255u && ++owner->auto_dmr_syncs >= AUTO_DMR_SYNCS)
 		owner->auto_dmr_busy = true;	// DMR on air, idle bursts too: whatever else it is, not FM
 	if (owner->view.monitor_scan.auto_digital && b->kind == DMR_BURST_VOICE_LC_HEADER &&
 	    b->sync != DMR_SYNC_NONE) {
@@ -10962,6 +10969,7 @@ static bool monitor_tune_rx(void *ctx, uint32_t hz, uint32_t generation)
 	sm->view.monitor_scan.rssi_dbm = -160;
 	sm->monitor_hold_clear_ms = 0;
 	sm->auto_dmr_busy = false;	// a new round of probes
+	sm->auto_dmr_syncs = 0;
 	if (sm->monitor_scan_visit) {
 		// VFO/zone scan already settled this frequency and detected RF.
 		sm->monitor_probe = 0;
@@ -11351,7 +11359,8 @@ static uint8_t monitor_evidence(radio_sm_t *sm, const radio_status_t *st, uint32
 	case MC_FM:
 		// Sustained RF and a quiet discriminator indicate an analog candidate.
 		if (st->rssi_dbm < 0 && st->rssi_dbm >= sm->monitor_session.scan.cfg.threshold &&
-		    (st->carrier || st->noise < RADIO_SQL_OPEN_L1 - 12)) {
+		    (st->carrier || st->noise < RADIO_SQL_OPEN_L1 - 12 ||
+		     (AUTO_FM && out->auto_digital && st->rssi_dbm >= AUTO_FM_RSSI_DBM))) {
 			if (sm->monitor_fm_polls < 8u)
 				sm->monitor_fm_polls++;
 			if (sm->monitor_fm_polls >= 8u) {

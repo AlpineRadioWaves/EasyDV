@@ -358,7 +358,7 @@ typedef struct {
 	bool monitor_saved_vfo, monitor_saved_open;
 	// AUTO hears FM too (AUTO_FM): rounds in a row that ended on an FM signal, this round's FM probe saw one, the
 	// round's DMR probe saw DMR bursts (an idle repeater: a carrier that is not FM)
-	uint8_t auto_fm_rounds;
+	uint8_t auto_fm_rounds, auto_dmr_syncs;
 	bool auto_fm_seen, auto_dmr_busy;
 	uint32_t auto_lock_ms;
 	uint32_t auto_quiet_ms;	// AUTO_FM: since when the air has been quiet between rounds (1 + the time), 0 not	// AUTO_LOCK: since when this probe's decoder has its mode's sync (1 + the time), 0 not

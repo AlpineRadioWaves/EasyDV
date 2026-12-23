@@ -3924,6 +3924,15 @@ static bool check(const char *kv, char *err, size_t len)
 		snprintf(got, sizeof got, "%s", mark == (key[0] == 'm') ? want : mark ? "a mark next to it" : "nothing next to it");
 	}
 #if CONFIG_SIDE_MENU
+	else if (strcmp(key, "framed") == 0 || strcmp(key, "unframed") == 0) {
+		// a side menu row whose text is exactly the value, framed in the accent color (or not)
+		bool framed = false;
+		for (int i = 0; i < live_n; i++)
+			if (strcmp(live[i].s, want) == 0 && gfx_get_pixel(0, live[i].y0) == side_colors->accent &&
+			    gfx_get_pixel(2, live[i].y0) != side_colors->accent)
+				framed = true;
+		snprintf(got, sizeof got, "%s", framed == (key[0] == 'f') ? want : framed ? "framed" : "not framed");
+	}
 	else if (strcmp(key, "green") == 0) {	// a text that is exactly the value, on the theme's green (the side menu's RX)
 		snprintf(got, sizeof got, "not on green");
 		for (int i = 0; i < live_n; i++)
@@ -4480,6 +4489,12 @@ static bool run_token(char *t, char *err, size_t len)
 			return true;
 		}
 		return false;
+	}
+	if (strcmp(t, "autostop") == 0) {	// the radio core's search stops (suspended), the radio stays on AUTO
+		radio_req_monitor_scan(RADIO_MONITOR_STOP);
+		changed();
+		advance(100);
+		return true;
 	}
 	if (strcmp(t, "autoend") == 0) {
 		if (!view.monitor_scan.auto_digital)

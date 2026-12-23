@@ -322,6 +322,12 @@ static const struct { const char *name, *script; } flows[] = {
 	  "expect:mode=auto wait:1500 expect:mode=dmr expect:shows=DMR_VFO_A" },
 	{ "AUTO: a radio that never follows: the menu says so", "menu- wait:600 dropmodes:9 menu+ ok wait:6000 "
 	  "expect:mode=auto expect:toast=MODE_CHANGE_FAILED" },
+	{ "AUTO: a search that stopped is started again", "menu- wait:600 autostop wait:300 expect:shows=SEARCH_STOPPED "
+	  "wait:2500 expect:mode=auto expect:shows=WAITING_FOR_A_SIGNAL autohear:p25 wait:300 expect:shows=HEARING_P25" },
+	{ "AUTO: framed in orange while it is still at work in the mode it went to", "menu- wait:600 autohear:dmr wait:2000 "
+	  "expect:mode=dmr expect:framed=AUTO" },
+	{ "AUTO: not framed when it stays (HANG TIME STAY)", "menu- wait:600 ok down down ok ok back autohear:dmr wait:2000 "
+	  "expect:mode=dmr expect:unframed=AUTO" },
 	{ "AUTO: the mode received is green in the menu", "menu- wait:600 autohear:ysf wait:300 expect:green=YSF" },
 	{ "AUTO: DMR with the color code and timeslot heard", "menu- wait:600 autohear:dmr wait:2000 expect:mode=dmr "
 	  "expect:shows=COLOR_CODE expect:shows=TS_2" },
@@ -329,14 +335,14 @@ static const struct { const char *name, *script; } flows[] = {
 	  "expect:nomarkbefore=CONFIRM_FIRST expect:shows=HANG_TIME:_30_S down ok expect:markbefore=CONFIRM_FIRST "
 	  "expect:nomarkbefore=AUTO_SWITCH back autohear:ysf wait:2000 expect:mode=ysf expect:shows=YSF_HEARD_-_SWITCH? "
 	  "expect:shows=SWITCH_TO_YSF expect:shows=STAY_IN_AUTO ok wait:900 expect:shows=YSF_VFO_A wait:16000 expect:mode=ysf" },
-	{ "AUTO: ASK, stay in AUTO", "menu- wait:600 ok down ok back autohear:fm wait:2000 expect:shows=FM_HEARD_-_SWITCH? down ok "
-	  "wait:900 expect:shows=AUTO_VFO_A expect:hides=SWITCH_TO_FM" },
+	{ "AUTO: ASK, stay in AUTO", "menu- wait:600 ok down ok back autohear:p25 wait:2000 expect:shows=P25_HEARD_-_SWITCH? down ok "
+	  "wait:900 expect:shows=AUTO_VFO_A expect:hides=SWITCH_TO_P25" },
 	{ "AUTO: HANG TIME STAY stays in the mode it went to", "menu- wait:600 ok down down ok ok expect:shows=HANG_TIME:_STAY back "
 	  "autohear:nxdn wait:2000 expect:mode=nxdn wait:70000 expect:mode=nxdn" },
 	{ "AUTO: HANG TIME 10 S", "menu- wait:600 ok down down ok ok ok expect:shows=HANG_TIME:_10_S back "
 	  "autohear:dstar wait:2000 expect:mode=dstar wait:11000 expect:mode=auto" },
 	{ "AUTO: a frequency typed, its shift kept for the mode it goes to", "menu- wait:600 4 3 8 9 5 ok wait:900 "
-	  "expect:freq=438950000 expect:shows=TX_431.35000 autohear:fm wait:2000 expect:mode=fm expect:txfreq=431350000" },
+	  "expect:freq=438950000 expect:shows=TX_431.35000 autohear:dmr wait:2000 expect:mode=dmr expect:txfreq=431350000" },
 	{ "DSTAR, without the hyphen", "menu+ wait:600 expect:shows=DSTAR_VFO" },
 	{ "channels and zones", "menu- menu- menu- expect:shows=LOCAL_REPEATERS down ok wait:900 expect:zone=1 "
 	  "down ok wait:900 expect:pos=2 expect:mode=fm expect:vfo=0" },
