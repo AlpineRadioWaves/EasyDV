@@ -1167,7 +1167,8 @@ static void settle(const radio_view_t *v)
 		enter_vfo(v, VFO_VARIANT_DEFAULT);
 }
 
-// The VFO in the side menu's mode, on the frequencies that mode had last. AUT listens where the radio is
+// The VFO in the side menu's mode: from the VFO on its frequency, else on the frequencies that mode had last. AUT
+// listens where the radio is
 static void enter_vfo(const radio_view_t *v, uint8_t variant)
 {
 	uint8_t mode = nav_mode[sd.nav];
@@ -1175,6 +1176,14 @@ static void enter_vfo(const radio_view_t *v, uint8_t variant)
 	if (sd.nav == NAV_AUTO && !radio_page(v)) {
 		rx = v->ch.rx_hz;
 		tx = radio_tx_frequency(v) != 0 ? radio_tx_frequency(v) : (uint32_t)((int32_t)rx + auto_shift(rx) * 1000);
+		sd.rx[sd.nav] = rx;
+		sd.tx[sd.nav] = tx;
+	} else if (v->vfo && !radio_page(v) && !v->bcast && !sd.air && v->ch.rx_hz != 0 && radio_nav(v) != NAV_AUTO &&
+		   (mode == RADIO_MODE_FM || board_in_band(v->ch.rx_hz, true))) {
+		// In the VFO a new mode stays on the frequency and its shift. From a channel, the FM radio, the air band, a
+		// frequency it can't send on or AUTO (aut_go set where it goes) it is on the frequency it had last
+		rx = v->ch.rx_hz;
+		tx = radio_tx_frequency(v) != 0 ? radio_tx_frequency(v) : rx;
 		sd.rx[sd.nav] = rx;
 		sd.tx[sd.nav] = tx;
 	}

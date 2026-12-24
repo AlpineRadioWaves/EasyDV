@@ -255,6 +255,7 @@ void radio_settings_default(radio_settings_t *s)
 	s->scan_dwell_ms = RADIO_SCAN_DWELL_MS;
 	s->zone_scan_dwell_ms = RADIO_ZONE_SCAN_DWELL_MS;
 	s->dual_delay_ms = RADIO_DUAL_DELAY_MS;
+	s->rds_alerts = RADIO_RDS_NOTIFY;
 	s->beep_level = 50;
 	s->key_beep = true;
 	s->talk_permit = true;
@@ -534,7 +535,11 @@ bool radio_view_wakes(const radio_view_t *v)
 		return true;		// PTT held: the screen says why
 	case RS_RX:
 		if (v->bcast) {
+#if CONFIG_BCAST_FM
+			return v->rds_alert == RDS_ALERT_ALARM;
+#else
 			return false;	// a broadcast program plays on: not something new to look at
+#endif
 		}
 #if CONFIG_DMR
 		if (v->ch.mode == RADIO_MODE_DMR) {
@@ -915,6 +920,8 @@ static void outputs(radio_sm_t *sm)
 #if CONFIG_BCAST_FM
 	bcast = sm->view.bcast;
 	bool bcast_play = bcast && !tx && bcast_listening(sm);
+	if (radio_rds_quiet(&sm->rds))
+		bcast_play = open = false;	// another station's traffic news, or ours elsewhere: silent until it is found
 	if (sm->bcast_on && sm->bcast_audio_out != (int8_t)((open || bcast_play) && bcast)) {
 		sm->bcast_audio_out = (int8_t)((open || bcast_play) && bcast);
 		board.bcast->audio((open || bcast_play) && bcast);
@@ -938,7 +945,10 @@ static void outputs(radio_sm_t *sm)
 	if (bcast) {
 		green = false;	// a broadcast station playing isn't a call: the LED stays dark (after dual watch's use above)
 	}
-	if (!fm && !tx && !bcast && !sm->hotspot && sm->view.state == RS_IDLE &&
+	// NXDN control bursts alone must not toggle the voice LED. Played
+	// calls still light it above, including on conventional channels.
+	if (!fm && !tx && !bcast && !sm->hotspot && sm->view.ch.mode != RADIO_MODE_NXDN &&
+	    sm->view.state == RS_IDLE &&
 	    sm->view.rssi_dbm < 0 && sm->view.rssi_dbm >= -110 && sm->view.noise < RADIO_SQL_OPEN_L1 - 12)
 		green = true;
 	led_signals(sm, &red, &green);
@@ -1012,6 +1022,9 @@ static void bcast_power(radio_sm_t *sm, bool on)
 // tuned; view.bcast_fault says it didn't answer. Never in hotspot mode, where the host link owns the radio
 static void bcast_tune(radio_sm_t *sm)
 {
+	radio_rds_reset(&sm->rds);
+	sm->view.rds_alert = RDS_ALERT_NONE;
+	sm->view.rds_alert_khz = sm->view.rds_af_khz = 0;
 	bool oirt = sm->view.vfo && (sm->oirt_mask & (1u << sm->view.vfo_index)) &&
 		    radio_oirt_available(&board, sm->view.ch.rx_hz) && sm->view.ch.mode == RADIO_MODE_FM;
 	sm->view.bcast = !sm->view.am && !sm->hotspot && (oirt || radio_bcast_channel(&sm->view.ch));
@@ -1027,14 +1040,71 @@ static void bcast_tune(radio_sm_t *sm)
 	sm->view.bcast_fault = !sm->bcast_on || !board.bcast->tune(radio_bcast_khz(sm->view.ch.rx_hz));
 }
 
+// Traffic news and alarms (radio_rds.h): shown with a tone, and a visit to the station that has them. view.ch stays on
+// ours: tuning anywhere (bcast_tune) ends the visit
+static void bcast_rds(radio_sm_t *sm, const bcast_status_t *bs, uint32_t now_ms)
+{
+	static const bcast_rds_t none;
+	uint32_t home = radio_bcast_khz(sm->view.ch.rx_hz);
+	radio_rds_in_t in = { .mode = sm->set.rds_alerts, .may_switch = bcast_listening(sm) && !sm->ptt, .home_khz = home,
+		.pi = bs != NULL ? bs->pi : 0, .rds = bs != NULL ? bs->rds : NULL,
+		.af = sm->set.rds_af && board.bcast->peek != NULL, .khz = bs != NULL ? bs->khz : 0,
+		.level = bs != NULL ? bs->rssi : 0 };
+	uint32_t khz = radio_rds_step(&sm->rds, &in, now_ms);
+	if (khz != 0 && !board.bcast->tune(khz)) {
+		khz = radio_rds_leave(&sm->rds, home, now_ms);
+		if (khz != 0) {
+			board.bcast->tune(khz);
+		}
+	}
+	if (sm->rds.look_khz != 0 || sm->rds.look_back) {
+		(void)board.bcast->peek(sm->rds.look_khz);	// refused: radio_rds.c's time-outs end the look
+		sm->rds.look_khz = 0;
+		sm->rds.look_back = false;
+	}
+	if (radio_rds_looking(&sm->rds)) {
+		return;		// what is known of our station stays on the screen
+	}
+	const bcast_rds_t *d = in.pi != 0 && in.rds != NULL ? in.rds : &none;
+	radio_view_t *v = &sm->view;
+	const char *on_ps = sm->rds.alert == RDS_ALERT_OTHER ? d->on_ps : "";
+	if (v->rds_af_khz == sm->rds.af_khz && v->rds_pty_names == sm->set.rds_pty && !strcmp(v->rds_alert_ps, on_ps) &&
+	    v->rds_alert == sm->rds.alert && v->rds_alert_khz == sm->rds.alert_khz && v->rds_pty == d->pty &&
+	    v->rds_tp == d->tp && v->rds_eon == d->eon && v->rds_tmc == d->tmc) {
+		return;
+	}
+	// One tone an announcement: not again when its RDS drops out for a moment, nor when a visit finds it
+	bool fresh = sm->rds_beep_ms == 0 || now_ms - sm->rds_beep_ms >= RADIO_RDS_AGAIN_MS;
+	if (sm->rds.alert != RDS_ALERT_NONE && v->rds_alert != sm->rds.alert &&
+	    (sm->rds.alert == RDS_ALERT_ALARM || (v->rds_alert == RDS_ALERT_NONE && fresh))) {
+		beep(sm, sm->rds.alert == RDS_ALERT_ALARM ? BEEP_EMERGENCY : BEEP_MESSAGE);
+		sm->rds_beep_ms = now_ms | 1u;
+	}
+	v->rds_alert = sm->rds.alert;
+	v->rds_alert_khz = sm->rds.alert_khz;
+	v->rds_pty = d->pty;
+	v->rds_tp = d->tp;
+	v->rds_eon = d->eon;
+	v->rds_tmc = d->tmc;
+	memcpy(v->rds_alert_ps, on_ps, strlen(on_ps) + 1);
+	v->rds_af_khz = sm->rds.af_khz;
+	v->rds_pty_names = sm->set.rds_pty;
+	changed(sm);
+}
+
 // The squelch and the meter on the broadcast receiver's signal strength; its volume follows the radio's
-static void bcast_status(radio_sm_t *sm, radio_status_t *st)
+static void bcast_status(radio_sm_t *sm, radio_status_t *st, uint32_t now_ms)
 {
 	bcast_status_t bs = { 0 };
 	bool got = sm->bcast_on && board.bcast->status(&bs) && !bs.tuning &&
-		   bs.khz == radio_bcast_khz(sm->view.ch.rx_hz);
+		   bs.khz == radio_rds_khz(&sm->rds, radio_bcast_khz(sm->view.ch.rx_hz));
 	uint8_t rssi = got ? bs.rssi : 0;
-	sm->view.bcast_khz = got ? bs.khz : 0;
+	if (!radio_rds_looking(&sm->rds))
+		sm->view.bcast_khz = got ? bs.khz : 0;
+	if (radio_rds_level_held(&sm->rds))
+		rssi = sm->rds_level;	// our station's, not the other frequency's
+	else
+		sm->rds_level = rssi;
 	if (got && !bs.pi && sm->view.rds_pi) {
 		sm->view.rds_pi = 0;
 		sm->view.rds_ps[0] = sm->view.rds_text[0] = 0;
@@ -1049,6 +1119,8 @@ static void bcast_status(radio_sm_t *sm, radio_status_t *st)
 			changed(sm);
 		}
 	}
+	if (sm->bcast_on)
+		bcast_rds(sm, got ? &bs : NULL, now_ms);
 	st->rssi_dbm = (int16_t)(rssi + RADIO_BCAST_DBUV_DBM);
 	st->noise = radio_bcast_noise(rssi);
 	st->carrier = false;
@@ -1561,6 +1633,10 @@ static bool bcast_key_band(const radio_sm_t *sm, uint32_t hz)
 // simplex
 static void vfo_set_hz(radio_sm_t *sm, uint32_t hz)
 {
+#if CONFIG_MONITOR_SCAN
+	if (hz != sm->vfo_ch.rx_hz)
+		sm->auto_suspended = false;
+#endif
 #if CONFIG_KEY_ASSIGN && CONFIG_BCAST_FM && CONFIG_VFO_FM
 	if (sm->bcast_key.active && sm->bcast_key.idx == sm->vfo_idx && !bcast_key_band(sm, hz)) {
 		// A deliberate tune outside broadcast ends the shortcut and starts from the original VFO.
@@ -1849,7 +1925,7 @@ static void vfo_step(radio_sm_t *sm, int dir, uint32_t now_ms)
 #endif
 #if CONFIG_BCAST_FM
 	if (sm->view.bcast) {
-		hz = radio_bcast_step(sm->view.ch.rx_hz, dir, sm->set.bcast_step);	// 200 kHz lands on the odd tenths
+		hz = radio_bcast_step(sm->rds.af_khz != 0 ? sm->rds.af_khz * 1000u : sm->view.ch.rx_hz, dir, sm->set.bcast_step);	// 200 kHz lands on the odd tenths
 	}
 #endif
 	uint32_t next;
@@ -7277,6 +7353,8 @@ static void dtmf_cancel(radio_sm_t *sm, uint32_t now_ms)
 		dtmf_end(sm, now_ms);
 	}
 	sm->dtmf_count = 0;
+	sm->dtmf_previous = 0;
+	sm->dtmf_next_held = false;
 #if CONFIG_DTMF_MEMORY
 	sm->dtmf_code[0] = 0;
 	sm->dtmf_pos = 0;
@@ -7331,6 +7409,8 @@ static void dtmf_poll(radio_sm_t *sm, uint32_t now_ms)
 static void dtmf_key(radio_sm_t *sm, char digit, bool down, uint32_t now_ms)
 {
 	if (!down) {
+		if (sm->dtmf_previous == digit)
+			sm->dtmf_previous = 0;
 		if (sm->view.dtmf == digit) {
 			sm->dtmf_held = false;
 		}
@@ -7346,13 +7426,16 @@ static void dtmf_key(radio_sm_t *sm, char digit, bool down, uint32_t now_ms)
 		return;
 	}
 	activity(sm, now_ms);
-	if (sm->view.dtmf == digit && sm->dtmf_held) {
-		return;		// the same key again (a repeated edge)
-	}
-	// Keep released taps in order. A second key still down in the pending
-	// queue is a chord, not another completed tap.
-	if ((sm->dtmf_count && sm->dtmf_next_held) || sm->dtmf_count == sizeof sm->dtmf_queue)
+	// The next DOWN can precede the previous UP by a keypad scan, even
+	// during the repeater lead and inter-digit gap. Allow two held keys
+	// consistently, ignoring repeated edges and a third simultaneous key.
+	char held = sm->dtmf_count ? (sm->dtmf_next_held ? sm->dtmf_queue[sm->dtmf_count - 1] : 0)
+	                          : (sm->dtmf_held ? sm->view.dtmf : 0);
+	if (digit == held || digit == sm->dtmf_previous || (held && sm->dtmf_previous) ||
+	    sm->dtmf_count == sizeof sm->dtmf_queue)
 		return;
+	if (held)
+		sm->dtmf_previous = held;
 	sm->dtmf_held = false;
 	sm->dtmf_queue[sm->dtmf_count++] = digit;
 	sm->dtmf_next_held = true;
@@ -9667,6 +9750,12 @@ static void clamp_settings(radio_settings_t *s)
 	if (s->bcast_step > RADIO_BCAST_STEP_100) {
 		s->bcast_step = RADIO_BCAST_STEP_200_ODD;
 	}
+	if (s->rds_pty >= RADIO_PTY_COUNT) {
+		s->rds_pty = RADIO_PTY_RDS;
+	}
+	if (s->rds_alerts >= RADIO_RDS_COUNT) {
+		s->rds_alerts = RADIO_RDS_NOTIFY;
+	}
 	if (s->airband_step > RADIO_AIRBAND_STEP_833) {
 		s->airband_step = RADIO_AIRBAND_STEP_25K;
 	}
@@ -9739,10 +9828,17 @@ static void settings_to_radio(const settings_t *st, radio_settings_t *s)
 		s->dual_delay_ms = (uint16_t)((st->rs_dual_delay - 1u) * 100u);
 		clamp_settings(s);
 	}
-	if (st->rs_bcast_step != 0) {
-		s->bcast_step = (uint8_t)(st->rs_bcast_step - 1u);
+	if ((st->rs_bcast_step & 3u) != 0) {
+		s->bcast_step = (uint8_t)((st->rs_bcast_step & 3u) - 1u);
 		clamp_settings(s);
 	}
+	if ((st->rs_bcast_step >> 2 & 7u) != 0) {
+		s->rds_alerts = (uint8_t)((st->rs_bcast_step >> 2 & 7u) - 1u);
+		clamp_settings(s);
+	}
+	s->rds_af = (st->rs_bcast_step & 0x20u) != 0;
+	s->rds_pty = st->rs_bcast_step >> 6;
+	clamp_settings(s);
 	if (st->rs_airband_step != 0) {
 		s->airband_step = (uint8_t)(st->rs_airband_step - 1u);
 		clamp_settings(s);
@@ -9827,7 +9923,8 @@ static void radio_to_settings(const radio_settings_t *s, uint32_t now_ms)
 	st->rs_backlight_off_s = s->backlight_off_s;
 	st->rs_reply_s = s->reply_s;
 	st->rs_dual_delay = (uint8_t)(s->dual_delay_ms / 100u + 1u);
-	st->rs_bcast_step = (uint8_t)(s->bcast_step + 1u);
+	st->rs_bcast_step = (uint8_t)((s->bcast_step + 1u) | (s->rds_alerts + 1u) << 2 | (s->rds_af ? 0x20u : 0u) |
+				      (unsigned)s->rds_pty << 6);
 	st->rs_airband_step = (uint8_t)(s->airband_step + 1u);
 	settings_set_tones_off(st, s->tones_off);
 	st->rs_stored = 1;
@@ -11465,7 +11562,7 @@ static void monitor_tick(radio_sm_t *sm, uint32_t now_ms)
 	radio_status_t st = { 0 };
 #if CONFIG_BCAST_FM
 	if (sm->view.bcast) {
-		bcast_status(sm, &st);
+		bcast_status(sm, &st, now_ms);
 		if (!sm->view.bcast_fault && sm->view.bcast_khz == 0 &&
 		    now_ms - sm->monitor_probe_ms < RADIO_BCAST_SCAN_TUNE_MS)
 			return;
@@ -11622,6 +11719,11 @@ static void cw_receive_stop(radio_sm_t *sm)
 {
 	if (sm->cw_capture) {
 		sm->cw_capture = false;
+		if (sm->data_rx) {
+			sm->data_rx = NULL;
+			sm->view.cw.data_mode = 0;
+			sm->view.cw.text[0] = 0;
+		}
 		board.afsk->rx_stop();
 	}
 	sm->view.cw.active = false;
@@ -11632,25 +11734,159 @@ static void cw_receive_reset(radio_sm_t *sm)
 {
 	cw_rx_init(&sm->cw_envelope, sm->view.cw.wpm, CW_ENVELOPE_DBM);
 	cw_audio_init(&sm->cw_detector);
+	if (sm->data_rx)
+		ais_reset(sm->data_rx);
 	sm->cw_sample_ms = 0;
 	sm->view.cw.evidence = false;
 }
 
-static bool cw_tool_available(const radio_sm_t *sm)
+static bool cw_channel_ok(const radio_sm_t *sm, unsigned mode)
 {
+	if (mode && (dual_running(sm) || sm->view.am_unavailable || sm->power_off_req ||
+	    sm->view.am))
+		return false;
+#if CONFIG_TONE_SCAN
+	if (mode && tone_scan_active(sm))
+		return false;
+#endif
 #if CONFIG_MONITOR_SCAN
 	if (sm->monitor_session.owns_rx)
 		return false;
 #endif
 	if (sm->standby || sm->hotspot || BENCH_HELD(sm) || sm->ptt || sm->view.scan ||
-	    sm->view.bcast || sm->view.am || sm->view.ch.mode != RADIO_MODE_FM ||
-	    (sm->view.ch.bw != RADIO_BW_12K5 && sm->view.ch.bw != RADIO_BW_25K) ||
+	    sm->view.bcast || (!mode && sm->view.am) || sm->view.ch.mode != RADIO_MODE_FM ||
+	    (!mode && sm->view.ch.bw != RADIO_BW_12K5 && sm->view.ch.bw != RADIO_BW_25K) ||
 	    (sm->view.state != RS_IDLE && sm->view.state != RS_RX))
 		return false;
 #if CONFIG_APRS_AFSK
 	if (sm->aprs_phase != APRS_RF_OFF)
 		return false;
 #endif
+	return true;
+}
+
+static bool cw_tool_available(const radio_sm_t *sm)
+{
+	return cw_channel_ok(sm, 0);
+}
+
+static ais_station_t ais_kept[RADIO_AIS_KEPT];
+static volatile uint8_t ais_writes;
+static volatile bool ais_both;
+static uint32_t ais_tuned_ms;
+#define AIS_STAY_MS	10000u	// on each channel: a ship under way sends every 2 to 10 s, on one and the other in turn
+
+void radio_ais_both(bool on) { ais_both = on; }
+
+// A frame into its station's record; a new station takes a free one, or the one not heard for longest
+static __attribute__((noinline)) void ais_keep(const ais_rx_t *r, uint32_t now_ms)
+{
+	uint32_t mmsi = ais_mmsi(r->frame);
+	ais_station_t s, *to = &ais_kept[0];
+	if (mmsi == 0)
+		return;
+	for (unsigned i = 0; i < RADIO_AIS_KEPT; i++) {
+		ais_station_t *k = &ais_kept[i];
+		if (k->mmsi == mmsi) {
+			to = k;
+			break;
+		}
+		if (to->mmsi != 0 && (k->mmsi == 0 || now_ms - k->ms > now_ms - to->ms))
+			to = k;
+	}
+	if (to->mmsi == mmsi)
+		s = *to;
+	else
+		ais_new(&s, mmsi);
+	if (!ais_take(r->frame, r->len, &s))
+		return;
+	s.ms = now_ms;
+	*to = s;
+	__asm__ volatile ("" : : : "memory");
+	ais_writes++;
+}
+
+bool radio_ais_get(uint32_t mmsi, ais_station_t *out)
+{
+	uint8_t before;
+	bool found;
+	do {	// the radio task has the higher priority: a copy it broke into is made again
+		before = ais_writes;
+		found = false;
+		__asm__ volatile ("" : : : "memory");
+		for (unsigned i = 0; i < RADIO_AIS_KEPT && !found && mmsi != 0; i++) {
+			if (ais_kept[i].mmsi == mmsi) {
+				*out = ais_kept[i];
+				found = true;
+			}
+		}
+		__asm__ volatile ("" : : : "memory");
+	} while (before != ais_writes);
+	return found;
+}
+
+uint8_t radio_ais_list(uint32_t mmsi[RADIO_AIS_KEPT])
+{
+	uint8_t before, n;
+	do {
+		before = ais_writes;
+		n = 0;
+		__asm__ volatile ("" : : : "memory");
+		uint32_t seen = 0;	// the records already listed
+		for (;;) {
+			unsigned last = RADIO_AIS_KEPT;
+			for (unsigned i = 0; i < RADIO_AIS_KEPT; i++)
+				if (ais_kept[i].mmsi != 0 && !(seen & 1u << i) &&
+				    (last == RADIO_AIS_KEPT || (int32_t)(ais_kept[i].ms - ais_kept[last].ms) > 0))
+					last = i;
+			if (last == RADIO_AIS_KEPT)
+				break;
+			seen |= 1u << last;
+			mmsi[n++] = ais_kept[last].mmsi;
+		}
+		__asm__ volatile ("" : : : "memory");
+	} while (before != ais_writes);
+	return n;
+}
+
+static void ais_feed(radio_sm_t *sm, ais_rx_t *r, const int16_t *pcm, unsigned n, uint32_t now_ms)
+{
+	uint16_t good = r->good, bad = r->bad;
+	for (unsigned i = 0; i < n; i++)
+		if (ais_sample(r, pcm[i]))
+			ais_keep(r, now_ms);
+	if (r->good == good && r->bad == bad)
+		return;
+	sm->view.cw.data_ok += (uint16_t)(r->good - good);
+	sm->view.cw.data_bad += (uint16_t)(r->bad - bad);
+	changed(sm);
+}
+
+static bool capture_start(radio_sm_t *sm, unsigned mode)
+{
+	const hal_afsk_t *h = board.afsk;
+	if (!mode)
+		return h->rx_start();
+	if (!h->rx_data_start)
+		return false;
+#if RADIO_MDC_RX
+	// Same loan as MDC-1200. Both owners have stopped before this point.
+	_Static_assert(sizeof(ais_rx_t) <= sizeof(afsk_demod_t), "Data RX scratch size");
+	_Static_assert(_Alignof(ais_rx_t) <= _Alignof(afsk_demod_t), "Data RX alignment");
+	size_t size;
+	ais_rx_t *r = aprs_rx_scratch(&size);
+	if (!r || size < sizeof(*r))
+		return false;
+#else
+	static ais_rx_t standalone;
+	ais_rx_t *r = &standalone;
+#endif
+	if (!h->rx_data_start(AIS_RATE, true))
+		return false;
+	memset(r, 0, sizeof(*r));
+	sm->data_rx = r;
+	sm->view.cw.data_mode = (uint8_t)mode;
+	ais_reset(r);
 	return true;
 }
 
@@ -11712,7 +11948,7 @@ static void cw_tool_preview(radio_sm_t *sm, const char *text, uint8_t len)
 
 void radio_sm_cw_text(radio_sm_t *sm, const char *text, uint8_t len, uint32_t control)
 {
-	if (sm->view.cw.rf_tx)
+	if (sm->view.cw.rf_tx || sm->data_rx)
 		return;
 #if CONFIG_MONITOR_SCAN
 	if (sm->monitor_session.owns_rx)
@@ -11777,7 +12013,7 @@ static void cw_rf_begin(radio_sm_t *sm, const char *text, uint8_t len, uint32_t 
 
 void radio_sm_cw_send_text(radio_sm_t *sm, const char *text, uint8_t len, uint32_t control, uint32_t now_ms)
 {
-	if (sm->view.cw.rf_tx)
+	if (sm->view.cw.rf_tx || sm->data_rx)
 		return;
 	cw_tool_config(sm, control);
 	cw_rf_begin(sm, text, len, now_ms);
@@ -11785,6 +12021,10 @@ void radio_sm_cw_send_text(radio_sm_t *sm, const char *text, uint8_t len, uint32
 
 static void cw_tool_request(radio_sm_t *sm, uint32_t control, uint32_t now_ms)
 {
+	uint8_t action = (uint8_t)control;
+	unsigned mode = action == CW_RX_AIS ? RADIO_DATA_AIS : RADIO_DATA_OFF;
+	if (sm->data_rx && action != CW_CANCEL && action != CW_RX_STOP)
+		return;
 	if (sm->view.cw.rf_tx && (uint8_t)control != CW_CANCEL)
 		return;
 	cw_tool_config(sm, control);
@@ -11795,7 +12035,8 @@ static void cw_tool_request(radio_sm_t *sm, uint32_t control, uint32_t now_ms)
 		break;
 	case CW_RX_START:
 	case CW_RX_RF_START:
-		if (cw_tool_available(sm) && !sm->view.cw.preview && !sm->cw_audio_guard) {
+	case CW_RX_AIS:
+		if (cw_channel_ok(sm, mode) && !sm->view.cw.preview && !sm->cw_audio_guard) {
 			cw_receive_stop(sm);
 			sm->view.cw.key_armed = false;
 			sm->view.cw.rf_envelope = (uint8_t)control == CW_RX_RF_START;
@@ -11818,7 +12059,7 @@ static void cw_tool_request(radio_sm_t *sm, uint32_t control, uint32_t now_ms)
 					board.radio->rx_sleep(false);
 				sm->save_on = sm->save_asleep = sm->view.rx_sleeping = false;
 #endif
-				if (!h->rx_start()) {
+				if (!capture_start(sm, mode)) {
 					sm->view.cw.refused = true;
 					break;
 				}
@@ -11829,6 +12070,9 @@ static void cw_tool_request(radio_sm_t *sm, uint32_t control, uint32_t now_ms)
 			sm->cw_sample_last_ms = now_ms;
 			sm->view.cw.text[0] = '\0';
 			sm->view.cw.evidence = false;
+			if (mode)
+				sm->view.cw.data_ok = sm->view.cw.data_bad = 0;
+			ais_tuned_ms = now_ms;
 			sm->view.cw.active = true;
 		} else {
 			sm->view.cw.refused = true;
@@ -11924,8 +12168,10 @@ static void cw_receive_audio(radio_sm_t *sm, uint32_t now_ms)
 		sm->cw_sample_last_ms = now_ms;
 		if (stalled) {
 			// No hardware timestamps exist for this old queue. Reopen it to discard audio from before the gap.
-			h->rx_stop();
-			sm->cw_capture = h->rx_start();
+			unsigned mode = sm->view.cw.data_mode;
+			cw_receive_stop(sm);
+			sm->cw_capture = capture_start(sm, mode);
+			sm->view.cw.active = sm->cw_capture;
 			if (!sm->cw_capture) {
 				sm->view.cw.active = false;
 				sm->view.cw.refused = true;
@@ -11937,7 +12183,7 @@ static void cw_receive_audio(radio_sm_t *sm, uint32_t now_ms)
 	}
 	int16_t samples[CW_AUDIO_BLOCK];
 	// Bound work even if a provider keeps producing samples while we drain it.
-	for (unsigned budget = 1024; budget != 0;) {
+	for (unsigned budget = sm->view.cw.data_mode == RADIO_DATA_AIS ? 2048 : 1024; budget != 0;) {
 		uint16_t max = budget < CW_AUDIO_BLOCK ? (uint16_t)budget : CW_AUDIO_BLOCK;
 		uint16_t n = h->rx_read(samples, max);
 		if (h->rx_discontinuity != NULL && h->rx_discontinuity()) {
@@ -11956,6 +12202,10 @@ static void cw_receive_audio(radio_sm_t *sm, uint32_t now_ms)
 		}
 		budget -= n;
 		sm->cw_sample_last_ms = now_ms;
+		if (sm->data_rx) {
+			ais_feed(sm, sm->data_rx, samples, n, now_ms);
+			continue;
+		}
 		for (uint16_t i = 0; i < n; i++) {
 			bool keyed;
 			if (cw_audio_sample(&sm->cw_detector, samples[i], &keyed)) {
@@ -11964,6 +12214,18 @@ static void cw_receive_audio(radio_sm_t *sm, uint32_t now_ms)
 			}
 		}
 	}
+}
+
+// To the other channel, the counts going on. Not inlined: its frame would be on radio_sm_tick's deepest path
+static __attribute__((noinline)) void ais_change(radio_sm_t *sm, uint32_t now_ms)
+{
+	uint16_t ok = sm->view.cw.data_ok, bad = sm->view.cw.data_bad;
+	cw_receive_stop(sm);
+	vfo_set_hz(sm, sm->view.ch.rx_hz == RADIO_AIS_1 ? RADIO_AIS_2 : RADIO_AIS_1);
+	tune(sm, now_ms);
+	cw_tool_request(sm, CW_RX_AIS, now_ms);
+	sm->view.cw.data_ok = ok;
+	sm->view.cw.data_bad = bad;
 }
 
 static void cw_tool_tick(radio_sm_t *sm, uint32_t now_ms)
@@ -11996,7 +12258,12 @@ static void cw_tool_tick(radio_sm_t *sm, uint32_t now_ms)
 			cw_rf_stop(sm, now_ms);
 		return;
 	}
-	if (!cw_tool_available(sm) || (sm->view.cw.active && sm->cw_hz != sm->view.ch.rx_hz)) {
+	if (sm->view.cw.data_mode == RADIO_DATA_AIS && ais_both && now_ms - ais_tuned_ms >= AIS_STAY_MS &&
+	    sm->view.vfo && !((const ais_rx_t *)sm->data_rx)->lock && cw_channel_ok(sm, RADIO_DATA_AIS)) {
+		ais_change(sm, now_ms);
+		return;
+	}
+	if (!cw_channel_ok(sm, sm->view.cw.data_mode) || (sm->view.cw.active && sm->cw_hz != sm->view.ch.rx_hz)) {
 		cw_tool_stop(sm, now_ms);
 		return;
 	}
@@ -12020,12 +12287,22 @@ static void cw_tool_tick(radio_sm_t *sm, uint32_t now_ms)
 
 void radio_sm_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now_ms)
 {
+#if CONFIG_CW
+	// PTT cannot key or silently exit a data session. Restore the
+	// receiver before handing it to a scanner or changing channels.
+	if (sm->data_rx && req->type == RREQ_PTT)
+		return;
+#if CONFIG_MONITOR_SCAN
+	if (sm->data_rx && req->type == RREQ_MONITOR_SCAN)
+		cw_tool_stop(sm, now_ms);
+#endif
+#endif
 #if CONFIG_MONITOR_SCAN
 	if (req->type == RREQ_MONITOR_SCAN) {
 		monitor_command(sm, req->arg, now_ms);
 		return;
 	}
-	if (sm->monitor_session.owns_rx) {
+	if (sm->monitor_session.owns_rx && !(sm->view.monitor_scan.auto_digital && radio_auto_alert(req->type))) {
 		if (req->type == RREQ_MONITOR) {
 			monitor_listen_key(sm, req->arg == 1, now_ms);
 			return;
@@ -12211,6 +12488,13 @@ void radio_sm_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now_ms)
 #endif
 		if (!busy)
 			bcast_key_toggle(sm, now_ms);
+		break;
+	case RREQ_RDS_LEAVE:
+		if (sm->bcast_on) {
+			uint32_t khz = radio_rds_leave(&sm->rds, radio_bcast_khz(sm->view.ch.rx_hz), now_ms);
+			if (khz != 0)
+				board.bcast->tune(khz);
+		}
 		break;
 #endif
 	case RREQ_VFO_SET:
@@ -13346,6 +13630,38 @@ static int16_t rssi_held(radio_sm_t *sm, int16_t rssi_dbm)
 }
 #endif
 
+// This poll's level for the view. Dual watch on alternating channels shows the selected one's (PTT talks there), and the
+// other's only while a signal holds the receiver there, or in the wait after it when no looks run: their floors can be
+// 10 dB apart, so the meter would jump at every hop. Before the settle a reading may be the last channel's: not shown,
+// and not in the peak
+static int16_t rssi_service(radio_sm_t *sm, int16_t rssi_dbm, uint32_t now_ms)
+{
+	bool show = true;
+#if CONFIG_SCAN
+	// Not while PTT is held, refused too: the settle starts over at every poll then (scan_talked)
+	if (dual_running(sm) && sm->view.state != RS_TX && sm->view.state != RS_TX_DENIED) {
+		if (now_ms - sm->scan.tuned_ms < SCAN_SETTLE_MS) {
+#if CONFIG_DMR
+			sm->rssi_ring_n = sm->rssi_ring_pos = 0;
+#endif
+			return rssi_dbm;
+		}
+		bool looks = false;	// in the wait (dual_wait_service): they read the selected channel
+#if CONFIG_DUAL_WATCH
+		looks = !sm->rx2_on;
+#endif
+		show = sm->dual_at == sm->dual_sel || sm->scan.phase == SCAN_PH_HOLD ||
+		       (sm->scan.phase == SCAN_PH_RESUME && !looks);
+	}
+#endif
+	(void)now_ms;
+	rssi_dbm = rssi_held(sm, rssi_dbm);
+	if (show) {
+		sm->view.rssi_dbm = rssi_dbm;
+	}
+	return rssi_dbm;
+}
+
 void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
 {
 #if CONFIG_MONITOR_SCAN
@@ -13442,7 +13758,7 @@ void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
 #endif
 #if CONFIG_BCAST_FM
 	if (sm->view.bcast && own_rx)
-		bcast_status(sm, &st);
+		bcast_status(sm, &st, now_ms);
 	else
 #endif
 	board.radio->status(&st);
@@ -13455,7 +13771,8 @@ void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
 	if ((ambeVoiceReplayFlags() & AMBE_REPLAY_PLAYING) && replay_carrier(sm, &st))
 		ambeVoiceReplayCancel();
 #endif
-	sm->view.rssi_dbm = rssi_held(sm, st.rssi_dbm);
+	int16_t rx_level = rssi_service(sm, st.rssi_dbm, now_ms);
+	(void)rx_level;
 #if CONFIG_RSSI_GRAPH
 	if (own_rx && !sm->hotspot && !sm->view.scan && sm->view.state != RS_TX && st.rssi_dbm < 0) {
 		sm->view.rssi_sample_hz = radio_rx_frequency(&sm->view);
@@ -13476,7 +13793,7 @@ void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
 	// finished call keeps its last value (dmr_publish leaves it alone once the stack's own is 0 and the state is idle).
 	if (sm->view.dmr.state == RDMR_RX || sm->view.dmr.state == RDMR_RX_OTHER) {
 		const dmr_call_view_t *cv = dmr_call_view();
-		int16_t level = cv->rssi_dbm != 0 ? cv->rssi_dbm : sm->view.rssi_dbm;
+		int16_t level = cv->rssi_dbm != 0 ? cv->rssi_dbm : rx_level;
 		int move = level - sm->view.dmr.rssi_dbm;
 		if (sm->view.dmr.rssi_dbm == 0 || move >= RADIO_RSSI_DEADBAND_DB || move <= -RADIO_RSSI_DEADBAND_DB) {
 			sm->view.dmr.rssi_dbm = level;

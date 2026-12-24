@@ -1357,10 +1357,10 @@ index 3197d7b..131d3cb 100644
  	$(CC) $(CFLAGS) -I$(ROOT)/hal -I$(ROOT)/platform/hrc7000 -I$(dir $<).. -Wshadow -o $@ $(filter %.c,$^)
  
 diff --git a/config/features.mk b/config/features.mk
-index 7656aed..02fef05 100644
+index c028530..1261dfc 100644
 --- a/config/features.mk
 +++ b/config/features.mk
-@@ -433,9 +433,13 @@ CONFIG_MONITOR_SCAN ?= n
+@@ -436,9 +436,13 @@ CONFIG_MONITOR_SCAN ?= n
  # Experimental carrier-envelope Morse reception and local practice.
  CONFIG_CW ?= n
  ifneq ($(BOARD),dm32)
@@ -1376,7 +1376,7 @@ index 7656aed..02fef05 100644
  endif
  
 diff --git a/core/codeplug/codeplug.c b/core/codeplug/codeplug.c
-index b479e90..c6f2d1a 100644
+index 8d70e5e..dbb176e 100644
 --- a/core/codeplug/codeplug.c
 +++ b/core/codeplug/codeplug.c
 @@ -670,6 +670,7 @@ codeplug_source_t codeplug_init(void)
@@ -1388,7 +1388,7 @@ index b479e90..c6f2d1a 100644
  	codeplug_source_t s = index_all();
  	serial++;
 diff --git a/core/config.h b/core/config.h
-index 4fda919..44f8395 100644
+index a67630d..bad45aa 100644
 --- a/core/config.h
 +++ b/core/config.h
 @@ -235,6 +235,10 @@
@@ -1402,7 +1402,7 @@ index 4fda919..44f8395 100644
  #ifndef CONFIG_UI_KAWAII
  #define CONFIG_UI_KAWAII			0
  #endif
-@@ -671,4 +675,9 @@
+@@ -674,4 +678,9 @@
  #error "at least one of CONFIG_FM and CONFIG_DMR"
  #endif
  
@@ -1542,10 +1542,10 @@ index 0000000..170625e
 +
 +#endif
 diff --git a/core/settings/settings.c b/core/settings/settings.c
-index 1dde9d3..f63ff1c 100644
+index a60d0a4..9d67773 100644
 --- a/core/settings/settings.c
 +++ b/core/settings/settings.c
-@@ -461,8 +461,11 @@ static void attach(uint32_t now_ms)
+@@ -470,8 +470,11 @@ static void attach(uint32_t now_ms)
  
  void settings_poll(uint32_t now_ms)
  {
@@ -1819,10 +1819,10 @@ index f2cd37d..6313f36 100644
  			dirty = true;
  		}
 diff --git a/core/ui/ui_app.c b/core/ui/ui_app.c
-index 0891015..859f5b5 100644
+index b83a94f..cccb3c3 100644
 --- a/core/ui/ui_app.c
 +++ b/core/ui/ui_app.c
-@@ -3246,6 +3246,23 @@ bool ui_key_is_injected(void) { return injected_action; }
+@@ -3279,6 +3279,23 @@ bool ui_key_is_injected(void) { return injected_action; }
  
  void ui_app_key(const input_event_t *ev)
  {
@@ -1846,7 +1846,7 @@ index 0891015..859f5b5 100644
  #if CONFIG_STARTUP_PIN
  	injected_action = ev->injected;
  	if (ev->injected && stack[sp].scr == SCR_PIN)
-@@ -3313,11 +3330,16 @@ void ui_app_key(const input_event_t *ev)
+@@ -3346,11 +3363,16 @@ void ui_app_key(const input_event_t *ev)
  	if (ptt_held && view->state == RS_TX && ev->action >= ACT_DIGIT_0 && ev->action <= ACT_DIGIT_9)
  		return;
  #if CONFIG_SIDE_MENU
@@ -1867,7 +1867,7 @@ index 0891015..859f5b5 100644
  		return;
  	}
  #endif
-@@ -3395,6 +3417,15 @@ void ui_app_key(const input_event_t *ev)
+@@ -3428,6 +3450,15 @@ void ui_app_key(const input_event_t *ev)
  				 TR(TALK_WHY_DMR_CHANNELS_ONLY, "Talk target: DMR channels only"));
  		return;
  	}
@@ -1884,10 +1884,10 @@ index 0891015..859f5b5 100644
  	if (ev->gesture == GESTURE_PRESS || ev->gesture == GESTURE_LONG) {
  		switch (ev->action) {
 diff --git a/core/ui/ui_nav.h b/core/ui/ui_nav.h
-index fc0441c..8c1227c 100644
+index e5c97bf..e21cb87 100644
 --- a/core/ui/ui_nav.h
 +++ b/core/ui/ui_nav.h
-@@ -173,7 +173,7 @@ typedef struct {
+@@ -177,7 +177,7 @@ typedef struct {
  	bool (*key)(const input_event_t *ev);		// screen keys before the list's own (true: used)
  	void (*draw)(void);				// own drawing instead of the list
  	void (*enter)(void);				// on push
@@ -1897,7 +1897,7 @@ index fc0441c..8c1227c 100644
  #endif
  	const ui_filter_def_t *filter;			// SF_FILTER: the rows before filtering (NULL: not a filtered list)
 diff --git a/core/ui/ui_screens.c b/core/ui/ui_screens.c
-index 7d5d009..e0fe328 100644
+index edab408..8fbb479 100644
 --- a/core/ui/ui_screens.c
 +++ b/core/ui/ui_screens.c
 @@ -256,7 +256,7 @@ static void kawaii_boot(const char *board_name, const char *version, const char
@@ -1960,7 +1960,7 @@ index 7d5d009..e0fe328 100644
  	}
  #endif
  	bool centered = centered_home() && !factory_centered() && !titled;
-@@ -1620,7 +1641,7 @@ void ui_draw_splash(const char *board_name, const char *version, const char *lin
+@@ -1645,7 +1666,7 @@ void ui_draw_splash(const char *board_name, const char *version, const char *lin
  {
  	int w = gfx_width(), h = gfx_height();
  #if CONFIG_SIDE_MENU
@@ -1969,7 +1969,7 @@ index 7d5d009..e0fe328 100644
  		ui_side_splash(board_name, version, line1, line2);
  		return;
  	}
-@@ -5607,7 +5628,7 @@ static void dual_side(const radio_view_t *v, const ui_state_t *s)
+@@ -5865,7 +5886,7 @@ static void dual_side(const radio_view_t *v, const ui_state_t *s)
  void ui_draw_home_dual(const radio_view_t *v, const ui_state_t *s)
  {
  #if CONFIG_SIDE_MENU
@@ -6522,10 +6522,10 @@ index 2dd26cf..ec6dd16 100644
  // both at the stock DTMF gain (0x70 = 0x9090), 0x40 = 0x348A, the microphone ADC off. A second start retunes; stop
  // with bk4819_tone_stop. low = 0 is a stop
 diff --git a/drivers/rf/fd6818/fd6818.c b/drivers/rf/fd6818/fd6818.c
-index 4ba543b..2905f4d 100644
+index 696589a..7323865 100644
 --- a/drivers/rf/fd6818/fd6818.c
 +++ b/drivers/rf/fd6818/fd6818.c
-@@ -410,6 +410,24 @@ void fd6818_set_rx_tone(fd6818_t *dev, fd6818_tone_t type, uint16_t value)
+@@ -408,6 +408,24 @@ void fd6818_set_rx_tone(fd6818_t *dev, fd6818_tone_t type, uint16_t value)
  	}
  }
  
@@ -6551,10 +6551,10 @@ index 4ba543b..2905f4d 100644
  {
  	switch (type) {
 diff --git a/drivers/rf/fd6818/fd6818.h b/drivers/rf/fd6818/fd6818.h
-index c32621f..e1642fe 100644
+index 4cfd076..d27f5dc 100644
 --- a/drivers/rf/fd6818/fd6818.h
 +++ b/drivers/rf/fd6818/fd6818.h
-@@ -112,6 +112,7 @@ typedef struct {
+@@ -110,6 +110,7 @@ typedef struct {
  #define FD6818_REG_SUBAUDIO_STATUS	0x60	// b11:10 inverted/normal DCS, b1 CTCSS1
  #define FD6818_REG_NOISE	0x65
  #define FD6818_REG_RSSI		0x67
@@ -6562,7 +6562,7 @@ index c32621f..e1642fe 100644
  #define FD6818_REG_TONE1	0x71
  
  // 0x30 states: always through idle between RX and TX (8.3). RX and TX are requests to fd6818_set_state: the variant's
-@@ -176,6 +177,11 @@ static inline uint8_t fd6818_noise_plus(uint16_t r65, uint8_t offset)
+@@ -174,6 +175,11 @@ static inline uint8_t fd6818_noise_plus(uint16_t r65, uint8_t offset)
  	return n > 255u ? 255u : (uint8_t)n;
  }
  static inline uint8_t fd6818_noise(uint16_t r65) { return fd6818_noise_plus(r65, FD6818_NOISE_OFFSET); }
@@ -6819,10 +6819,10 @@ index ebac012..ac77550 100644
  	return tx_last_seen;
  }
 diff --git a/tests/host/Makefile b/tests/host/Makefile
-index a26ec72..8bf3503 100644
+index 0a945bd..71979dc 100644
 --- a/tests/host/Makefile
 +++ b/tests/host/Makefile
-@@ -940,6 +940,15 @@ uiSideTest: uiSideTest.c $(UIDEPS) $(CORE)/ui/ui_side.c $(CORE)/ui/ui_side_sat.c
+@@ -949,6 +949,15 @@ uiSideTest: uiSideTest.c $(UIDEPS) $(CORE)/ui/ui_side.c $(CORE)/ui/ui_side_sat.c
  uiSideSim: uiSim.c $(UIDEPS) $(CORE)/ui/ui_side.c $(CORE)/ui/ui_side_sat.c $(CORE)/ui/ui_side_station.c $(CORE)/ui/ui_side.h
  	$(CC) $(SIDE_FLAGS) -o $@ uiSim.c $(SIDE_SRC) -lz -lm
  
@@ -6838,7 +6838,7 @@ index a26ec72..8bf3503 100644
  uiFlowTest: uiFlowTest.c $(UIDEPS)
  	$(CC) $(UIFLAGS) -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_NXDN=1 -DCONFIG_YSF=1 -o $@ uiFlowTest.c $(UIAPP) -lz -lm
  
-@@ -1449,8 +1458,11 @@ st7789Test: st7789Test.c $(ROOT)/drivers/display/st7789/st7789.c $(ROOT)/drivers
+@@ -1458,8 +1467,11 @@ st7789Test: st7789Test.c $(ROOT)/drivers/display/st7789/st7789.c $(ROOT)/drivers
  chswitchTest: chswitchTest.c $(ROOT)/drivers/input/chswitch/chswitch.c $(ROOT)/drivers/input/chswitch/chswitch.h
  	$(CC) $(CFLAGS) -I$(ROOT)/drivers -Wshadow -o $@ chswitchTest.c $(ROOT)/drivers/input/chswitch/chswitch.c
  
@@ -6852,7 +6852,7 @@ index a26ec72..8bf3503 100644
  plugPttTest: plugPttTest.c $(ROOT)/drivers/input/plugptt/plug_ptt.c $(ROOT)/drivers/input/plugptt/plug_ptt.h
  	$(CC) $(CFLAGS) -Wshadow -o $@ plugPttTest.c $(ROOT)/drivers/input/plugptt/plug_ptt.c
  keymatrixTest: keymatrixTest.c $(ROOT)/drivers/input/keymatrix/keymatrix.c $(ROOT)/drivers/input/keymatrix/keymatrix.h
-@@ -1758,6 +1770,17 @@ nandSectorsTest: nandSectorsTest.c $(NSECT) $(ROOT)/drivers/flash/nand_sectors/n
+@@ -1776,6 +1788,17 @@ nandSectorsTest: nandSectorsTest.c $(NSECT) $(ROOT)/drivers/flash/nand_sectors/n
                   $(wildcard $(CORE)/storage/*.h $(CORE)/settings/*.h $(CORE)/cps/*.h $(CORE)/codeplug/*.h)
  	$(CC) $(CFLAGS) -I$(ROOT)/hal -Wshadow -o $@ nandSectorsTest.c $(NSECT)
  
@@ -6870,7 +6870,7 @@ index a26ec72..8bf3503 100644
  # Codeplug editing: the open-firmware record encoder, the built-in set made a stored codeplug, zones / contacts / lists,
  # the round trip read -> write -> read, power cuts during an edit
  CPEDIT  := $(CORE)/codeplug/codeplug.c $(CORE)/codeplug/codeplug_kv.c $(CORE)/codeplug/codeplug_tag.c $(CORE)/storage/storage.c sim/sim_flash.c
-@@ -2239,3 +2262,8 @@ satelliteSideTest: satelliteSideTest.c $(CORE)/position/position.c $(CORE)/posit
+@@ -2257,3 +2280,8 @@ satelliteSideTest: satelliteSideTest.c $(CORE)/position/position.c $(CORE)/posit
  radioCoreTestSat: $(RCORE) $(wildcard $(CORE)/radio/*.h) $(wildcard $(CORE)/dmr/call/*.h) $(CORE)/ui/ui_svc.h $(CORE)/ui/ui_side.h
  	$(CC) $(CFLAGS) $(CORE_HAL) -I. -DCODEPLUG_DM32_ZONE_SCAN=1 -DDMR_RX_TRACE=0 -DCONFIG_DMR_IP_GATEWAY=0 -DCONFIG_SFR=1 -DCONFIG_APRS=0 \
  		-DCONFIG_SIDE_MENU=1 -DCONFIG_SATELLITE_TLE=1 -o $@ $(RCORE) $(CORE)/radio/mode_level.c -lm
@@ -9682,10 +9682,10 @@ index 3001a4e..bae559f 100644
  		printf("sharedPttTest: all passed\n");
  	}
 diff --git a/tests/host/sim/ui_sim.c b/tests/host/sim/ui_sim.c
-index ff0e2ee..da174c5 100644
+index bf38db4..d90e31a 100644
 --- a/tests/host/sim/ui_sim.c
 +++ b/tests/host/sim/ui_sim.c
-@@ -320,7 +320,11 @@ void gfx_draw_trace(gfx_trace_kind_t kind, int x, int y, int w, int h, const int
+@@ -321,7 +321,11 @@ void gfx_draw_trace(gfx_trace_kind_t kind, int x, int y, int w, int h, const int
  
  const sim_geom_t sim_geoms[] = {
  	{ "160x120i5", 160, 120, 4, 5, 0, false, false },	// DM-1701: the lens hides 5 px left and right (boards/dm1701/config.mk)
@@ -9697,7 +9697,7 @@ index ff0e2ee..da174c5 100644
  	{ "128x64", 128, 64, 1, 0, 0, false, false },	// GD-77 class, mono
  	// DM-32UV: 16 colors, the bezel hides 10 px left and right, 5 top and bottom; FONT_BIG
  	{ "240x320i10x5", 240, 320, 4, 10, 5, true, true },
-@@ -3431,7 +3435,9 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
+@@ -3491,7 +3495,9 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
  	disp.inset_left = disp.inset_right = g->inset;
  	disp.inset_top = disp.inset_bottom = g->inset_tb;
  	font_aa_on = g->aa;
@@ -9707,7 +9707,7 @@ index ff0e2ee..da174c5 100644
  	worst = false;
  	full_contacts = 0;
  	full_channels = false;
-@@ -3441,7 +3447,15 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
+@@ -3501,7 +3507,15 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
  	board.side_keys = maps[map].side;
  	board.side_key_names = maps[map].names;
  	board.side_key_count = maps[map].side_n;
@@ -9724,7 +9724,7 @@ index ff0e2ee..da174c5 100644
  	// The DM-32UV's programmable arrows
  	static const uint8_t home_keys[] = { 0, 0 };
  	static const char *const home_names[] = { "P1", "P2" };
-@@ -3450,6 +3464,9 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
+@@ -3510,6 +3524,9 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
  	board.home_key_count = 2;
  #endif
  	board.caps = maps[map].caps;
@@ -9734,7 +9734,7 @@ index ff0e2ee..da174c5 100644
  	board.bcast = NULL;
  	board.dmr = NULL;
  	board.bands = bands;
-@@ -4101,12 +4118,14 @@ static bool run_token(char *t, char *err, size_t len)
+@@ -4161,12 +4178,14 @@ static bool run_token(char *t, char *err, size_t len)
  		advance(1500);
  		return true;
  	}

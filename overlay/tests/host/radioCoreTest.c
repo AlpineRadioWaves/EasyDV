@@ -249,6 +249,14 @@ static bool afsk_rx_start(void)
 	fm_starts++;
 	return true;
 }
+static unsigned data_rate;
+static bool data_flat;
+static bool afsk_data_start(uint32_t rate, bool flat)
+{
+	data_rate = rate;
+	data_flat = flat;
+	return afsk_rx_start();
+}
 static void afsk_rx_stop(void)
 {
 	if (fm_capture)
@@ -295,7 +303,7 @@ static const hal_afsk_t fake_afsk = {
 	.tx_start = afsk_tx_start, .tx_busy = afsk_tx_busy, .tx_stop = afsk_tx_stop,
 #endif
 	.rx_start = afsk_rx_start, .rx_stop = afsk_rx_stop, .rx_read = afsk_rx_read, .rx_rate_hz = 8000,
-	.rx_discontinuity = afsk_rx_discontinuity,
+	.rx_discontinuity = afsk_rx_discontinuity, .rx_data_start = afsk_data_start,
 };
 #endif
 static bool a_start(audio_block_cb_t cb, void *ctx)
@@ -4602,6 +4610,9 @@ uint32_t radio_view_serial(void) { return sm.serial; }
 void radio_get_settings(radio_settings_t *s) { *s = sm.set; }
 void radio_set_settings(const radio_settings_t *s) { radio_sm_set_settings(&sm, s, now); }
 void radio_req_monitor(bool down) { req(RREQ_MONITOR, down); }
+#if CONFIG_MONITOR_SCAN
+void radio_req_monitor_scan(uint8_t cmd) { req(RREQ_MONITOR_SCAN, cmd); }
+#endif
 bool radio_req_monitor_toggle(bool from_hold) { req(RREQ_MONITOR_TOGGLE, from_hold); return true; }
 void radio_req_reload(void) { req(RREQ_RELOAD, 0); }
 void radio_req_volume(uint8_t step) { req(RREQ_VOLUME, step); }
@@ -4624,6 +4635,26 @@ void radio_req_nxdn_quick(const radio_nxdn_settings_t *s, uint8_t mask)
 #endif
 #if CONFIG_YSF
 void radio_get_ysf_wx(radio_ysf_wx_view_t *out) { radio_ysf_wx_snapshot(out); }
+bool radio_req_ysf_rooms(uint16_t start, const char *query, uint32_t rx_hz)
+{
+	if (query) {
+		char text[YSF_WX_QUERY + 1] = {0};
+		snprintf(text, sizeof(text), "%s", query);
+		radio_ysf_wx_query(text);
+	}
+	return radio_req_ysf_wx(query ? YSF_WX_SEARCH : YSF_WX_LIST, start, rx_hz);
+}
+bool radio_get_ysf_room(uint8_t sequence, unsigned index, ysf_wx_room_t *out)
+{
+	radio_ysf_wx_view_t v;
+	radio_ysf_wx_snapshot(&v);
+	if (v.state != RADIO_WX_ROOMS || sequence != v.sequence || index >= v.rooms)
+		return false;
+	ysf_wx_room_t page[YSF_WX_PAGE];
+	radio_ysf_wx_page(page);
+	*out = page[index];
+	return true;
+}
 bool radio_req_ysf_wx(uint8_t command, uint32_t room, uint32_t rx_hz)
 {
 	radio_req_t r = { RREQ_YSF_WX, (int32_t)((room << 8) | command), rx_hz };
@@ -4772,6 +4803,7 @@ void codeplug_accept(bool on) { cp_accepted = on; }
 codeplug_source_t codeplug_reload(void) { cp_reloads++; cp_serial++; return source; }
 // The contact editor's write (ui_svc_storage.c); the radio core's tests don't add contacts
 bool codeplug_set_contact(uint16_t index, const contact_t *c) { (void)index; (void)c; return false; }
+bool codeplug_rename_contact(uint16_t index, const contact_t *c) { (void)index; (void)c; return false; }
 bool codeplug_set_channel(uint16_t n, const channel_t *ch)
 {
 	if (cp_write_fails || n < 1 || n > NCH) {
@@ -6142,9 +6174,19 @@ static void test_ui_settings(void)
 	CHECK(sv.squelch == sq && cp_writes == w + 1);
 	req(RREQ_CLEAR_TEMP, 0);
 	run(20);
-	// Every temporary change goes into the channel: power, bandwidth, both tones, the mode
+	// FM quick saves override only this channel, including explicit open.
 	req(RREQ_ZONE_POS, 0);			// channel 1, FM simplex
 	run(50);
+	for (int level = 0; level <= RADIO_SQUELCH_MAX; ++level) {
+		req(RREQ_SQUELCH, level - sm.view.squelch);
+		run(20);
+		CHECK(ui_svc_save_channel());
+		storage_job_poll();
+		run(100);
+		settings_read(&sv);
+		CHECK(sv.squelch == sq && sm.view.squelch == level);
+		CHECK(chans[1].squelch == (level ? level * 2 : CODEPLUG_SQUELCH_OPEN));
+	}
 	req(RREQ_POWER, 1);
 	req(RREQ_BANDWIDTH, RADIO_BW_12K5);
 	req(RREQ_TONE, radio_tone_arg(RADIO_TONE_TX, (subtone_t){ TONE_CTCSS, 1000 }));
@@ -11208,6 +11250,7 @@ static void test_nxdn_scrambler(void)
 #if CONFIG_NXDN_SCRAMBLER
 	const uint8_t key4[] = { CODEPLUG_SYSTEM_NONE, NXDN_CIPHER_SCRAMBLE, 4, 0, 0, 0x34, 0x12 };
 	const uint8_t key7[] = { CODEPLUG_SYSTEM_NONE, NXDN_CIPHER_SCRAMBLE, 7, 0, 0, 0x10, 0x32 };
+	const uint8_t key8[] = { CODEPLUG_SYSTEM_NONE, NXDN_CIPHER_SCRAMBLE, 8, 0, 0, 0x2B, 0x1A };
 	kv_t3_clear();
 	kv_t3_set(CODEPLUG_KEY_TRAFFIC, key4, sizeof key4);
 	kv_t3_set(CODEPLUG_KEY_TRAFFIC + 1, key7, sizeof key7);
@@ -11230,6 +11273,18 @@ static void test_nxdn_scrambler(void)
 		char buf[1400];
 		nxdn_view_text(buf, sizeof buf);
 		CHECK(strstr(buf, "nxdn.rx_cipher=1\n") && strstr(buf, "nxdn.rx_key_id=7\n"));
+		CHECK(sm.view.nxdn.tx_scramble_ready && !sm.view.nxdn.tx_aes_ready);
+		// The channel stays tuned while the keyring changes during a call.
+		kv_t3_clear();
+		run(450);
+		CHECK(!sm.view.nxdn.tx_scramble_ready);
+		CHECK((sm.view.nxdn.flags & (RADIO_NXDN_ENC | RADIO_NXDN_PLAYED)) == RADIO_NXDN_ENC);
+		kv_t3_set(CODEPLUG_KEY_TRAFFIC, key4, sizeof key4);
+		run(450);
+		CHECK((sm.view.nxdn.flags & (RADIO_NXDN_ENC | RADIO_NXDN_PLAYED)) == RADIO_NXDN_ENC);
+		kv_t3_set(CODEPLUG_KEY_TRAFFIC + 1, key7, sizeof key7);
+		run(450);
+		CHECK((sm.view.nxdn.flags & (RADIO_NXDN_ENC | RADIO_NXDN_PLAYED)) == (RADIO_NXDN_ENC | RADIO_NXDN_PLAYED));
 		nxdn_engine_tx_stop(&nfar);
 		run(550);
 #if CONFIG_DMR_REPLAY
@@ -11243,8 +11298,16 @@ static void test_nxdn_scrambler(void)
 		CHECK((sm.view.nxdn.flags & (RADIO_NXDN_ENC | RADIO_NXDN_PLAYED)) == RADIO_NXDN_ENC);
 		nxdn_view_text(buf, sizeof buf);
 		CHECK(strstr(buf, "nxdn.rx_cipher=1\n") && strstr(buf, "nxdn.rx_key_id=8\n"));
+		// A call that started without the key must also recover in place.
+		kv_t3_set(CODEPLUG_KEY_TRAFFIC + 2, key8, sizeof key8);
+		run(450);
+		CHECK((sm.view.nxdn.flags & (RADIO_NXDN_ENC | RADIO_NXDN_PLAYED)) == (RADIO_NXDN_ENC | RADIO_NXDN_PLAYED));
 		nxdn_engine_tx_stop(&nfar);
 		run(550);
+		kv_t3_clear();
+		kv_t3_set(CODEPLUG_KEY_TRAFFIC, key4, sizeof key4);
+		kv_t3_set(CODEPLUG_KEY_TRAFFIC + 1, key7, sizeof key7);
+		run(100);
 		nfar_scramble_tx = false;
 		nfar_begin(rate != 0, 1, 2001, false, 20);
 		req(RREQ_PTT, 1);
@@ -13549,6 +13612,25 @@ static void wx_reply_on_air(uint8_t code, uint8_t status, uint8_t sc, unsigned b
 	run(150);
 }
 
+#include "wxNode.h"
+
+static void wx_deliver_message(uint8_t *data, unsigned len, uint8_t model, bool corrupt)
+{
+	uint8_t frame[YSF_FRAME_BYTES];
+	data[4] = model;
+	data[len - 1] = wx_node_sum(data, len - 1) ^ corrupt;
+	for (unsigned n = 0; wx_node_frame(data, len, n, frame); n++) {
+		for (unsigned pos = 0; pos < sizeof(frame);) {
+			unsigned bytes = sizeof(frame) - pos;
+			if (bytes > AIR_CHUNK / 4)
+				bytes = AIR_CHUNK / 4;
+			air_deliver(&fair[0], frame + pos, (uint16_t)(bytes * 4u));
+			pos += bytes;
+		}
+	}
+	run(150);
+}
+
 static void test_ysf_wiresx(void)
 {
 	static const char identity[] = "XE1ABC    DOWN      UP        ";
@@ -13587,6 +13669,148 @@ static void test_ysf_wiresx(void)
 	wx_reply_on_air(0x41, '2', 0, 0);
 	radio_get_ysf_wx(&wx);
 	CHECK(sm.view.ysf.wx_state == RADIO_WX_UNLINKED && wx.room == 0);
+	uint8_t msg[WX_NODE_MAX];
+	unsigned len = wx_node_status(msg, true, '5', "00014", "GB-HUBNET", 42);
+	CHECK(radio_req_ysf_wx(YSF_WX_DX, 0, hz));
+	run(1500);
+	wx_deliver_message(msg, len, '1', true);
+	CHECK(sm.view.ysf.wx_state == RADIO_WX_WAITING);
+	msg[35] = '8';
+	wx_deliver_message(msg, len, '1', false);  // a state no node is known to send
+	CHECK(sm.view.ysf.wx_state == RADIO_WX_WAITING);
+	msg[35] = '5';
+	wx_deliver_message(msg, len, '1', false);
+	radio_get_ysf_wx(&wx);
+	CHECK(wx.state == RADIO_WX_LINKED && wx.room == 14 && wx.node_id == 54321 &&
+	      !strcmp(wx.node, "N0NODE-ND") && !strcmp(wx.name, "GB-HUBNET"));
+
+	CHECK(radio_req_ysf_wx(YSF_WX_DX, 0, hz));
+	run(1500);
+	msg[10] = 0xff;
+	wx_deliver_message(msg, len, '1', false);
+	run(6100);
+	radio_get_ysf_wx(&wx);
+	CHECK(wx.state == RADIO_WX_UNSUPPORTED && !wx.node[0] && !wx.room);
+	CHECK(wx.reply_prefix == 0x5d515f31u && wx.reply_detail >> 28 == YSF_WX_REJECT_CALL &&
+	      (uint8_t)(wx.reply_detail >> 20) == 5 && (uint8_t)(wx.reply_detail >> 12) == '5' &&
+	      (wx.reply_detail & 0xfffu) == 127);
+	CHECK(radio_req_ysf_wx(YSF_WX_DX, 0, hz));
+	run(1500);
+	wx_deliver_message(msg, len, '1', true);
+	run(6100);
+	CHECK(sm.view.ysf.wx_state == RADIO_WX_TIMEOUT);
+
+	radio_get_ysf_wx(&wx);
+	CHECK(!wx.reply_detail && !wx.reply_prefix);
+
+	// A complete ACK can use any model byte. Corrupt or unrelated messages never confirm a request.
+	CHECK(radio_req_ysf_wx(YSF_WX_LINK, 14, hz));
+	run(1500);
+	len = wx_node_status(msg, false, '3', "00014", "GB-HUBNET", 1);
+	wx_deliver_message(msg, len, 0x7e, true);
+	CHECK(sm.view.ysf.wx_state == RADIO_WX_WAITING);
+	wx_deliver_message(msg, len, 0x7e, false);
+	radio_get_ysf_wx(&wx);
+	CHECK(wx.state == RADIO_WX_LINKED && wx.room == 14 && !wx.reply_detail);
+	CHECK(radio_req_ysf_wx(YSF_WX_UNLINK, 0, hz));
+	run(1500);
+	len = wx_node_status(msg, false, '2', "", "", 0);
+	wx_deliver_message(msg, len, 0, false);
+	CHECK(sm.view.ysf.wx_state == RADIO_WX_UNLINKED);
+
+	int changes = hw.tx_calls;
+	CHECK(radio_req_ysf_wx(YSF_WX_UNLINK, 0, hz));
+	run(1500);
+	len = wx_node_status(msg, false, '3', "00014", "GB-HUBNET", 1);
+	wx_deliver_message(msg, len, 0xa5, false);
+	run(20000);
+	radio_get_ysf_wx(&wx);
+	CHECK(wx.state == RADIO_WX_UNSUPPORTED && !wx.room && wx.reply_prefix == 0x5d415fa5u &&
+	      wx.reply_detail >> 28 == YSF_WX_REJECT_STILL_LINKED && (wx.reply_detail & 0xfffu) == 89);
+	CHECK(hw.tx_calls == changes + 2 && !hw.keyed);
+
+	CHECK(radio_req_ysf_wx(YSF_WX_DX, 0, hz));
+	run(1500);
+	len = wx_node_status(msg, false, '7', "", "", 0);
+	wx_deliver_message(msg, len, '1', false);
+	run(6100);
+	radio_get_ysf_wx(&wx);
+	CHECK(wx.state == RADIO_WX_TIMEOUT && !wx.reply_detail && !wx.reply_prefix);
+
+	// A malformed ACK is diagnostic only. The single status check can still confirm the original link.
+	CHECK(radio_req_ysf_wx(YSF_WX_LINK, 14, hz));
+	run(1500);
+	wx_deliver_message(msg, len, '1', false);
+	run(7500);
+	CHECK(sm.view.ysf.wx_state == RADIO_WX_WAITING);
+	len = wx_node_status(msg, true, '3', "00014", "GB-HUBNET", 1);
+	wx_deliver_message(msg, len, '1', false);
+	radio_get_ysf_wx(&wx);
+	CHECK(wx.state == RADIO_WX_LINKED && wx.room == 14 && !wx.reply_detail && !wx.reply_prefix);
+
+	CHECK(radio_req_ysf_wx(YSF_WX_LINK, 14, hz));
+	run(1500);
+	len = wx_node_status(msg, true, '5', "00015", "OTHER", 1);
+	wx_deliver_message(msg, len, '1', false);
+	CHECK(sm.view.ysf.wx_state == RADIO_WX_WAITING);
+	len = wx_node_status(msg, true, '3', "00014", "GB-HUBNET", 1);
+	wx_deliver_message(msg, len, '9', false);
+	CHECK(sm.view.ysf.wx_state == RADIO_WX_LINKED);
+
+	// Another Yaesu node (a repeater's, recorded on the air): model code 0x29 in byte 4 and state '5' in a status,
+	// and its connect reply carries 0x29 too
+	CHECK(radio_req_ysf_wx(YSF_WX_DX, 0, hz));
+	run(1500);
+	len = wx_node_status(msg, true, '5', "43120", "Q1RPT/LINK", 5);
+	wx_deliver_message(msg, len, 0x29, false);
+	radio_get_ysf_wx(&wx);
+	CHECK(wx.state == RADIO_WX_LINKED && wx.room == 43120 && !strcmp(wx.name, "Q1RPT/LINK"));
+	CHECK(radio_req_ysf_wx(YSF_WX_LINK, 43120, hz));
+	run(1500);
+	len = wx_node_status(msg, false, '5', "43120", "Q1RPT/LINK", 5);
+	wx_deliver_message(msg, len, 0x29, false);
+	radio_get_ysf_wx(&wx);
+	CHECK(sm.view.ysf.wx_state == RADIO_WX_LINKED && wx.room == 43120);
+	// A node held on its room refuses a change: busy, with no room
+	CHECK(radio_req_ysf_wx(YSF_WX_LINK, 21636, hz));
+	run(1500);
+	len = wx_node_status(msg, false, '1', "", "", 0);
+	wx_deliver_message(msg, len, 0x29, false);
+	CHECK(sm.view.ysf.wx_state == RADIO_WX_BUSY);
+
+	int before = hw.tx_calls;
+	CHECK(ui_svc_ysf_rooms(21, NULL, hz));
+	run(1600);
+	len = wx_node_list(msg, 21, 20, 45, false);
+	wx_deliver_message(msg, len, '1', true);
+	CHECK(sm.view.ysf.wx_state == RADIO_WX_WAITING);
+	wx_deliver_message(msg, len, '1', false);
+	radio_get_ysf_wx(&wx);
+	CHECK(wx.state == RADIO_WX_ROOMS && wx.rooms == 20 && wx.room_total == 45);
+	ysf_wx_room_t entry;
+	CHECK(ui_svc_ysf_room(wx.sequence, 19, &entry) && entry.id == 20040 &&
+	      !strcmp(entry.name, "ROOM-40") && entry.members == 40);
+	CHECK(!ui_svc_ysf_room(wx.sequence, 20, &entry));
+	uint8_t old = wx.sequence;
+	CHECK(ui_svc_ysf_rooms(1, "ROOM", hz));
+	run(1600);
+	wx_deliver_message(msg, len, 0x26, false);	// unrelated list, not search results
+	CHECK(sm.view.ysf.wx_state == RADIO_WX_WAITING);
+	len = wx_node_list(msg, 1, 2, 2, true);
+	wx_deliver_message(msg, len, 0x30, false);
+	radio_get_ysf_wx(&wx);
+	CHECK(wx.state == RADIO_WX_ROOMS && wx.rooms == 2 && !ui_svc_ysf_room(old, 0, &entry));
+	CHECK(ui_svc_ysf_room(wx.sequence, 0, &entry) && entry.id == 20001);
+	CHECK(ui_svc_ysf_rooms(1, "MISSING", hz));
+	run(1600);
+	len = wx_node_not_found(msg);
+	wx_deliver_message(msg, len, 0x26, false);
+	radio_get_ysf_wx(&wx);
+	CHECK(wx.state == RADIO_WX_ROOMS && !wx.rooms && !ui_svc_ysf_room(wx.sequence, 0, &entry));
+	CHECK(ui_svc_ysf_rooms(1, NULL, hz));
+	run(9500);
+	CHECK(sm.view.ysf.wx_state == RADIO_WX_TIMEOUT && hw.tx_calls == before + 4 && !hw.keyed);
+
 	// A gateway can answer room changes with DX status, or send nothing until asked for status.
 	int sent = hw.tx_calls;
 	CHECK(radio_req_ysf_wx(YSF_WX_LINK, 32453, hz));
@@ -13615,7 +13839,8 @@ static void test_ysf_wiresx(void)
 	wx_reply_on_air(0x51, '3', 0, 0);
 	run(20000);
 	radio_get_ysf_wx(&wx);
-	CHECK(wx.state == RADIO_WX_UNCONFIRMED && !wx.room && hw.tx_calls == sent + 7 && !hw.keyed);
+	CHECK(wx.state == RADIO_WX_UNSUPPORTED && !wx.room && hw.tx_calls == sent + 7 && !hw.keyed);
+	CHECK(wx.reply_detail >> 28 == YSF_WX_REJECT_OTHER_ROOM && wx.reply_prefix == 0x5d515f26u);
 	CHECK(radio_req_ysf_wx(YSF_WX_UNLINK, 0, hz));
 	run(1500);
 	sm.set.tx_inhibit = true;
@@ -13981,6 +14206,10 @@ static struct {
 	unsigned starts, ends, voice;
 	m17_call_t call;
 	unsigned speech;
+#if CONFIG_VOICE_MIC_AGC
+	uint32_t hash;
+	unsigned blocks;
+#endif
 } m17_far;
 static m17_engine_t m17_far_eng;
 static void m17_far_start(const m17_call_t *c, void *ctx) { (void)ctx; m17_far.starts++; m17_far.call = *c; }
@@ -13989,6 +14218,11 @@ static void m17_far_voice(const uint8_t d[M17_STREAM_BYTES], void *ctx)
 	static const uint8_t filler[M17_STREAM_BYTES] = M17_C2_SILENCE;
 	(void)ctx;
 	m17_far.voice++;
+#if CONFIG_VOICE_MIC_AGC
+	if (++m17_far.blocks > 10 && m17_far.blocks <= 20)
+		for (unsigned i = 0; i < M17_STREAM_BYTES; i++)
+			m17_far.hash = (m17_far.hash ^ d[i]) * 16777619u;
+#endif
 	if (memcmp(d, filler, sizeof filler) != 0)
 		m17_far.speech++;
 }
@@ -14109,6 +14343,29 @@ static void test_m17(void)
 	req(RREQ_PTT, 0);
 	run(600);
 
+
+#if CONFIG_VOICE_MIC_AGC
+	// Same aligned signal, through PTT and the far M17 engine. The board opts in.
+	uint32_t agc_hash[4];
+	fake_radio.voice_mic_q8 = 1019u;
+	for (unsigned j = 0; j < 4; j++) {
+		bool on = j == 1 || j == 2;
+		CHECK(ui_svc_setting_set(UI_SET_MIC_AGC, on));
+		ui_svc_apply(UI_SET_MIC_AGC, on);
+		while (now % 120)
+			run(5);
+		m17_far.blocks = 0;
+		m17_far.hash = 2166136261u;
+		req(RREQ_PTT, 1);
+		run(1200);
+		req(RREQ_PTT, 0);
+		run(600);
+		CHECK(!hw.keyed && m17_far.blocks >= 20);
+		agc_hash[j] = m17_far.hash;
+	}
+	CHECK(agc_hash[0] != agc_hash[1] && agc_hash[1] == agc_hash[2] && agc_hash[3] == agc_hash[0]);
+	fake_radio.voice_mic_q8 = 0;
+#endif
 	// Quiet PCM is still valid voice input. A permanent lack of callbacks at startup must unkey after one retry.
 	aud.feed_signal = false;
 	req(RREQ_PTT, 1);
@@ -14356,6 +14613,33 @@ static void test_dstar_memory(void)
 	CHECK(energy[2] > 12 * energy[1] && energy[2] < 50 * energy[1]);
 	CHECK(energy[3] * 100 > energy[2] * 90 && energy[3] * 100 < energy[2] * 110);
 	CHECK(energy[4] > 2 * energy[1] && energy[4] < 7 * energy[1]);
+
+#if CONFIG_VOICE_MIC_AGC
+	// The fixed preamp cannot change a call under AGC. Toggle in the middle of the
+	// second call, then verify that manual gain is restored on the following PTT.
+	uint32_t agc_hash[4];
+	fake_radio.voice_mic_q8 = 1019u;
+	for (unsigned j = 0; j < 4; j++) {
+		bool on = j == 1 || j == 2;
+		fake_radio.dstar_mic_preamp_q8 = j == 2 ? 0 : 8192u;
+		CHECK(ui_svc_setting_set(UI_SET_MIC_AGC, on));
+		ui_svc_apply(UI_SET_MIC_AGC, on);
+		while (now % 120)
+			run(5);
+		req(RREQ_PTT, 1);
+		run(200);
+		if (j == 1)
+			CHECK(ui_svc_setting_set(UI_SET_MIC_AGC, 0));
+		run(800);
+		req(RREQ_PTT, 0);
+		run(500);
+		CHECK(!hw.keyed && dstar_far.frames >= 30 && dstar_far.energy > 0);
+		agc_hash[j] = dstar_far.voice_hash;
+	}
+	CHECK(agc_hash[0] != agc_hash[1] && agc_hash[1] == agc_hash[2] && agc_hash[3] == agc_hash[0]);
+	fake_radio.voice_mic_q8 = 0;
+	radio_set_mic_gain(saved_gain);
+#endif
 	fake_radio.dstar_mic_preamp_q8 = 0;
 #if CONFIG_DSTAR_TX_EQ
 	// Tone selection reaches the actual encoder, remains fixed for one PTT, and resets each call.
@@ -14716,6 +15000,10 @@ static void test_auto_digital(void)
 	req(RREQ_MODE, RADIO_MODE_AUTO);
 	run(130);
 	CHECK(sm.monitor_session.owns_rx && sm.view.monitor_scan.auto_digital && scan_hw_rx_only);
+	CHECK(radio_monitor_gate_passes(RREQ_BEEP, true) && radio_monitor_gate_passes(RREQ_VIBRATE, true));
+	CHECK(radio_monitor_gate_passes(RREQ_VOLUME, true) && !radio_monitor_gate_passes(RREQ_PTT, true));
+	req(RREQ_VOLUME, 3);
+	CHECK(sm.monitor_session.owns_rx && sm.view.monitor_scan.auto_digital);
 	t3_noisy_control = true;
 	t3_site_run(120);
 	t3_noisy_control = false;
@@ -15149,6 +15437,100 @@ static void cw_audio_message(const char *message, unsigned wpm, unsigned hz)
 	now = (now + 4u) / 5u * 5u;
 }
 
+// A position report (type 1) as the discriminator gives it at 32 kHz: a level for each bit, a straight edge between two
+static void ais_burst(uint32_t mmsi, unsigned speed, unsigned damage)
+{
+	uint8_t f[23] = {0}, out[300];
+	unsigned n = 0, ones = 0, level = 0, t = 0;
+	uint64_t head = (uint64_t)1 << 32 | mmsi;	// type 1, repeat 0, MMSI: 6 + 2 + 30 bits
+	for (unsigned i = 0; i < 38; i++)
+		f[i / 8u] |= (uint8_t)((head >> (37u - i) & 1u) << (7u - i % 8u));
+	for (unsigned i = 0; i < 10; i++)
+		f[(50u + i) / 8u] |= (uint8_t)((speed >> (9u - i) & 1u) << (7u - (50u + i) % 8u));
+	uint16_t fcs = (uint16_t)~ais_fcs(f, 21);
+	f[21] = (uint8_t)(fcs ^ damage);
+	f[22] = (uint8_t)(fcs >> 8);
+	for (unsigned i = 0; i < 24; i++)
+		out[n++] = i & 1u;
+	for (unsigned i = 0; i < 8; i++)
+		out[n++] = 0x7eu >> i & 1u;
+	for (unsigned i = 0; i < 23u * 8u; i++) {
+		out[n] = f[i / 8u] >> i % 8u & 1u;
+		ones = out[n++] ? ones + 1u : 0;
+		if (ones == 5u)
+			out[n++] = ones = 0;
+	}
+	for (unsigned i = 0; i < 8; i++)
+		out[n++] = 0x7eu >> i & 1u;
+	while (n < sizeof out)
+		out[n++] = 0;
+	fm_pos = fm_count = 0;
+	for (unsigned i = 0; i < n; i++) {
+		unsigned was = level;
+		level ^= !out[i];
+		for (; t < (i + 1u) * 10u; t += 3) {
+			int at = (int)(t - i * 10u), from = was ? 3000 : -3000, to = level ? 3000 : -3000;
+			fm_samples[fm_count++] = (int16_t)(400 + (at < 5 ? from + (to - from) * at / 5 : to));
+			if (fm_count == 256u) {
+				now += 8u;
+				radio_sm_poll(&sm, now);
+				radio_sm_tick(&sm, now);
+				fm_pos = fm_count = 0;
+			}
+		}
+	}
+	now = (now + 4u) / 5u * 5u;
+}
+
+static void test_ais(void)
+{
+	uint32_t ids[RADIO_AIS_KEPT];
+	ais_station_t s;
+	setup_codeplug();
+	start();
+	int tx = hw.tx_calls;
+	sm.view.am = true;
+	req(RREQ_CW_TOOL, CW_RX_AIS);	// not on AM
+	CHECK(!fm_capture && sm.view.cw.refused);
+	sm.view.am = false;
+	req(RREQ_VFO_SET, RADIO_AIS_1);
+	req(RREQ_CW_TOOL, CW_RX_AIS);
+	CHECK(fm_capture && sm.view.cw.data_mode == RADIO_DATA_AIS && data_flat && data_rate == 32000);
+	CHECK(radio_ais_list(ids) == 0 && !radio_ais_get(0, &s));
+	ais_burst(224123450, 114, 1);	// damaged: counted only
+	CHECK(sm.view.cw.data_ok == 0 && sm.view.cw.data_bad == 1 && radio_ais_list(ids) == 0);
+	ais_burst(224123450, 114, 0);
+	ais_burst(224999001, 3, 0);
+	CHECK(sm.view.cw.data_ok == 2 && sm.view.cw.data_bad == 1);
+	CHECK(radio_ais_list(ids) == 2 && ids[0] == 224999001 && ids[1] == 224123450);
+	CHECK(radio_ais_get(224123450, &s) && s.speed == 114 && s.kind == AIS_SHIP_A);
+	ais_burst(224123450, 98, 0);	// the same ship again: its record, now first
+	CHECK(radio_ais_list(ids) == 2 && ids[0] == 224123450 && radio_ais_get(224123450, &s) && s.speed == 98);
+	req(RREQ_PTT, 1);
+	req(RREQ_PTT, 0);
+	CHECK(fm_capture && hw.tx_calls == tx);
+
+	// Both channels: the other one after a while, still receiving, the counts and the ships as they were
+	radio_ais_both(true);
+	for (unsigned i = 0; i < 1300 && sm.view.ch.rx_hz == RADIO_AIS_1; i++) {
+		now += 10u;
+		fm_count = 80;
+		fm_pos = 0;
+		memset(fm_samples, 0, sizeof fm_samples);
+		radio_sm_poll(&sm, now);
+		radio_sm_tick(&sm, now);
+	}
+	CHECK(sm.view.ch.rx_hz == RADIO_AIS_2 && hw.rx_hz == RADIO_AIS_2);
+	CHECK(fm_capture && sm.view.cw.data_mode == RADIO_DATA_AIS && sm.view.cw.data_ok == 3 && sm.view.cw.data_bad == 1);
+	radio_ais_both(false);
+	for (uint32_t i = 0; i < RADIO_AIS_KEPT; i++)	// more ships than are kept: the ones heard longest ago go
+		ais_burst(211000000u + i, 50, 0);
+	CHECK(radio_ais_list(ids) == RADIO_AIS_KEPT && ids[0] == 211000000u + RADIO_AIS_KEPT - 1u);
+	CHECK(!radio_ais_get(224123450, &s) && !radio_ais_get(224999001, &s));
+	req(RREQ_CW_TOOL, CW_RX_STOP);
+	CHECK(!fm_capture && !sm.data_rx && !sm.view.cw.data_mode && hw.tx_calls == tx);
+}
+
 static void test_cw_audio_receive(void)
 {
 	static const uint8_t speeds[] = { 5, 20, 40 };
@@ -15540,6 +15922,7 @@ int main(int argc, char **argv)
 #if CONFIG_CW
 	test_cw_rssi_edges();
 	test_cw_tool();
+	test_ais();
 	test_cw_audio_receive();
 	test_cw_rf();
 #endif

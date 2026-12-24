@@ -141,6 +141,7 @@ static radio_status_t last_rx_status = { .rssi_dbm = -160, .noise = UINT8_MAX };
 static bool pcm_on;		// a beep or DMR voice plays through the codec
 static bool rx_audio;		// the squelch is open (the radio's audio hook)
 static bool asleep;		// the receiver is powered down between listen windows (rx_sleep)
+static bool data_muted;
 static bool aprs_listen;	// APRS takes the HR_C7000's FM audio (aprs_listen_route)
 static bool afsk_tx;		// APRS tones play through the prompt FIFO into the modulator (afsk_tx_route)
 
@@ -463,6 +464,41 @@ static subtone_t frequency_copy_tone(bool start)
 static bool afsk_tx_route(bool on);
 #endif
 #if CONFIG_APRS_AFSK || CONFIG_CW
+// AIS takes the FM discriminator itself at 32 kHz, with the speaker quiet: the modem's audio clock four times faster and
+// the RF filter wide, as the Phase 2 build's VDL2 does (data-rx.patch). rate 0 puts back what was there
+#define DATA_FM_CLK REG32(SYS_BASE + 0x01cu)
+#define DATA_FM_NUM (0x7ffu << 16)
+static bool data_profile(uint32_t rate, bool flat)
+{
+	static uint32_t clk, bw;
+	static uint16_t rf_bw, af, path;
+	if (rate == 0) {
+		DATA_FM_CLK = (DATA_FM_CLK & ~DATA_FM_NUM) | clk;
+		fd6818_write(&fd, FD6818_REG_BANDWIDTH, rf_bw);
+		fd6818_write(&fd, 0x2b, path);
+		fd6818_write(&fd, FD6818_REG_AF, af);
+		hrc7000_wr(&modem, C7_FM_BANDWIDTH, bw);
+		data_muted = false;
+		return true;
+	}
+	if (transmitting || mode != RADIO_MODE_FM || !aprs_listen || rate != 32000 || !flat || fd6818_am_on(&fd) ||
+	    (DATA_FM_CLK >> 16) != ((5u << 11) | 1536u))
+		return false;
+	data_muted = true;
+	speaker_source();
+	bw = hrc7000_rd(&modem, C7_FM_BANDWIDTH);
+	af = fd6818_read(&fd, FD6818_REG_AF);
+	path = fd6818_read(&fd, 0x2b);
+	rf_bw = fd6818_read(&fd, FD6818_REG_BANDWIDTH);
+	clk = DATA_FM_CLK & DATA_FM_NUM;
+	fd6818_write(&fd, FD6818_REG_BANDWIDTH, (rf_bw & ~0x7000u) | 0x7020u);
+	hrc7000_wr(&modem, C7_FM_BANDWIDTH, bw & ~0x40u);
+	fd6818_write(&fd, FD6818_REG_AF, 0x6140u);
+	fd6818_write(&fd, 0x2b, 0x0700u);
+	DATA_FM_CLK = (DATA_FM_CLK & ~DATA_FM_NUM) | (384u << 16);
+	return true;
+}
+
 static void aprs_listen_route(bool on);
 
 // PCM amplitude with the microphone off the analog FM path (RadioFoundry #875). A level of 50 gives
@@ -471,6 +507,7 @@ static void aprs_listen_route(bool on);
 // 50, measured off air), so the 1200 Hz tone is played 1.5 times louder and both reach the 2200 Hz tone's deviation
 static const hrc_afsk_board_t afsk_board = {
 	.listen = aprs_listen_route,
+	.data_profile = data_profile,
 #if CONFIG_APRS_AFSK
 	.tx_route = afsk_tx_route, .amp_per_level = 9, .mark_q12 = 6129,
 #endif
@@ -1022,7 +1059,7 @@ static void speaker_source(void)
 		hrc_pin_write(PIN_MIC_PATH, !analog);
 	}
 	if (mode == RADIO_MODE_FM && !transmitting) {
-		bool play = fm_open && aprs_listen;
+		bool play = fm_open && aprs_listen && !data_muted;
 		uint32_t s = hrc_irq_save();	// the AUDIO_CONTROL shadow is shared with the audio task
 		hrc7000_audio_bits(&modem, play ? C7_AUDIO_FM_PLAY : 0, play ? 0 : C7_AUDIO_FM_PLAY);
 		hrc_irq_restore(s);
@@ -1261,6 +1298,9 @@ const hal_radio_t dm32_radio = {
 #if CONFIG_VOX && CONFIG_DMR
 	.mic_test = mic_test,
 #endif
+#endif
+#if CONFIG_VOICE_MIC_AGC
+	.voice_mic_q8 = 1019u,	// +12 dB base trim, before adaptive gain and peak limiting
 #endif
 #if CONFIG_DSTAR
 	.dstar_mic_preamp_q8 = 8192u,	// D-STAR only, +30 dB before the per-block peak limiter

@@ -107,6 +107,7 @@ static void sim_theme_put(unsigned i, uint8_t b);
 #include "aprs/aprs_fmt.h"
 #endif
 #include "codeplug/codeplug_tag.h"
+#include "radio/radio_am.h"
 #include "radio/radio_bcast.h"
 #include "radio/radio_am.h"
 #include "radio/audio_fall.h"
@@ -1381,8 +1382,15 @@ static struct { uint16_t index; contact_t c; } sim_ct_edits[SIM_CONTACT_EDITS];
 static uint8_t n_ct_edits;
 
 #if CONFIG_CONTACT_EDIT
-bool ui_svc_write_contact(uint16_t index, const contact_t *c)
+bool ui_svc_write_contact(uint16_t index, const contact_t *c, bool rename)
 {
+	if (rename)
+		for (uint8_t i = 0; i < n_ct_edits; ++i)
+			if (sim_ct_edits[i].index == index) {
+				sim_ct_edits[i].c = *c;
+				sim_rec.codeplug_writes++;
+				return true;
+			}
 	if (n_ct_edits == SIM_CONTACT_EDITS)
 		return false;
 	sim_ct_edits[n_ct_edits].index = index;
@@ -1901,6 +1909,14 @@ void radio_req_bcast_band(uint32_t hz)
 	sim_vfo(true);
 }
 #endif
+#if CONFIG_BCAST_FM
+void radio_req_rds_leave(void)
+{
+	view.rds_alert = RDS_ALERT_NONE;
+	view.rds_alert_khz = 0;
+	changed();
+}
+#endif
 void radio_req_bcast_toggle(void)
 {
 	if (fm_key_on) {
@@ -2006,6 +2022,31 @@ void radio_req_monitor_scan(uint8_t command)
 #endif
 
 #if CONFIG_CW
+static ais_station_t ais_kept[RADIO_AIS_KEPT];	// the last one heard first
+static uint8_t ais_n;
+uint8_t radio_ais_list(uint32_t mmsi[RADIO_AIS_KEPT])
+{
+	for (uint8_t i = 0; i < ais_n; i++)
+		mmsi[i] = ais_kept[i].mmsi;
+	return ais_n;
+}
+bool radio_ais_get(uint32_t mmsi, ais_station_t *out)
+{
+	for (uint8_t i = 0; i < ais_n; i++)
+		if (ais_kept[i].mmsi == mmsi) {
+			*out = ais_kept[i];
+			return true;
+		}
+	return false;
+}
+void radio_ais_both(bool on) { (void)on; }
+bool ui_svc_range_to(int32_t lat, int32_t lon, uint32_t *m, uint16_t *deg)
+{
+	*m = (uint32_t)(lat % 100000000 / 1000);	// not the distance: one that a test can tell
+	*deg = lon < 0 ? 315 : 45;
+	return true;
+}
+
 void radio_req_cw(uint8_t command, uint8_t wpm, uint16_t pitch)
 {
 	view.cw.wpm = wpm;
@@ -2021,7 +2062,14 @@ void radio_req_cw(uint8_t command, uint8_t wpm, uint16_t pitch)
 	case CW_CANCEL:
 		view.cw.key_armed = view.cw.preview = view.cw.rf_tx = false;
 		/* fall through */
-	case CW_RX_STOP: view.cw.refused = view.cw.active = false; break;
+	case CW_RX_STOP: view.cw.refused = view.cw.active = false; view.cw.data_mode = 0; break;
+	case CW_RX_AIS:
+		view.cw.refused = view.am || radio_am_channel(&view.ch) || view.scan ||
+			view.ch.mode != RADIO_MODE_FM;
+		view.cw.active = !view.cw.refused;
+		view.cw.data_mode = view.cw.active ? RADIO_DATA_AIS : RADIO_DATA_OFF;
+		view.cw.data_ok = view.cw.data_bad = 0;
+		break;
 	case CW_PREVIEW_CQ:
 	case CW_PREVIEW_CALL:
 	case CW_PREVIEW_73:
@@ -2616,7 +2664,21 @@ bool ui_svc_air_target(uint32_t id)
 static uint32_t wx_tx_due, wx_timeout_due;
 static bool wx_room_change;
 static radio_ysf_wx_view_t wx_info;
-void ui_svc_ysf_wx_info(radio_ysf_wx_view_t *out) { *out = wx_info; }
+void ui_svc_ysf_wx_info(radio_ysf_wx_view_t *out) { *out = wx_info; out->state = view.ysf.wx_state; }
+bool ui_svc_ysf_rooms(uint16_t start, const char *query, uint32_t rx_hz)
+{
+	if (start != 1 || (query && !*query) || !ui_svc_ysf_wx(YSF_WX_DX, 0, rx_hz))
+		return false;
+	wx_info.sequence = 1;
+	return true;
+}
+bool ui_svc_ysf_room(uint8_t sequence, unsigned index, ysf_wx_room_t *out)
+{
+	if (view.ysf.wx_state != RADIO_WX_ROOMS || index != 0 || sequence != wx_info.sequence)
+		return false;
+	*out = (ysf_wx_room_t){ .id = 14, .name = "GB-HUBNET", .members = 42 };
+	return true;
+}
 bool ui_svc_ysf_wx(uint8_t command, uint32_t room, uint32_t rx_hz)
 {
 	if ((command != YSF_WX_DX && (command != YSF_WX_LINK || room != 14)) || rx_hz != view.ch.rx_hz ||
@@ -4160,6 +4222,49 @@ static bool run_token(char *t, char *err, size_t len)
 	}
 #endif
 #if CONFIG_CW
+	if (strcmp(t, "ais") == 0 && arg != NULL) {	// a ship heard: mmsi,lat,lon,speed,course,status,type[,name[,dest[,call]]], _ for a space
+		ais_station_t k;
+		unsigned id, speed, course, status, type;
+		int lat, lon;
+		char name[21] = "", dest[21] = "", call[8] = "";
+		if (view.cw.data_mode != RADIO_DATA_AIS ||
+		    sscanf(arg, "%u,%d,%d,%u,%u,%u,%u,%20[^,],%20[^,],%7[^,]", &id, &lat, &lon, &speed, &course, &status, &type,
+			   name, dest, call) < 7)
+			return false;
+		ais_new(&k, id);
+		uint8_t at = ais_n;
+		for (uint8_t i = 0; i < ais_n; i++)
+			if (ais_kept[i].mmsi == id)
+				at = i;
+		if (at < ais_n)
+			k = ais_kept[at];
+		else if (ais_n < RADIO_AIS_KEPT)
+			ais_n++;
+		else
+			at--;
+		memmove(&ais_kept[1], &ais_kept[0], at * sizeof k);
+		k.kind = AIS_SHIP_A;
+		k.lat_e7 = lat;
+		k.lon_e7 = lon;
+		k.speed = (uint16_t)speed;
+		k.course = (uint16_t)course;
+		k.status = (uint8_t)status;
+		k.type = (uint8_t)type;
+		k.ms = now_ms;
+		if (name[0])
+			strcpy(k.name, name);
+		if (dest[0])
+			strcpy(k.dest, dest);
+		if (call[0])
+			strcpy(k.call, call);
+		for (char *c = k.name; *c; c++)
+			*c = *c == '_' ? ' ' : *c;
+		ais_kept[0] = k;
+		view.cw.data_ok++;
+		changed();
+		advance(100);
+		return true;
+	}
 	if (strcmp(t, "cwdecoded") == 0 && arg != NULL) {
 		if (!view.cw.active)
 			return false;
@@ -4482,6 +4587,25 @@ static bool run_token(char *t, char *err, size_t len)
 		return true;
 	}
 #if CONFIG_YSF
+	if ((!strcmp(t, "wxreject") || !strcmp(t, "wxshort")) && view.ysf.wx_state == RADIO_WX_WAITING) {
+		wx_info.reply_prefix = 0x5d415fabu;
+		wx_info.reply_detail = !strcmp(t, "wxshort") ?
+			((uint32_t)YSF_WX_REJECT_LAYOUT << 28) | (5u << 20) | 12u :
+			((uint32_t)YSF_WX_REJECT_OTHER_ROOM << 28) | (0xc2u << 20) | (0x33u << 12) | 89u;
+		wx_timeout_due = 0;
+		view.ysf.wx_state = RADIO_WX_UNSUPPORTED;
+		changed();
+		advance(100);
+		return true;
+	}
+	if (strcmp(t, "wxrooms") == 0 && view.ysf.wx_state == RADIO_WX_WAITING && wx_info.sequence) {
+		wx_info.rooms = wx_info.room_total = 1;
+		wx_timeout_due = 0;
+		view.ysf.wx_state = RADIO_WX_ROOMS;
+		changed();
+		advance(100);
+		return true;
+	}
 	if (strcmp(t, "wxpartial") == 0 && view.ysf.wx_state == RADIO_WX_WAITING) {
 		wx_info.rx_kind = YSF_DT_DATA_FR + 1;
 		wx_info.received = 1;
@@ -4626,6 +4750,26 @@ static bool run_token(char *t, char *err, size_t len)
 				*p = ' ';
 		changed();
 		advance(100);
+		return true;
+	}
+#endif
+#if CONFIG_BCAST_FM
+	unsigned rds_alert, rds_khz;
+	// A station's RDS: RDS_ALERT_*, where (kHz, 0 = here)
+	if (strcmp(t, "rds") == 0 && arg != NULL && sscanf(arg, "%u,%u", &rds_alert, &rds_khz) == 2) {
+		view.rds_pi = 0xE211;
+		strcpy(view.rds_ps, "RADIO 5");
+		strcpy(view.rds_text, "Turbo 3 (Julio R\xF3" "denas). M\xFAsica y entrevistas");
+		view.rds_pty = 10;
+		view.rds_af_khz = rds_alert == 9 ? rds_khz : 0;
+		strcpy(view.rds_alert_ps, rds_alert == RDS_ALERT_OTHER ? "RADIO 3" : "");
+		if (rds_alert == 9)	// not an alert: AF
+			rds_alert = rds_khz = 0;
+		view.rds_tp = view.rds_eon = true;
+		view.rds_alert = (uint8_t)rds_alert;
+		view.rds_alert_khz = rds_khz;
+		changed();
+		advance(200);
 		return true;
 	}
 #endif

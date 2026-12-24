@@ -8,6 +8,7 @@
 
 #include <stdint.h>
 #include <stdbool.h>
+#include "radio/radio_rds.h"
 #include "radio/radio.h"
 #if CONFIG_MONITOR_SCAN
 #include "radio/monitor_session.h"
@@ -239,9 +240,16 @@ typedef enum {
 	RREQ_MONITOR_TOGGLE,	// FM latch: arg 1 from a held Monitor key, 0 from an ordinary press/hold
 	RREQ_BCAST_TOGGLE,	// assigned key: temporary broadcast FM
 	RREQ_M17_SET,		// radio_task.c: the pending M17 settings were copied (radio_m17_set_settings); applied here
+	RREQ_RDS_LEAVE,		// back to our station from another one's traffic news
 } radio_req_type_t;
 
 #if CONFIG_MONITOR_SCAN
+static inline bool radio_auto_alert(radio_req_type_t type)
+{
+	return type == RREQ_BEEP || type == RREQ_VIBRATE || type == RREQ_VOLUME ||
+	       type == RREQ_VOLUME_OVERRIDE || type == RREQ_VOLUME_HOLD;
+}
+
 static inline bool radio_auto_navigation(radio_req_type_t type)
 {
 	switch (type) {
@@ -259,7 +267,7 @@ static inline bool radio_auto_navigation(radio_req_type_t type)
 // for AUTO, navigation. A TX producer waits for Stop instead of keying the restored channel
 static inline bool radio_monitor_gate_passes(radio_req_type_t type, bool auto_navigation)
 {
-	return (auto_navigation && radio_auto_navigation(type)) || type == RREQ_MONITOR_SCAN || type == RREQ_MONITOR ||
+	return (auto_navigation && (radio_auto_navigation(type) || radio_auto_alert(type))) || type == RREQ_MONITOR_SCAN || type == RREQ_MONITOR ||
 	       type == RREQ_SETTINGS || type == RREQ_POWER_OFF || type == RREQ_STANDBY;
 }
 #endif
@@ -456,6 +464,9 @@ typedef struct {
 	int8_t audio_out;		// last speaker / LED settings sent to the board, -1 = not yet
 #if CONFIG_BCAST_FM
 	bool bcast_on;			// the broadcast receiver is powered (radio_bcast.h)
+	radio_rds_t rds;		// traffic news and alarms, a visit to another station
+	uint32_t rds_beep_ms;		// the last alert's tone
+	uint8_t rds_level;		// our station's signal, kept through a look at another frequency
 	int8_t bcast_audio_out;		// last board.bcast audio / volume sent, -1 = not yet
 	int8_t bcast_volume_out;
 #endif
@@ -567,6 +578,7 @@ typedef struct {
 	char dtmf_queue[8];	// pending manual digits in keypad order
 	uint8_t dtmf_count;
 	bool dtmf_next_held;		// ... its key is still down
+	char dtmf_previous;		// older key still down during two-key rollover
 	uint32_t dtmf_on_ms;		// the digit sounding started
 	uint32_t dtmf_off_ms;		// the last digit ended
 #endif
@@ -710,6 +722,7 @@ typedef struct {
 	struct cw_audio cw_detector;
 	uint32_t cw_sample_ms, cw_sample_last_ms;
 	bool cw_capture;
+	void *data_rx;
 	morse_t cw_rf;
 	uint32_t cw_rf_start_ms;
 	bool cw_rf_key;

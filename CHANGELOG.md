@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.13.13 (DM-32UV), DM-36 0.2.12, DB25-D PRO 0.4.1
+
+- VFO: a new mode stays on the frequency and its shift. Only from a channel, the FM radio, the air band, a frequency
+  the new mode can't send on or AUTO does the mode come up on the frequency it had last.
+- Mic noise reduction (ALL SETTINGS > Talk & listen, DMR's vocoder) is off by default. A radio on the old default
+  (on) comes up with it off; one that had it switched off comes up with it on once, and can switch it off again.
+- Base: DM32-nxdn-p25 849bdde (2026-12-23), 64 commits newer than e4456f9. From it, among others: D-STAR and M17
+  microphone AGC (off by default), the NXDN and dPMR receive filter their standards give (ea1nk), WIRES-X reply
+  fixes, AUTO keeps listening through alerts, contacts renamed in place, the FM AFC fix (RadioFoundry #1958) in the
+  base itself. patches/rf-backport.patch keeps only the DMR AF level (#1763).
+- About page: Firmware EasyDV, based on RadioFoundry and DM32-nxdn-p25; License GPL-3.0-or-later (c) OE4JHW, with
+  the RadioFoundry (MIT) and DM32-nxdn-p25 (GPL-3.0) notices; Maintainer OE4JHW; source github.com/AlpineRadioWaves/EasyDV.
+  As RadioFoundry's FORKING.md asks of a firmware built on it.
+
 ## DB25-D PRO 0.4.0
 
 - AUTO (automatic mode select) as on the DM-32UV and DM-36: the menu wheel's first row. It tries DMR, D-STAR, M17, NXDN,

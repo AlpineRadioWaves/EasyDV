@@ -8,7 +8,7 @@ frequency, talk. By OE4JHW.
 Also for the **Radioddity DB25-D PRO** (EasyDV 0.3.1 for the DB25-D): the same modes and the same idea on its 160x128
 screen, worked with the knob. In the web flasher choose the radio at the left. See [docs/DB25D.md](docs/DB25D.md).
 
-And, as a test version, for the **Baofeng DM-36** (EasyDV 0.2.11 for the DM-36): the DM-32UV's EasyDV, with the channel
+And, as a test version, for the **Baofeng DM-36** (EasyDV 0.2.12 for the DM-36): the DM-32UV's EasyDV, with the channel
 knob where the DM-32UV has P1 / P2. It is installed with the web flasher (choose the DM-36 at the left) or with
 RadioFoundry's tools on the computer. See [docs/DM36.md](docs/DM36.md). **Testers wanted:** please try it on your DM-36 and report what works and what
 doesn't in the [issues](https://github.com/AlpineRadioWaves/EasyDV/issues).
@@ -27,7 +27,8 @@ screen. The radio part, the modems and all the other menus are theirs.
 - **SK1** goes up and **SK2** goes down. The radio changes mode 0.4 s after the last press. These two short presses
   can't be reassigned; holding them can.
 - Every value is set on the Home screen: frequency, shift, timeslot, talkgroup, color code, tones, NAC, RAN, DG-ID,
-  CAN, call signs, routes. Each mode remembers its own frequency.
+  CAN, call signs, routes. In the VFO the frequency (and its shift) stays when
+  you change the mode.
 - A stored channel is never changed by accident. You edit a copy (shown as `CH3*`), and it is saved only when you ask.
 
 ## Keys

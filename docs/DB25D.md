@@ -1,8 +1,8 @@
 # EasyDV for the Radioddity DB25-D PRO
 
-EasyDV 0.4.0 for the DB25-D PRO: DMR, D-STAR, FM, M17, NXDN, P25 and YSF without programming, laid out for the radio's
+EasyDV 0.4.1 for the DB25-D PRO: DMR, D-STAR, FM, M17, NXDN, P25 and YSF without programming, laid out for the radio's
 160 × 128 screen and worked with the knob. AUTO finds the digital mode on a frequency by itself. The firmware is
-EasyDV 0.13.12 (the DM-32UV's) with `patches/db25d.patch`.
+EasyDV 0.13.13 (the DM-32UV's) with `patches/db25d.patch`.
 
 ![Home, the menu wheel and a call](images/db25d/home.png) ![](images/db25d/wheel.png) ![](images/db25d/call.png)
 
@@ -20,7 +20,7 @@ EasyDV 0.13.12 (the DM-32UV's) with `patches/db25d.patch`.
 3. Enter your call sign and DMR ID in SETUP.
 
 Later versions always come through **Update**. A file of your own (an older EasyDV): **Firmware from a file**.
-Without the web flasher: `stubtool.py PORT --rfoundry-enter --board db25d --write-app easydv-db25d-0.4.0.bin` from
+Without the web flasher: `stubtool.py PORT --rfoundry-enter --board db25d --write-app easydv-db25d-0.4.1.bin` from
 RadioFoundry's `stub/`.
 
 ## Home and the menu

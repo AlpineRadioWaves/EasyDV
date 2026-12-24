@@ -71,9 +71,9 @@ static const struct { const char *name, *script; } flows[] = {
 	{ "5 MHz with P1 and P2", "menu+ menu+ wait:600 4 4 7 1 ok down right right expect:txfreq=442100000 left left left left "
 	  "expect:txfreq=452100000" },
 	{ "shift sign with #", "menu+ menu+ wait:600 4 3 3 5 ok down 6 0 0 ctx ok expect:txfreq=434100000" },
-	{ "each mode keeps its frequency", "menu+ menu+ wait:600 4 3 3 5 ok menu+ wait:600 4 3 3 4 7 5 ok "
-	  "expect:freq=433475000 menu- wait:600 expect:mode=fm expect:freq=433500000 menu+ wait:600 "
-	  "expect:freq=433475000" },
+	{ "in the VFO a new mode stays on the frequency", "menu+ menu+ wait:600 4 3 3 5 ok menu+ wait:600 "
+	  "expect:freq=433500000 4 3 3 4 7 5 ok expect:freq=433475000 menu- wait:600 expect:mode=fm expect:freq=433475000 "
+	  "menu+ wait:600 expect:freq=433475000" },
 	{ "timeslot, talkgroup and color code", "down down 2 expect:ts=2 down 2 3 2 ok expect:talk=232 down 7 ok "
 	  "expect:cc=7 expect:writes=0" },
 	{ "NXDN talkgroup", "menu+ menu+ menu+ menu+ wait:600 down down down down down 9 0 ok expect:airtalk=90" },
@@ -104,8 +104,8 @@ static const struct { const char *name, *script; } flows[] = {
 	  "expect:shows=FM_VFO_A long:8 wait:200 expect:toast=VFO_B wait:900 expect:shows=VFO_B menu+ "
 	  "wait:900 1 4 5 5 ok wait:900 expect:shows=M17_VFO_B expect:freq=145500000 long:8 wait:900 expect:shows=FM_VFO_A "
 	  "expect:freq=433500000 long:8 wait:900 expect:shows=M17_VFO_B expect:freq=145500000 expect:writes=0" },
-	{ "each VFO keeps every mode's frequency", "menu+ menu+ wait:900 4 3 3 5 ok wait:900 menu+ wait:900 1 4 5 2 ok wait:900 "
-	  "long:8 wait:900 4 3 1 ok wait:900 long:8 wait:900 expect:freq=145200000 menu- wait:900 expect:freq=433500000" },
+	{ "each VFO keeps its frequency", "menu+ menu+ wait:900 4 3 3 5 ok wait:900 menu+ wait:900 1 4 5 2 ok wait:900 "
+	  "long:8 wait:900 4 3 1 ok wait:900 long:8 wait:900 expect:freq=145200000 menu- wait:900 expect:freq=145200000" },
 	{ "holding 8 on a channel: the other one's VFO, and back to the channel", "wait:900 expect:shows=DMR_CH3_A long:8 "
 	  "wait:900 expect:vfo=1 expect:shows=VFO_B long:8 wait:200 expect:toast=MEMORY_A wait:900 expect:vfo=0 expect:pos=3 "
 	  "expect:shows=DMR_CH3_A expect:writes=0" },
