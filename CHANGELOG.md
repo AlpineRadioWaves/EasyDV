@@ -1,5 +1,14 @@
 # Changelog
 
+## DB25-D PRO 0.4.0
+
+- AUTO (automatic mode select) as on the DM-32UV and DM-36: the menu wheel's first row. It tries DMR, D-STAR, M17, NXDN,
+  P25 and YSF on one frequency and goes to the mode it hears, with the code heard; a framed orange AUTO beside the mode
+  while it is still at work. The knob's press in AUTO opens AUTO SWITCH / CONFIRM FIRST / HANG TIME. The DB25-D's
+  board layer holds the radio receive-only while the monitor scan runs (patches/db25d.patch).
+- Holding 3 on the hand mic: the frequency scan.
+- Everything of 0.3.3, now on EasyDV 0.13.12. Manual (docs/DB25D.md) and the site's Operation page (nine languages).
+
 ## 0.13.12 (DM-32UV) and DM-36 0.2.11
 
 Fixes from a newer RadioFoundry than the base pins (patches/rf-backport.patch and the board file):
