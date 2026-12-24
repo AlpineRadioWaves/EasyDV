@@ -2,13 +2,13 @@
   "format": "rfoundry-release/1",
   "board": "db25d",
   "board_name": "Radioddity DB25-D PRO",
-  "version": "0.4.1",
-  "git": "easydv-0.4.1",
-  "git_full": "easydv-0.4.1",
+  "version": "0.14.0",
+  "git": "easydv-0.14.0",
+  "git_full": "easydv-0.14.0",
   "image": {
-    "file": "easydv-db25d-0.4.1.bin",
+    "file": "easydv-db25d-0.14.0.bin",
     "size": 775808,
-    "sha256": "7a826dcd263592073f646641028e3296c8bf79a14e12a2a513b78daaf65c2b29"
+    "sha256": "1b90d9144bd1e0275680ed9d0600b95122b8c4b59debe1016e41589ef097b8f2"
   },
   "ranges": [
     {
@@ -37,5 +37,5 @@
   "toolchain": "csky-elf-gcc (GCC) 14.2.0",
   "variant": "full",
   "off": "USB_SERIAL_REQUEST,TONE_SCAN,VOICE_CAPTURE,ZONE_SHARE,NET_KISS,NET_HTTP,NET_HTTP_GZIP,NET_WEBCTL,NET_RIGCTL,NET_APRSIS,NET_USRP,SNMP,SFR,SFR_DUALPATH_RX,SFR_CWID,USB,USB_NETWORK,HOTSPOT_SPLIT,BACKLIGHT_TEST,LANG_ES,LANG_IT,LANG_FR,LANG_ZH,LANG_DEFAULT_ES,LANG_DEFAULT_IT,LANG_DEFAULT_FR,LANG_DEFAULT_ZH,DIGITAL_RX_TRIM,VOX,VIBRATE,AUDIO_PROBE,AM_RX,BCAST_FM,SPLASH_IMAGE,APRS_AFSK,APRS_RX,APRS_IGATE,P25_DES,NXDN_SCRAMBLER,AIR_RAW,UI_KAWAII,MDC1200,DSTAR_TX_GMSK,VOICE_MIC_AGC,RSSI_GRAPH,UI_BUBBLES,CW,SATELLITE_TLE",
-  "git_time": 1798105469
+  "git_time": 1798115124
 }

@@ -465,11 +465,11 @@ def dm36(rf):
     print("flasher/data/flash-dm36.json, radios.json: the DM-36 with", len(config["full"]), "switches")
 
 
-# Each radio's image: its version file, build script, source tree, file name and board in RadioFoundry's tools
+# Each radio's image (one VERSION for all of them since 0.14.0): its version file, build script, source tree, file name and board in RadioFoundry's tools
 IMAGES = (
     ("dm32", "VERSION", "tools/build.sh", ".work/base/build/current", "easydv-{v}-dm32uv", "dist/easydv-{v}-dm32uv.bin"),
-    ("dm36", "VERSION.dm36", "tools/build_dm36.sh", ".work/dm36", "easydv-dm36-{v}", "dist/easydv-dm36-{v}.bin"),
-    ("db25d", "VERSION.db25d", "tools/build_db25d.sh", ".work/db25d", "easydv-db25d-{v}", "dist/easydv-db25d-{v}-install.bin"),
+    ("dm36", "VERSION", "tools/build_dm36.sh", ".work/dm36", "easydv-dm36-{v}", "dist/easydv-dm36-{v}.bin"),
+    ("db25d", "VERSION", "tools/build_db25d.sh", ".work/db25d", "easydv-db25d-{v}", "dist/easydv-db25d-{v}-install.bin"),
 )
 
 

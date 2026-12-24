@@ -10,7 +10,7 @@ set -eu
 cd "$(dirname "$0")/.."
 root=$(pwd)
 tree="$root/.work/dm36"
-version=$(cat VERSION.dm36)
+version=$(cat VERSION)	# one version for every radio
 jobs=${JOBS:-$(nproc)}
 sh tools/build.sh prepare
 want=$(cat .work/base/build/current/.easydv patches/dm36.patch | sha256sum)

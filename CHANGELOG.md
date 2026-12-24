@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.14.0 (DM-32UV, DM-36, DB25-D PRO)
+
+- One version number for every radio: the DM-36 (was 0.2.12) and the DB25-D PRO (was 0.4.1) carry the DM-32UV's,
+  as they run the same EasyDV with their board patch. One VERSION file; VERSION.dm36 and VERSION.db25d are gone.
+  The firmware is 0.13.13's (DM-32UV), 0.2.12's (DM-36) and 0.4.1's (DB25-D PRO).
+
 ## 0.13.13 (DM-32UV), DM-36 0.2.12, DB25-D PRO 0.4.1
 
 - VFO: a new mode stays on the frequency and its shift. Only from a channel, the FM radio, the air band, a frequency
