@@ -87,13 +87,13 @@ typedef enum {
 	F_NONE, F_FREQ, F_SHIFT, F_TS, F_TG, F_CC, F_LISTEN, F_POWER, F_TXTONE, F_RXTONE, F_WIDTH, F_STEP, F_SQUELCH,
 	F_CAN, F_DEST, F_RATE, F_RAN, F_NAC, F_TYPE, F_DGID, F_UR, F_RPT1, F_RPT2,
 	F_CALL, F_IDS, F_DMRID, F_NXDNID, F_P25ID, F_KEYS, F_LIGHT, F_MIC, F_VOL, F_HINTS, F_MDC, F_MENU, F_MORE, F_STATION, F_VSTEP,
-	F_COUNT
+	F_VOX, F_COUNT
 } field_t;
 static const char *const label[F_COUNT] = {
 	"", "", "SHIFT", "TIMESLOT", "TALKGROUP", "COLOR CODE", "LISTEN", "POWER", "TX TONE", "RX TONE", "WIDTH", "STEP",
 	"SQUELCH", "CAN", "DEST", "RATE", "RAN", "NAC", "TYPE", "DG-ID", "URCALL", "RPT1", "RPT2",
 	"CALLSIGN", "RADIO IDS", "DMR ID", "NXDN ID", "P25 ID", "KEYS", "LIGHT", "MIC GAIN", "STATION VOL", "START HINTS", "MDC ID", "MAIN MENU", "ALL SETTINGS",
-	"STATION", "STEP",
+	"STATION", "STEP", "VOX",
 };
 #define FIELDS_MAX	12
 static const uint8_t fields[NAV_COUNT][FIELDS_MAX] = {
@@ -109,7 +109,12 @@ static const uint8_t fields[NAV_COUNT][FIELDS_MAX] = {
 #endif
 	{ F_NONE }, { F_NONE },
 	// the keys and the start hints are in ALL SETTINGS (Keys, Display > Start hints)
-	{ F_CALL, F_IDS, F_LIGHT, F_MIC, F_VOL,
+	// VOX: on or off for every FM channel; its sensitivity and delay are in ALL SETTINGS
+	{ F_CALL, F_IDS, F_LIGHT, F_MIC,
+#if CONFIG_VOX
+	  F_VOX,
+#endif
+	  F_VOL,
 #if MDC_LISTEN
 	  F_MDC,
 #endif
@@ -996,6 +1001,16 @@ static void hints_toggle(void)
 	fm_store();
 }
 
+#if CONFIG_VOX
+// SET > VOX: the setting, on every FM channel or off; view.vox_on says only whether it listens on this channel
+static __attribute__((noinline)) bool vox_set_on(void)
+{
+	radio_settings_t s;
+	radio_get_settings(&s);
+	return s.vox != RADIO_VOX_OFF;
+}
+#endif
+
 // ALL SETTINGS > Display > Start hints (UI_SET_START_HINTS): the same flag
 // Read from what the side menu loaded at its start, not from the codeplug: ui_svc_setting_get is on every task's
 // deepest path already (the crash report), and the menu that changes it comes after the load
@@ -1744,6 +1759,9 @@ static void field_text(const radio_view_t *v, field_t f, char *out, size_t len)
 		sb_str(&b, " %");
 		break;
 	case F_HINTS: sb_str(&b, (sd.fm[2] & SIDE_FM_NO_HINTS) ? "OFF" : "ON"); break;
+#if CONFIG_VOX
+	case F_VOX: sb_str(&b, vox_set_on() ? "ON" : "OFF"); break;
+#endif
 #if MDC_LISTEN
 	case F_MDC: sb_str(&b, (sd.fm[2] & SIDE_FM_MDC) ? "ON" : "OFF"); break;
 #endif
@@ -2250,6 +2268,9 @@ static void step(const radio_view_t *v, int dir)
 #endif
 	case F_LIGHT: set_setting(UI_SET_BRIGHTNESS, ui_st.brightness + 10 * dir, 10, 100); break;
 	case F_HINTS: hints_toggle(); break;
+#if CONFIG_VOX
+	case F_VOX: ui_svc_vox(!vox_set_on()); break;
+#endif
 #if MDC_LISTEN
 	case F_MDC: mdc_toggle(); break;
 #endif
@@ -2756,6 +2777,10 @@ static void select_key(const radio_view_t *v)
 		ui_push(SCR_PICKER, 0);		// the contacts and the calls heard
 	} else if (f == F_HINTS) {
 		hints_toggle();
+#if CONFIG_VOX
+	} else if (f == F_VOX) {
+		ui_svc_vox(!vox_set_on());
+#endif
 #if MDC_LISTEN
 	} else if (f == F_MDC) {
 		mdc_toggle();
@@ -4400,7 +4425,7 @@ static void draw_hint(const radio_view_t *v, int y, int h)
 		l = key_fixed(sd.cur) ? "FIXED" : "P1/P2 CHANGE";
 		r = "BACK";
 	} else if (sd.nav == NAV_SETUP) {
-		l = fl == F_IDS || fl == F_KEYS || fl == F_MIC || fl == F_VOL || fl == F_MENU || fl == F_MORE ? "OK OPENS" : fl == F_HINTS || fl == F_MDC ? "OK OR P1/P2" : "TYPE OR P1/P2";
+		l = fl == F_IDS || fl == F_KEYS || fl == F_MIC || fl == F_VOL || fl == F_MENU || fl == F_MORE ? "OK OPENS" : fl == F_HINTS || fl == F_MDC || fl == F_VOX ? "OK OR P1/P2" : "TYPE OR P1/P2";
 		r = "BACK";
 	} else if (fl == F_STATION) {
 		l = "OK TUNES";

@@ -1817,7 +1817,7 @@ index 666aa0f..4076ed4 100644
  static void clock_fields(uint32_t s, uint32_t *date_ddmmyy, uint32_t *utc_hms)
  {
 diff --git a/core/radio/radio_sm.c b/core/radio/radio_sm.c
-index 36c1e22..51efcd6 100644
+index 4a11a88..fdc9bce 100644
 --- a/core/radio/radio_sm.c
 +++ b/core/radio/radio_sm.c
 @@ -1138,6 +1138,9 @@ static bool tune(radio_sm_t *sm, uint32_t now_ms)
@@ -1850,10 +1850,10 @@ index 0891015..6323fd4 100644
  	if ((ev->gesture == GESTURE_PRESS || ev->gesture == GESTURE_LONG)
  #if CONFIG_CW
 diff --git a/core/ui/ui_menus.c b/core/ui/ui_menus.c
-index 05bebcc..aec9320 100644
+index 2b2382f..835e415 100644
 --- a/core/ui/ui_menus.c
 +++ b/core/ui/ui_menus.c
-@@ -11762,6 +11762,8 @@ const ui_scr_def_t *const ui_scr[SCR_COUNT] = {
+@@ -11766,6 +11766,8 @@ const ui_scr_def_t *const ui_scr[SCR_COUNT] = {
  #endif
  #if CONFIG_GPS_SKY
  	[SCR_GPS] = &ui_gps_screen,
@@ -1862,7 +1862,7 @@ index 05bebcc..aec9320 100644
  #if CONFIG_RSSI_GRAPH
  	[SCR_RSSI_GRAPH] = &ui_rssi_graph_screen,
  #endif
-@@ -11774,7 +11776,6 @@ const ui_scr_def_t *const ui_scr[SCR_COUNT] = {
+@@ -11778,7 +11780,6 @@ const ui_scr_def_t *const ui_scr[SCR_COUNT] = {
  #if CONFIG_MONITOR_SCAN || CONFIG_CW
  	[SCR_SIGNAL_TOOLS] = &signal_tools_screen,
  #endif
@@ -1871,10 +1871,10 @@ index 05bebcc..aec9320 100644
  	[SCR_SATELLITE_PASSES] = &ui_satellite_passes_screen,
  	[SCR_SATELLITE] = &ui_satellite_screen,
 diff --git a/core/ui/ui_side.c b/core/ui/ui_side.c
-index 4537d4b..08e0689 100644
+index ebca0a9..fa1e979 100644
 --- a/core/ui/ui_side.c
 +++ b/core/ui/ui_side.c
-@@ -4128,7 +4128,13 @@ static void draw_stations_vol(int y)
+@@ -4302,7 +4302,13 @@ static void draw_stations_vol(int y)
  	text_right(s, w - 4, y + 4, t, C_GR);
  	y += s->h + 8;
  	if (station_count() == 0) {
@@ -1889,7 +1889,7 @@ index 4537d4b..08e0689 100644
  		for (int i = 0; i < 4; i++)
  			gfx_text(s, BOX_X + 4, y + 6 + i * (s->h + 6), how[i], C_GR);
  		return;
-@@ -4210,7 +4216,7 @@ static void draw_hint(const radio_view_t *v, int y, int h)
+@@ -4384,7 +4390,7 @@ static void draw_hint(const radio_view_t *v, int y, int h)
  	if (v->state == RS_TX) {
  		// FM: SK1 under the PTT is the 1750 Hz tone (input_engine.c)
  		l = v->tone_burst ? "1750 HZ" : v->ch.mode == RADIO_MODE_FM && !v->hotspot ? "SK1 1750" : "ON AIR";
@@ -1898,7 +1898,7 @@ index 4537d4b..08e0689 100644
  	} else if (ui_st.locked) {
  		l = "LOCKED";
  		r = "HOLD * OPENS";
-@@ -4235,13 +4241,13 @@ static void draw_hint(const radio_view_t *v, int y, int h)
+@@ -4409,13 +4415,13 @@ static void draw_hint(const radio_view_t *v, int y, int h)
  		l = "OK OPENS";
  		r = "BACK";
  	} else if (own_page()) {
@@ -1910,12 +1910,12 @@ index 4537d4b..08e0689 100644
 +		l = key_fixed(sd.cur) ? "FIXED" : SIDE_LR " CHANGE";
  		r = "BACK";
  	} else if (sd.nav == NAV_SETUP) {
--		l = fl == F_IDS || fl == F_KEYS || fl == F_MIC || fl == F_VOL || fl == F_MENU || fl == F_MORE ? "OK OPENS" : fl == F_HINTS || fl == F_MDC ? "OK OR P1/P2" : "TYPE OR P1/P2";
-+		l = fl == F_IDS || fl == F_KEYS || fl == F_MIC || fl == F_VOL || fl == F_MENU || fl == F_MORE ? "OK OPENS" : fl == F_HINTS || fl == F_MDC ? "OK OR " SIDE_LR : "TYPE OR " SIDE_LR;
+-		l = fl == F_IDS || fl == F_KEYS || fl == F_MIC || fl == F_VOL || fl == F_MENU || fl == F_MORE ? "OK OPENS" : fl == F_HINTS || fl == F_MDC || fl == F_VOX ? "OK OR P1/P2" : "TYPE OR P1/P2";
++		l = fl == F_IDS || fl == F_KEYS || fl == F_MIC || fl == F_VOL || fl == F_MENU || fl == F_MORE ? "OK OPENS" : fl == F_HINTS || fl == F_MDC || fl == F_VOX ? "OK OR " SIDE_LR : "TYPE OR " SIDE_LR;
  		r = "BACK";
  	} else if (fl == F_STATION) {
  		l = "OK TUNES";
-@@ -4250,13 +4256,13 @@ static void draw_hint(const radio_view_t *v, int y, int h)
+@@ -4424,13 +4430,13 @@ static void draw_hint(const radio_view_t *v, int y, int h)
  		l = "TYPE FREQ";
  		r = "HOLD: SAVE";
  	} else if (station_keys(v)) {
@@ -1932,7 +1932,7 @@ index 4537d4b..08e0689 100644
  	}
  	int w = gfx_width();
 diff --git a/core/ui/ui_side.h b/core/ui/ui_side.h
-index 61dc1a0..a8eacf5 100644
+index 049addc..639f78b 100644
 --- a/core/ui/ui_side.h
 +++ b/core/ui/ui_side.h
 @@ -15,6 +15,15 @@
@@ -2407,10 +2407,10 @@ index a26ec72..0932e35 100644
  uiFlowTest: uiFlowTest.c $(UIDEPS)
  	$(CC) $(UIFLAGS) -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_NXDN=1 -DCONFIG_YSF=1 -o $@ uiFlowTest.c $(UIAPP) -lz -lm
 diff --git a/tests/host/sim/ui_sim.c b/tests/host/sim/ui_sim.c
-index f1b4cd4..70bab54 100644
+index cbfc9fa..ae32c65 100644
 --- a/tests/host/sim/ui_sim.c
 +++ b/tests/host/sim/ui_sim.c
-@@ -367,7 +367,9 @@ static const keymap_entry_t map_k[] = {	// DM-1701 (7.1)
+@@ -370,7 +370,9 @@ static const keymap_entry_t map_k[] = {	// DM-1701 (7.1)
  static const keymap_entry_t map_m[] = {	// GD-77 (7.3)
  	{ K_GREEN, ACT_SELECT, ACT_SELECT, false, false, 0 }, { K_RED, ACT_BACK, ACT_BACK, false, false, 0 },
  	{ K_UP, ACT_NAV_UP, ACT_NAV_UP, false, true, 0 }, { K_DOWN, ACT_NAV_DOWN, ACT_NAV_DOWN, false, true, 0 },
@@ -2420,7 +2420,7 @@ index f1b4cd4..70bab54 100644
  	{ K_STAR, ACT_QUICK, ACT_QUICK, false, false, 0 }, { K_HASH, ACT_CONTEXT, ACT_CONTEXT, false, false, 0 },
  	{ K_0, ACT_DIGIT_0, ACT_DIGIT_0, false, false, 0 }, { K_0 + 1, ACT_DIGIT_1, ACT_DIGIT_1, false, false, 0 },
  	{ K_0 + 2, ACT_DIGIT_2, ACT_DIGIT_2, false, false, 0 }, { K_0 + 3, ACT_DIGIT_3, ACT_DIGIT_3, false, false, 0 },
-@@ -424,7 +426,11 @@ static const struct {
+@@ -427,7 +429,11 @@ static const struct {
  	const char *const *names;
  } maps[SIM_MAP_COUNT] = {
  	{ map_k, sizeof map_k / sizeof map_k[0], CAP_KEYPAD | CAP_ENCODER | CAP_DMR, side_k, 3, side_names },	// the DM-1701 has the channel knob

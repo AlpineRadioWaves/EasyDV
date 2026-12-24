@@ -2810,8 +2810,17 @@ bool ui_svc_monitor_toggle(bool from_hold)
 	changed();
 	return true;
 }
+static uint8_t sim_vox;	// radio_settings_t.vox, as the radio core keeps it
+
+void radio_get_settings(radio_settings_t *s)
+{
+	memset(s, 0, sizeof *s);
+	s->vox = sim_vox;
+}
+
 bool ui_svc_vox(bool on)
 {
+	sim_vox = on ? RADIO_VOX_ALL : RADIO_VOX_OFF;
 	view.vox_on = on && view.ch.mode == RADIO_MODE_FM;
 	changed();
 	return true;

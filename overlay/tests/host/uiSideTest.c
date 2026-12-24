@@ -45,8 +45,8 @@ static const struct { const char *name, *script; } flows[] = {
 	{ "MDC-1200: none heard yet", "wait:900 mdc:quiet wait:200 expect:shows=SIGNAL expect:hides=MDC_ID" },
 	{ "SET > RADIO IDS: the three IDs on a page of their own", "menu- menu- wait:300 expect:hides=DMR_ID down expect:shows=RADIO_IDS ok "
 	  "expect:shows=RADIO_IDS_1/3 expect:shows=DMR_ID expect:shows=NXDN_ID expect:shows=P25_ID 2 3 2 ok expect:shows=232 down 7 7 ok "
-	  "expect:shows=77 back expect:shows=SET_2/8 expect:hides=NXDN_ID" },
-	{ "RADIO IDS: left with SK1", "menu- menu- wait:300 down ok menu+ menu+ wait:900 expect:shows=TIMESLOT menu- menu- wait:300 expect:shows=SET_1/8" },
+	  "expect:shows=77 back expect:shows=SET_2/9 expect:hides=NXDN_ID" },
+	{ "RADIO IDS: left with SK1", "menu- menu- wait:300 down ok menu+ menu+ wait:900 expect:shows=TIMESLOT menu- menu- wait:300 expect:shows=SET_1/9" },
 	{ "holding 3: the frequency scan", "wait:900 long:3 wait:200 expect:screen=monitor-scan expect:shows=START_SWEEP" },
 	{ "holding 3 in the held keys", "wait:900 long:5 wait:200 expect:shows=FREQUENCY_SCAN long:3 wait:200 "
 	  "expect:screen=monitor-scan" },
@@ -55,7 +55,7 @@ static const struct { const char *name, *script; } flows[] = {
 	  "wait:2000 back wait:900 menu+ menu+ wait:1500 menu- menu- wait:1500 expect:mode=dmr expect:freq=438950000" },
 	{ "found: back from the zones", "wait:900 long:3 wait:200 ok wait:300 monhit:108000000 wait:200 down down ok wait:200 "
 	  "expect:shows=Save_in_zone back wait:200 expect:shows=SAVE_RX_ONLY expect:writes=0" },
-	{ "SK2 goes down, SK1 up, both ends meet", "menu- menu- expect:shows=SET_1/8 menu+ menu+ wait:600 expect:mode=dmr" },
+	{ "SK2 goes down, SK1 up, both ends meet", "menu- menu- expect:shows=SET_1/9 menu+ menu+ wait:600 expect:mode=dmr" },
 	{ "no retune while the menu moves on", "menu+ wait:100 menu+ wait:100 expect:mode=dmr expect:vfo=0 wait:600 "
 	  "expect:mode=fm expect:vfo=1" },
 	{ "not before 400 ms", "menu+ menu+ wait:150 expect:mode=dmr wait:400 expect:mode=fm" },
@@ -201,6 +201,8 @@ static const struct { const char *name, *script; } flows[] = {
 	  "sidereload splash:boot expect:hides=KEY_LIST expect:shows=BY_OE4JHW expect:shows=NXDN_P25_YSF" },
 	{ "Start hints on again", "quick 0 2 wait:200 down down down ok wait:200 ok wait:200 back back wait:300 "
 	  "sidereload splash:boot expect:shows=KEY_LIST" },
+	{ "SET > VOX: on and off with OK, and with P1/P2", "menu- menu- wait:300 down down down down expect:shows=VOX "
+	  "expect:shows=OFF ok wait:200 expect:shows=ON right wait:200 expect:shows=OFF" },
 	{ "SET has no KEYS and no START HINTS: they are in Settings", "menu- menu- wait:300 expect:hides=KEYS expect:hides=START_HINTS "
 	  "expect:shows=LIGHT" },
 	{ "the meter: noise is S0, a signal over it stands", "wait:900 long:6 noise:-104 wait:6000 expect:shows=S0 expect:shows=-104 "
@@ -406,7 +408,7 @@ int main(void)
 	// Each mode's microphone gain: the page opens on the mode that is on, the arrows and the digits set it
 	#define LV(mode) mode_level(RADIO_MODE_##mode)
 	#define SET_MIC "menu- menu- wait:300 down down down ok "
-	#define SET_VOL "menu- menu- wait:300 down down down down ok "
+	#define SET_VOL "menu- menu- wait:300 down down down down down ok "
 	if (start("mic gain", SET_MIC "down right right down 3 wait:1500")) {
 		if (LV(DMR) != 5 || LV(DSTAR) != 7 || LV(FM) != 3 || sim_rec.level_stores != 1)
 			fail("mic gain", "steps");

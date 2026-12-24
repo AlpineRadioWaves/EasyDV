@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.11 (DM-32UV) and DM-36 0.2.10
+
+- SET > VOX, between MIC GAIN and STATION VOL: VOX on or off for every FM channel, with OK or P1/P2. Its sensitivity
+  and delay stay in ALL SETTINGS.
+
 ## 0.13.10 (DM-32UV) and DM-36 0.2.9
 
 The DB25-D PRO gets the same (without AUTO) with its next version, 0.3.3, once it is tested on the radio.
