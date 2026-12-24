@@ -1,8 +1,8 @@
 # EasyDV for the Radioddity DB25-D PRO
 
-EasyDV 0.3.1 for the DB25-D PRO: DMR, D-STAR, FM, M17, NXDN, P25 and YSF without programming, laid out for the radio's
-160 × 128 screen and worked with the knob. It runs on the radio with every mode. The firmware is EasyDV 0.12.2 (the
-DM-32UV's) with `patches/db25d.patch`.
+EasyDV 0.4.0 for the DB25-D PRO: DMR, D-STAR, FM, M17, NXDN, P25 and YSF without programming, laid out for the radio's
+160 × 128 screen and worked with the knob. AUTO finds the digital mode on a frequency by itself. The firmware is
+EasyDV 0.13.12 (the DM-32UV's) with `patches/db25d.patch`.
 
 ![Home, the menu wheel and a call](images/db25d/home.png) ![](images/db25d/wheel.png) ![](images/db25d/call.png)
 
@@ -20,12 +20,12 @@ DM-32UV's) with `patches/db25d.patch`.
 3. Enter your call sign and DMR ID in SETUP.
 
 Later versions always come through **Update**. A file of your own (an older EasyDV): **Firmware from a file**.
-Without the web flasher: `stubtool.py PORT --rfoundry-enter --board db25d --write-app easydv-db25d-0.3.1.bin` from
+Without the web flasher: `stubtool.py PORT --rfoundry-enter --board db25d --write-app easydv-db25d-0.4.0.bin` from
 RadioFoundry's `stub/`.
 
 ## Home and the menu
 
-- **P1 / P2** turn the menu: DMR, DSTAR, FM, M17, NXDN, P25, YSF, then CHANNELS, ZONES and SETUP. It shows large over
+- **P1 / P2** turn the menu: AUTO, DMR, DSTAR, FM, M17, NXDN, P25, YSF, then CHANNELS, ZONES and SETUP. It shows large over
   Home and goes again after about a second; the radio changes to the mode chosen.
 - **Knob, turning:** the next channel or frequency. While a digital station is heard: its volume (below).
 - **Knob, pressing:** the zones. Turn to one, press to go there; B/E leaves them as they were.
@@ -65,12 +65,28 @@ RadioFoundry's `stub/`.
 | NXDN | 4800 and 9600 in turn |
 | YSF | the data type sent: V/D-1, DN, VW in turn. The radio receives every one. |
 | D-STAR | URCALL back to CQCQCQ |
-| DMR, M17, P25 | NOT IN USE |
+| DMR, M17, P25, AUTO | NOT IN USE |
 
 On a stored channel the radio takes the channel into the VFO for the change, as with P3; the stored channel stays as it
 is.
 
 ![The squelch](images/db25d/squelch.png)
+
+## AUTO: the mode found by itself
+
+AUTO is the menu's first row. On one frequency it tries the digital modes in turn (DMR, D-STAR, M17, NXDN 4800 and
+9600, P25, YSF) and goes to the one it hears. FM is not part of it.
+
+- **Home in AUTO:** the frequency, then what AUTO does: `LISTEN - SWITCH` (or `- CONFIRM`), the mode it tries now and the
+  signal. A mode heard shows green.
+- **Heard for 1.5 s:** AUTO goes to that mode, on the same frequency and shift with the code it heard (DMR color code and timeslot, P25 NAC, NXDN RAN, YSF DG-ID, M17 CAN). Beside the mode a framed `AUTO` says that AUTO is still at work: once it is quiet there for the HANG TIME, it
+  listens for every mode again. A repeater keyed up for a moment is not followed.
+- **Knob, pressing, in AUTO:** its menu. AUTO SWITCH goes there at once, CONFIRM FIRST asks (`P25 HEARD`: switch or stay
+  in AUTO, the question goes after 30 s). HANG TIME: 10, 30 or 60 s, or STAY (it stays in the mode it went to).
+- **A frequency:** type it on the hand mic in AUTO, or turn the knob.
+- **P1 / P2** leave AUTO to any mode as usual.
+
+![AUTO listening](images/db25d/auto.png) ![A mode heard](images/db25d/autoheard.png) ![Gone there](images/db25d/autowent.png) ![AUTO's menu](images/db25d/automenu.png) ![Confirm first](images/db25d/autoask.png)
 
 ## Volume of each station, mic gain of each mode
 
