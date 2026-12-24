@@ -3,7 +3,7 @@
 // The site's service worker, written by tools/make_sw.py from tools/sw.template.js: do not edit sw.js itself.
 // Online: the network first, so the site is never older than on GitHub. Offline: the copy made at installation.
 "use strict";
-const VERSION = "ba60d11be3cb";
+const VERSION = "a3132d0d48e0";
 const CACHE = "easydv-" + VERSION;
 const FILES = [
  "./",

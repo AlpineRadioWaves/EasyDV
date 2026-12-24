@@ -36,13 +36,15 @@ fi
 
 # The base's own tool makes the tree. Its make step is not wanted here: MAKEFLAGS=n only prints it
 stamp="$tree/.easydv"
-want=$(cat BASE patches/easydv.patch $(find overlay -type f | sort) | sha256sum)
+want=$(cat BASE patches/easydv.patch patches/rf-backport.patch $(find overlay -type f | sort) | sha256sum)
 if [ "$(cat "$stamp" 2>/dev/null || true)" != "$want" ]; then
 	(cd "$base" && MAKEFLAGS=n python3 tools/build_current.py --lto --lang en --cross "${CROSS:-csky-elf-}" > "$root/.work/prepare.log" 2>&1) || {
 		tail -20 "$root/.work/prepare.log"
 		exit 1
 	}
 	git -C "$tree" apply "$root/patches/easydv.patch"
+	# fixes taken from a newer RadioFoundry than the base pins (the PR numbers are in the patch's comments)
+	git -C "$tree" apply "$root/patches/rf-backport.patch"
 	cp -R overlay/. "$tree/"
 	echo "$want" > "$stamp"
 fi

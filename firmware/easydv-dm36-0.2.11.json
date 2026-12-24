@@ -2,18 +2,18 @@
   "format": "rfoundry-release/1",
   "board": "dm36",
   "board_name": "Baofeng DM-36",
-  "version": "0.2.10",
-  "git": "easydv-0.2.10",
-  "git_full": "easydv-0.2.10",
+  "version": "0.2.11",
+  "git": "easydv-0.2.11",
+  "git_full": "easydv-0.2.11",
   "image": {
-    "file": "easydv-dm36-0.2.10.bin",
-    "size": 826700,
-    "sha256": "4f4cba338628332373e1cd58545d097a9a0605fb6ecc96bcb9785acb9b32bcee"
+    "file": "easydv-dm36-0.2.11.bin",
+    "size": 826940,
+    "sha256": "ade243c5d2747038e840da70116eb2ecf7cea8d3a0b15a7d92395a273bfb685a"
   },
   "ranges": [
     {
       "addr": "0x0300C000",
-      "size": 826700
+      "size": 826940
     }
   ],
   "sectors": [
@@ -37,5 +37,5 @@
   "toolchain": "csky-elf-gcc (GCC) 14.2.0",
   "variant": "full",
   "off": "USB_SERIAL_REQUEST,VOICE_CAPTURE,ZONE_SHARE,NET_HTTP,NET_HTTP_GZIP,NET_WEBCTL,NET_RIGCTL,NET_APRSIS,NET_USRP,DMR_CONTROL_STATION,SNMP,SFR,SFR_DUALPATH_RX,SFR_CWID,USB,USB_NETWORK,HOTSPOT_SPLIT,DIAG,BACKLIGHT_TEST,LANG_ES,LANG_IT,LANG_FR,LANG_ZH,LANG_DEFAULT_ES,LANG_DEFAULT_IT,LANG_DEFAULT_FR,LANG_DEFAULT_ZH,VIBRATE,GPS,AUDIO_PROBE,NAND_STORAGE,GPS_SKY,GPS_UTM,AIR_RAW,UI_KAWAII,UI_BUBBLES",
-  "git_time": 1798064292
+  "git_time": 1798099620
 }

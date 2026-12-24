@@ -1,0 +1,138 @@
+diff --git a/drivers/rf/fd6818/fd6818.h b/drivers/rf/fd6818/fd6818.h
+index 4cfd076..c32621f 100644
+--- a/drivers/rf/fd6818/fd6818.h
++++ b/drivers/rf/fd6818/fd6818.h
+@@ -102,6 +102,8 @@ typedef struct {
+ #define FD6818_REG_BANDWIDTH	0x43
+ #define FD6818_REG_AF		0x47	// AF output: 0x6042 = muted in FM, FD6818_AF_FM / FD6818_AF_AM below
+ #define FD6818_REG_VOLUME	0x48
++#define FD6818_REG_AFC		0x73
++#define FD6818_AFC_OFF		0x0010u	// 0x73 bit 4: the AFC off (RadioFoundry #1958)
+ #define FD6818_REG_AM_4A	0x4A	// FD6818_AM_4A in AM, else the variant's init word (if any); meaning not known
+ #define FD6818_REG_SQ_NOISE	0x4F	// squelch noise thresholds: noise_sq_th_out 14:8, noise_sq_th_in 6:0 (guide, squelch)
+ #define FD6818_REG_TX_AUDIO	0x50	// TX audio: b15 mute, b9:0 the limit (fd6818_tx_audio)
+diff --git a/drivers/rf/fd6818/fd6818.c b/drivers/rf/fd6818/fd6818.c
+index 118083c..4ba543b 100644
+--- a/drivers/rf/fd6818/fd6818.c
++++ b/drivers/rf/fd6818/fd6818.c
+@@ -33,16 +33,29 @@ static const regval_t post_init_table[] = {
+ 	{ 0x47, 0x6042 }, { 0x48, 0xBBBF },
+ };
+ 
++// 0x73 bit 4 turns the chip's AFC off (FD6818_AFC_OFF). In FM receive the AFC follows a CTCSS tone in steps, which puts
++// a buzz at the tone's harmonics on the audio, and then walks to a limit and loses the carrier (RadioFoundry #1958)
++#define AFC_ON		0x4682u
++#define AFC_OFF		(AFC_ON | FD6818_AFC_OFF)
++
++// 0x48 bits 3:0 in DMR: the AF level into the modem. 8, not the FM table's 15: at 15 a strong carrier put the modem's
++// AF input on its rails and lost sync about 1 kHz off frequency (RadioFoundry #1755, #1763)
++#ifndef FD6818_DMR_AF_LEVEL
++#define FD6818_DMR_AF_LEVEL	8
++#endif
++_Static_assert(FD6818_DMR_AF_LEVEL >= 0 && FD6818_DMR_AF_LEVEL <= 15, "FD6818_DMR_AF_LEVEL is 0x48 bits 3:0 (0-15)");
++
+ // 0x47 = 0x0140 puts the demodulated audio on the chip's output, which the speaker plays in FM receive (checked on the
+ // radio: the 0x6042 of the radio's own FM sequence leaves that output silent)
+ static const regval_t fm_table[] = {
+ 	{ 0x30, 0x0000 }, { 0x13, 0x037E }, { 0x47, 0x0140 }, { 0x7E, 0x302E }, { 0x2B, 0xC000 }, { 0x43, 0x3028 },
+-	{ 0x07, 0x0470 }, { 0x07, 0x21CE }, { 0x51, 0x0000 }, { 0x3F, 0x0000 }, { 0x37, 0x1F0F }, { 0x30, 0x0000 },
+-	{ 0x30, 0xBFF1 }, { 0x47, 0x0140 }, { 0x48, 0xBBBF },
++	{ 0x07, 0x0470 }, { 0x07, 0x21CE }, { 0x51, 0x0000 }, { 0x3F, 0x0000 }, { 0x37, 0x1F0F }, { 0x73, AFC_OFF },
++	{ 0x30, 0x0000 }, { 0x30, 0xBFF1 }, { 0x47, 0x0140 }, { 0x48, 0xBBBF },
+ };
+ 
+ static const regval_t dmr_table[] = {
+-	{ 0x47, 0x0000 }, { 0x30, 0x0000 }, { 0x30, 0x0000 }, { 0x13, 0x037E }, { 0x47, 0x0140 }, { 0x48, 0xBBBF },
++	{ 0x47, 0x0000 }, { 0x30, 0x0000 }, { 0x30, 0x0000 }, { 0x13, 0x037E }, { 0x47, 0x0140 }, { 0x73, AFC_ON },
++	{ 0x48, 0xBBB0 | FD6818_DMR_AF_LEVEL },
+ 	{ 0x7E, 0xB03F }, { 0x2B, 0x0700 }, { 0x43, 0x4048 }, { 0x78, 0x6968 }, { 0x30, 0x0000 }, { 0x32, 0x0244 },
+ 	{ 0x37, 0x1F1F }, { 0x30, 0x0000 }, { 0x30, 0xBFF1 }, { 0x47, 0x0140 }, { 0x3F, 0x0000 }, { 0x47, 0x0140 },
+ };
+@@ -517,8 +530,17 @@ void fd6818_set_am(fd6818_t *dev, bool am)
+ 		}
+ 		fd6818_write(dev, FD6818_REG_GAIN, FD6818_GAIN_AM_FULL);
+ 		fd6818_write(dev, FD6818_REG_AM_4A, FD6818_AM_4A);
++		// AM keeps the AFC on, as before the FM table turned it off (not measured in AM with it off)
++		uint16_t afc;
++		if (last_in(dev->variant->fm, dev->variant->fm_n, FD6818_REG_AFC, &afc) && (afc & FD6818_AFC_OFF) != 0) {
++			fd6818_write(dev, FD6818_REG_AFC, (uint16_t)(afc & ~FD6818_AFC_OFF));
++		}
+ 		fd6818_agc_reset(&dev->agc);
+ 	} else if (dev->am) {
++		uint16_t afc;
++		if (last_in(dev->variant->fm, dev->variant->fm_n, FD6818_REG_AFC, &afc) && (afc & FD6818_AFC_OFF) != 0) {
++			fd6818_write(dev, FD6818_REG_AFC, afc);
++		}
+ 		fd6818_write(dev, FD6818_REG_GAIN, dev->r13);
+ 		fd6818_write(dev, FD6818_REG_AF, FD6818_AF_FM);
+ 		if (dev->variant->am_af_gain != 0u) {
+diff --git a/tests/host/fd6818Test.c b/tests/host/fd6818Test.c
+index b0197ef..60d6ba5 100644
+--- a/tests/host/fd6818Test.c
++++ b/tests/host/fd6818Test.c
+@@ -384,7 +384,8 @@ static void test_am(void)
+ 	// default tables: its value before AM is read from the chip
+ 	chip.regs[FD6818_REG_AM_4A] = 0x1234;
+ 	fd6818_set_am(&dev, true);
+-	CHECK(chip.n == 4);
++	CHECK(chip.n == 5);	// and the AFC on (the FM table had it off)
++	CHECK(chip.log[4].reg == FD6818_REG_AFC && chip.log[4].val == 0x4682);
+ 	CHECK(chip.log[0].reg == FD6818_REG_AF && chip.log[0].val == 0x6740);
+ 	CHECK(chip.log[1].reg == FD6818_REG_VOLUME && chip.log[1].val == FD6818_AF_GAIN_AM);
+ 	CHECK(chip.log[2].reg == FD6818_REG_GAIN && chip.log[2].val == 0x03FF);
+@@ -394,7 +395,7 @@ static void test_am(void)
+ 	CHECK(FD6818_BW_AM == 0x0048u);
+ 	// Again (a new AM channel): the same writes, 0x4A's saved value kept
+ 	fd6818_set_am(&dev, true);
+-	CHECK(chip.n == 8 && chip.log[7].val == 0x5450);
++	CHECK(chip.n == 10 && chip.log[8].val == 0x5450);
+ 	// Off: FM's AF word and AF gain, the FM table's 0x13, 0x4A as it was
+ 	fd6818_set_am(&dev, false);
+ 	int i = find_last(FD6818_REG_GAIN);
+@@ -745,6 +746,38 @@ static void test_burst_tables(void)
+ 	CHECK(chip.n >= 2 && chip.log[0].reg == 0x30 && chip.log[0].val == 0);
+ }
+ 
++// RadioFoundry #1958, #1755/#1763 on the default set (the DM-32UV's set-up A): FM turns the AFC off before the receiver
++// restart, DMR turns it on and sends the modem the AF level 8 (0x48 = 0xBBB8), AM has it on and FM off again
++static void test_afc_and_dmr_level(void)
++{
++	fd6818_t dev;
++	reset_chip();
++	fd6818_attach_variant(&dev, bus(), &fd6818_variant_default);
++	fd6818_init(&dev);
++	chip.n = 0;
++	fd6818_set_mode(&dev, FD6818_MODE_FM);
++	CHECK(chip.regs[0x73] == 0x4692 && chip.regs[0x48] == 0xBBBF);
++	int afc_at = -1, restart_at = -1;
++	for (int i = 0; i < (int)chip.n; i++) {
++		if (chip.log[i].reg == 0x73 && afc_at < 0) afc_at = i;
++		if (chip.log[i].reg == 0x30 && chip.log[i].val == 0xBFF1) restart_at = i;
++	}
++	CHECK(afc_at >= 0 && restart_at > afc_at);
++	fd6818_set_am(&dev, true);
++	CHECK(chip.regs[0x73] == 0x4682);
++	fd6818_set_am(&dev, false);
++	CHECK(chip.regs[0x73] == 0x4692);
++	fd6818_set_mode(&dev, FD6818_MODE_DMR);
++	CHECK(chip.regs[0x73] == 0x4682 && chip.regs[0x48] == 0xBBB8);
++	// set-up B's tables are its own
++	reset_chip();
++	fd6818_attach_variant(&dev, bus(), &fd6818_variant_b);
++	fd6818_init(&dev);
++	uint16_t before = chip.regs[0x73];
++	fd6818_set_mode(&dev, FD6818_MODE_FM);
++	CHECK(chip.regs[0x73] == before);
++}
++
+ // A split DMR channel (RX 443.700 / TX 448.700): the burst switch moves the synthesizer to the TX frequency for a
+ // burst and back to the RX frequency after it. Simplex: no frequency frames (issue 72: the radio stayed on the TX
+ // frequency between bursts and never heard the hotspot's downlink)
+@@ -1046,6 +1079,7 @@ int main(void)
+ 	test_burst_split();
+ 	test_dm1801pro();
+ 	test_burst_tables();
++	test_afc_and_dmr_level();
+ 	test_helpers();
+ 	test_rssi_cal();
+ 	test_frames();

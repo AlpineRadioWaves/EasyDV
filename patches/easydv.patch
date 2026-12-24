@@ -2191,7 +2191,7 @@ index 46c667c..fd494ee 100644
  	sb_freq(&b, ch.rx_hz);
  	sb_str(&b, TEXT_ALT_CLOSE);
 diff --git a/core/ui/ui_menus.c b/core/ui/ui_menus.c
-index dfa36b8..2b2382f 100644
+index dfa36b8..e12b604 100644
 --- a/core/ui/ui_menus.c
 +++ b/core/ui/ui_menus.c
 @@ -110,6 +110,12 @@ extern const ui_scr_def_t ui_satellite_screen;	// ui_satellite.c
@@ -2463,7 +2463,32 @@ index dfa36b8..2b2382f 100644
  		else if (ch->kind != CODEPLUG_KIND_NONE)
  			sb_str(&b, codeplug_kind_name(ch->kind));
  		else if (radio_am_tx_refused(ch->rx_hz))
-@@ -8392,6 +8555,13 @@ static bool monitor_skip_unknown;
+@@ -6999,7 +7162,9 @@ static uint16_t about_max;	// the largest first line (from the last draw)
+ 
+ // The text's bytes: the two lists make generated, this build's font lines, and 296 for the rest (the version lines,
+ // the labels, and 35 for a translation's longer ones). A fixed size cut the last lines off where the lists are long
+-#define ABOUT_TEXT_MAX (296u + RFOUNDRY_ABOUT_LIST_BYTES + (CONFIG_FONT_AA ? 32u : 0u) + (CONFIG_LANG_ZH ? 48u : 0u))
++#define ABOUT_TEXT_MAX (312u + RFOUNDRY_ABOUT_LIST_BYTES + (CONFIG_FONT_AA ? 32u : 0u) + (CONFIG_LANG_ZH ? 48u : 0u))
++
++extern char board_rf_section(void) __attribute__((weak));
+ 
+ static const char *about_text(void)
+ {
+@@ -7035,6 +7200,13 @@ static const char *about_text(void)
+ 	sb_str(&b, TR(BODY_RADIO, "Radio: "));
+ 	sb_str(&b, board.name);
+ 	sb_chr(&b, '\n');
++	// which RF section the radio found at start-up (DM-32UV and DM-36: A, B, or - when neither locked); 16 bytes of
++	// ABOUT_TEXT_MAX. Weak: other boards don't have it and leave the line out
++	if (board_rf_section != NULL && board_rf_section() != '\0') {
++		sb_str(&b, "RF section: ");
++		sb_chr(&b, board_rf_section());
++		sb_chr(&b, '\n');
++	}
+ 	sb_str(&b, TR(ABOUT_BODY_LICENSE, "License: "));
+ 	sb_str(&b, "MIT, (c) 2026 The RadioFoundry Authors\n");
+ 	// The authors (the copyright line above) are everyone who has contributed: too many to list here, so the page
+@@ -8392,6 +8564,13 @@ static bool monitor_skip_unknown;
  static int16_t monitor_threshold = -75;
  static char monitor_digits[UI_ENTRY_MAX + 1u];
  
@@ -2477,7 +2502,7 @@ index dfa36b8..2b2382f 100644
  static bool monitor_supported_band(uint8_t i)
  {
  	if (i >= board_band_count())
-@@ -8433,6 +8603,9 @@ static void monitor_set_band(uint8_t band)
+@@ -8433,6 +8612,9 @@ static void monitor_set_band(uint8_t band)
  
  static void monitor_enter(void)
  {
@@ -2487,7 +2512,7 @@ index dfa36b8..2b2382f 100644
  	monitor_edit = 0;
  	uint32_t lo, hi;
  	if (!monitor_band_limits(monitor_band, &lo, &hi))
-@@ -8471,7 +8644,7 @@ static const char *monitor_mode(const radio_monitor_view_t *m)
+@@ -8471,7 +8653,7 @@ static const char *monitor_mode(const radio_monitor_view_t *m)
  	case MC_NXDN96: return m->control ? "NXDN96 trunk" : "NXDN96";
  	case MC_YSF: return "YSF";
  	case MC_M17: return "M17";
@@ -2496,7 +2521,7 @@ index dfa36b8..2b2382f 100644
  	case MC_CW: return "CW RSSI";
  	default: return TR(MSCAN_UNKNOWN, "Unidentified");
  	}
-@@ -8498,6 +8671,10 @@ static const char *monitor_filter_name(void)
+@@ -8498,6 +8680,10 @@ static const char *monitor_filter_name(void)
  
  static const char *monitor_body(void)
  {
@@ -2507,7 +2532,7 @@ index dfa36b8..2b2382f 100644
  	const radio_monitor_view_t *m = &ui_view()->monitor_scan;
  	if (m->restore_fault)
  		return TR(MSCAN_RESTORE_FAULT, "Restore failed. TX locked.");
-@@ -8515,6 +8692,10 @@ static const char *monitor_body(void)
+@@ -8515,6 +8701,10 @@ static const char *monitor_body(void)
  
  static uint16_t monitor_count(void)
  {
@@ -2518,7 +2543,7 @@ index dfa36b8..2b2382f 100644
  	return monitor_active() ? (ui_view()->monitor_scan.auto_digital ? MS_ACTIVE_COUNT : MS_VOICE) : MS_CONFIG_COUNT;
  }
  
-@@ -8568,6 +8749,12 @@ static void monitor_config_item(uint16_t i, ui_item_t *it)
+@@ -8568,6 +8758,12 @@ static void monitor_config_item(uint16_t i, ui_item_t *it)
  
  static void monitor_item(uint16_t i, ui_item_t *it)
  {
@@ -2531,7 +2556,7 @@ index dfa36b8..2b2382f 100644
  	if (!monitor_active()) {
  		monitor_config_item(i, it);
  		return;
-@@ -8713,15 +8900,13 @@ static bool monitor_post_saved(uint16_t slot, const radio_monitor_view_t *m, cha
+@@ -8713,15 +8909,13 @@ static bool monitor_post_saved(uint16_t slot, const radio_monitor_view_t *m, cha
  	return ui_svc_write_channel(slot, ch, 0);
  }
  
@@ -2550,7 +2575,7 @@ index dfa36b8..2b2382f 100644
  	}
  	channel_t ch = { .rx_hz = m->hz, .tx_hz = m->hz, .rx_only = true, .bw = RADIO_BW_12K5,
  			 .power = CODEPLUG_POWER_DEFAULT, .system = CODEPLUG_SYSTEM_NONE, .rx_tone = m->copied_tone };
-@@ -8732,12 +8917,42 @@ static void monitor_save(void)
+@@ -8732,12 +8926,42 @@ static void monitor_save(void)
  	if (m->tg != UINT32_MAX)
  		ch.contact = codeplug_contact_find_index(m->tg, true, NULL);
  #endif
@@ -2563,16 +2588,16 @@ index dfa36b8..2b2382f 100644
 +	}
 +	ui_toast(TR(TOAST_SAVE_FAILED, "Couldn't save: try again"));
 +	return 0;
-+}
-+
+ }
+ 
 +#if CONFIG_SIDE_MENU && CONFIG_ZONE_EDIT
 +static void monitor_zones_show(bool on)
 +{
 +	monitor_zones = on;
 +	ui_frame()->focus = on ? ui_view()->zone_index : MS_SAVE;
 +	ui_frame()->top = 0;
- }
- 
++}
++
 +static void monitor_save_in(uint16_t zone)
 +{
 +	static zone_t z;	// too big for the stack
@@ -2596,7 +2621,7 @@ index dfa36b8..2b2382f 100644
  #if CONFIG_MONITOR_SCAN
  #define AUTO_MAP_RESELECT() radio_req_monitor_scan(RADIO_MONITOR_SKIP)
  #include "ui/auto_site.inc"
-@@ -8755,6 +8970,12 @@ static void monitor_select(uint16_t i, bool hold)
+@@ -8755,6 +8979,12 @@ static void monitor_select(uint16_t i, bool hold)
  {
  	(void)hold;
  	const radio_monitor_view_t *m = &ui_view()->monitor_scan;
@@ -2609,7 +2634,7 @@ index dfa36b8..2b2382f 100644
  	if (monitor_active()) {
  		if (i == MS_STOP) {
  			radio_req_monitor_scan(RADIO_MONITOR_STOP);
-@@ -8763,7 +8984,16 @@ static void monitor_select(uint16_t i, bool hold)
+@@ -8763,7 +8993,16 @@ static void monitor_select(uint16_t i, bool hold)
  		} else if (!m->restore_fault && i == MS_UNMAPPED && m->auto_digital && m->missing != UINT16_MAX) {
  			auto_site_open(m);
  		} else if (!m->restore_fault && i == MS_SAVE) {
@@ -2627,7 +2652,7 @@ index dfa36b8..2b2382f 100644
  		} else if (!m->restore_fault && i == MS_SKIP) {
  			radio_req_monitor_scan(RADIO_MONITOR_SKIP);
  		} else if (!m->restore_fault && i == MS_PAUSE) {
-@@ -8834,6 +9064,12 @@ static void monitor_adjust(int direction)
+@@ -8834,6 +9073,12 @@ static void monitor_adjust(int direction)
  
  static bool monitor_key(const input_event_t *ev)
  {
@@ -2640,7 +2665,7 @@ index dfa36b8..2b2382f 100644
  	if (monitor_edit == 0 || monitor_active())
  		return false;
  	bool frequency = monitor_edit == MS_LO || monitor_edit == MS_HI;
-@@ -9283,6 +9519,11 @@ static const tr_id_t n_style[] = {
+@@ -9283,6 +9528,11 @@ static const tr_id_t n_style[] = {
  };
  _Static_assert(sizeof v_style / sizeof v_style[0] == sizeof n_style / sizeof n_style[0], "visual style labels");
  #endif
@@ -2652,7 +2677,7 @@ index dfa36b8..2b2382f 100644
  static const int16_t v_theme[] = { UI_THEME_DARK, UI_THEME_LIGHT, UI_THEME_HIGH_CONTRAST, UI_THEME_NIGHT,
  	UI_THEME_BLACK_ORANGE, UI_THEME_NIGHT_GREEN };
  static const tr_id_t n_theme[] = {
-@@ -9302,6 +9543,7 @@ static const tr_id_t n_accent[] = { TRN(VALUE_DEFAULT, "Default"), TRN(SET_VALUE
+@@ -9302,6 +9552,7 @@ static const tr_id_t n_accent[] = { TRN(VALUE_DEFAULT, "Default"), TRN(SET_VALUE
  	TRN(SET_VALUE_ACCENT_TEAL, "Teal"), TRN(SET_VALUE_ACCENT_LIGHT_BLUE, "Light blue"),
  	TRN(SET_VALUE_ACCENT_PURPLE, "Purple"), TRN(SET_VALUE_ACCENT_PINK, "Pink") };
  #endif
@@ -2660,7 +2685,7 @@ index dfa36b8..2b2382f 100644
  static const int16_t v_tot[] = { 0, 30, 60, 120, 180, 300, 600 };
  static const tr_id_t n_tot[] = { TRN(VALUE_OFF, "Off"), TRX(VALUE_30_S, "30 s"), TRN(VALUE_1_MIN, "1 min"),
  	TRN(VALUE_2_MIN, "2 min"), TRN(VALUE_3_MIN, "3 min"), TRN(VALUE_5_MIN, "5 min"), TRN(VALUE_10_MIN, "10 min") };
-@@ -9626,12 +9868,20 @@ static const set_item_t s_display[] = {
+@@ -9626,12 +9877,20 @@ static const set_item_t s_display[] = {
  	NUMBER(TRN(SET_LABEL_BRIGHTNESS, "Brightness"), "backlight", UI_SET_BRIGHTNESS, 10, 100, 10, "%"),
  	LIST(TRN(SET_LABEL_BACKLIGHT_DIM_OFF, "Backlight Dim/Off"), "timeout", UI_SET_BACKLIGHT_S, v_backlight,
  		n_backlight),
@@ -2682,7 +2707,7 @@ index dfa36b8..2b2382f 100644
  	TOGGLE(TRN(SET_LABEL_HINT_ROW, "Hint row"), "help", UI_SET_HINTS),
  #if CONFIG_DMR
  	TOGGLE(TRN(SET_LABEL_TG_NAME_FIRST, "Talkgroup name first"), "talk line label TG number Home",
-@@ -9644,7 +9894,7 @@ static const set_item_t s_display[] = {
+@@ -9644,7 +9903,7 @@ static const set_item_t s_display[] = {
  #endif
  	LIST(TRN(SET_LABEL_STATUS_LEDS, "Status LEDs"), "light amber blink scan", UI_SET_RADIO_LED_MODE, v_led_mode, n_led_mode),
  	TOGGLE(TRN(SET_LABEL_HOME_ZONE, "Zone name on Home"), "display current zone name", UI_SET_HOME_ZONE),
@@ -2691,7 +2716,7 @@ index dfa36b8..2b2382f 100644
  	LIST(TRN(SET_LABEL_HOME_TEXT_COLOR, "Home text color"), "home foreground", UI_SET_HOME_TEXT_COLOR, v_accent, n_accent),
  #endif
  #if CONFIG_DUAL_WATCH
-@@ -9656,7 +9906,9 @@ static const set_item_t s_display[] = {
+@@ -9656,7 +9915,9 @@ static const set_item_t s_display[] = {
  #endif
  	// Last, so the rows above keep their places; its search words are "language" in other languages, for a user who
  	// can't read the English
@@ -2701,7 +2726,7 @@ index dfa36b8..2b2382f 100644
  };
  #if CONFIG_DSTAR_TX_EQ
  static const int16_t v_dstar_tx_eq[] = { DSTAR_TX_EQ_NORMAL, DSTAR_TX_EQ_LOW_CUT, DSTAR_TX_EQ_BRIGHT,
-@@ -9958,6 +10210,11 @@ static bool set_hidden(const set_item_t *s)
+@@ -9958,6 +10219,11 @@ static bool set_hidden(const set_item_t *s)
  #if CONFIG_KEY_ASSIGN
  	if (s->type != ST_ACTION && s->id >= UI_SET_KEY_FIRST && s->id <= UI_SET_KEY_LAST) {
  		key_labels();
@@ -2713,7 +2738,7 @@ index dfa36b8..2b2382f 100644
  		// a key this radio doesn't have (side keys, then the keys programmable on Home)
  		return (s->id - UI_SET_KEY_FIRST) / 2 >= board.side_key_count + board.home_key_count;
  	}
-@@ -10334,6 +10591,9 @@ static const char *set_why_not(const set_item_t *s)
+@@ -10334,6 +10600,9 @@ static const char *set_why_not(const set_item_t *s)
  	case UI_SET_VOX_TAIL_MS:
  		return feats() & UI_FEAT_VOX ? NULL : TR(WHY_VOX_NOT_ON_RADIO_YET, "VOX: not on this radio yet");
  	case UI_SET_MIC_GAIN:
@@ -2723,7 +2748,7 @@ index dfa36b8..2b2382f 100644
  		if (!mic_gain_available())
  			return TR(WHY_MIC_GAIN_NOT_IN_BUILD, "Mic gain: not in this build");
  		return mic_agc_on() ? TR(SET_WHY_MIC_AGC_SETS_LEVEL, "Mic AGC sets the level") : NULL;
-@@ -11428,6 +11688,12 @@ const ui_scr_def_t *const ui_scr[SCR_COUNT] = {
+@@ -11428,6 +11697,12 @@ const ui_scr_def_t *const ui_scr[SCR_COUNT] = {
  	[SCR_ACTIONS] = &actions_screen, [SCR_CONTACTS] = &contacts_screen,
  	[SCR_MESSAGES] = &messages_screen, [SCR_MESSAGE] = &message_screen, [SCR_COMPOSE] = &compose_screen,
  	[SCR_MESSAGE_READ] = &message_read_screen,

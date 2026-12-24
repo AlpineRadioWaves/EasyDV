@@ -101,6 +101,11 @@ static const pa_keyup_cfg_t keyup_cfg[2] = {
 #define FD_RX_GATE_CLOSED	0x0A40u
 #define FD_RX_GATE_OPEN		0x0B40u
 #define C7_RF_MODE_RX_INVERT	(1u << 15)	// HR_C7000 RF_MODE: RX IQ invert, off on the newer section
+#define C7_RF_MODE_AF_GAIN	(0xFFu << 16)	// HR_C7000 RF_MODE: AF receive gain
+// The classic section's DMR receive levels: the modem's AF receive gain 4.75 (start-up 2.375), with the FD6818's AF level
+// into the modem at 8 from its DMR table. Together they decoded out to 2.5 kHz off (RadioFoundry #1755, #1763)
+#define C7_AF_GAIN_A		(0x4Cu << 16)
+#define C7_AF_GAIN_INIT		(0x26u << 16)	// the gain hrc7000_power_on_init() writes, put back for FM
 
 static fd6818_t fd;
 static rfbus_3w_t fd_bus;
@@ -555,6 +560,9 @@ static void set_mode(radio_mode_t m)
 		css_words(false);
 		hrc_dac_b_power(true);	// FM receive powers DAC B down; DMR needs it (hardware-dm32.md 3.8)
 		hrc7000_dmr_enter(&modem, hrc7000_mod_bias(bf_cal_tx_center(), bf_cal_modcal(rx_hz)), MIC_GAIN_DB);
+		if (!rf_b) {	// set-up B keeps its own words and the start-up gain
+			hrc7000_wr(&modem, C7_RF_MODE, (hrc7000_rd(&modem, C7_RF_MODE) & ~C7_RF_MODE_AF_GAIN) | C7_AF_GAIN_A);
+		}
 		mode = RADIO_MODE_DMR;
 		hrc_dmr_enter();
 	} else {
@@ -563,6 +571,7 @@ static void set_mode(radio_mode_t m)
 		pa_off();
 		fd6818_set_mode(&fd, FD6818_MODE_FM);
 		hrc7000_fm_idle(&modem);
+		hrc7000_wr(&modem, C7_RF_MODE, (hrc7000_rd(&modem, C7_RF_MODE) & ~C7_RF_MODE_AF_GAIN) | C7_AF_GAIN_INIT);	// FM as at start-up
 		mode = RADIO_MODE_FM;
 	}
 	have_rx = false;	// the next rx() retunes everything
@@ -1271,4 +1280,10 @@ const hal_radio_t dm32_radio = {
 bool dm32_radio_transmitting(void)
 {
 	return transmitting;
+}
+
+// The RF section rf_detect found, for the About page (ui_menus.c about_text): A, B, or '-' when neither locked
+char board_rf_section(void)
+{
+	return rf_unlocked ? '-' : rf_b ? 'B' : 'A';
 }

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.13.12 (DM-32UV) and DM-36 0.2.11
+
+Fixes from a newer RadioFoundry than the base pins (patches/rf-backport.patch and the board file):
+
+- DM-32UV with the older RF section (set-up A), FM: the FD6818's AFC is off in FM receive. With a CTCSS tone it put a
+  buzz on the audio and later lost the carrier (RadioFoundry #1958). AM keeps the AFC on.
+- DM-32UV set-up A, DMR and the digital modes: the modem's AF receive gain 4.75 and the FD6818's AF level into the
+  modem 8 instead of 15, so a strong signal no longer overdrives it and loses sync off frequency (#1755, #1763).
+- About page: a line "RF section: A" or "B" (DM-32UV and DM-36), the RF section the radio found at start-up; the
+  manual says where to find it (README and the site, 9 languages).
+- Web flasher: the codec found in four more factory firmware versions: DM-32UV 041, 047 (2025-04-25) and NRF 050,
+  DB25-D PRO 019 (#2157).
+
 ## 0.13.11 (DM-32UV) and DM-36 0.2.10
 
 - SET > VOX, between MIC GAIN and STATION VOL: VOX on or off for every FM channel, with OK or P1/P2. Its sensitivity

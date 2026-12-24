@@ -8,7 +8,7 @@ frequency, talk. By OE4JHW.
 Also for the **Radioddity DB25-D PRO** (EasyDV 0.3.1 for the DB25-D): the same modes and the same idea on its 160x128
 screen, worked with the knob. In the web flasher choose the radio at the left. See [docs/DB25D.md](docs/DB25D.md).
 
-And, as a test version, for the **Baofeng DM-36** (EasyDV 0.2.10 for the DM-36): the DM-32UV's EasyDV, with the channel
+And, as a test version, for the **Baofeng DM-36** (EasyDV 0.2.11 for the DM-36): the DM-32UV's EasyDV, with the channel
 knob where the DM-32UV has P1 / P2. It is installed with the web flasher (choose the DM-36 at the left) or with
 RadioFoundry's tools on the computer. See [docs/DM36.md](docs/DM36.md). **Testers wanted:** please try it on your DM-36 and report what works and what
 doesn't in the [issues](https://github.com/AlpineRadioWaves/EasyDV/issues).
@@ -134,6 +134,13 @@ Hold 6 twice on an FM channel or VFO. It shows the received audio from 0 to 4 kH
 band the audio takes: what is within 26 dB of its strongest part. This is the audio after the FM demodulator, not the
 bandwidth on the air. It stands still while the squelch is closed. Digital modes, the air band and FM RADIO don't hand over
 this audio: the S meter shows there. While it is on, the receiver doesn't sleep to save battery.
+
+## Which RF section
+
+The DM-32UV is built with two different RF sections. SET > ALL SETTINGS > Advanced > About shows which one a radio has:
+RF SECTION A (the older one) or B (the newer one, also in the DM-36). A dash means neither set-up locked at start-up,
+and the radio then does not transmit. From 0.13.12, radios with A receive FM with CTCSS without hum, and DMR cleaner
+on strong signals (fixes taken from a newer RadioFoundry).
 
 ## MDC-1200 IDs
 
