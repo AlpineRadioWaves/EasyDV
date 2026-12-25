@@ -39,8 +39,10 @@ The same in every menu: **turn the knob** to walk, **press the knob** to open or
 - **Knob, turning:** on Home the next channel or frequency. While a digital station is heard: its volume (below).
 - **Knob, held:** the zones, from anywhere. Turn to one, press to go there; B/E leaves them as they were.
 - **Typing:** the hand mic's digits. `4 3 8 9 5` and OK is 438.950 MHz.
+- **PTT in a menu** (the wheel, a list, a value, SETUP, TOOLS, QUICK, the volume) is BACK and does not transmit. On Home
+  it transmits as always.
 - **A dark display:** while the display is off or dimmed, a key only wakes it. The next key does what it does. PTT
-  always transmits.
+  always transmits on Home.
 
 ![The mode's settings](images/db25d/modeset.png) ![A value](images/db25d/value.png) ![The zones](images/db25d/zones.png) ![TOOLS](images/db25d/tools.png) ![SETUP](images/db25d/setup.png)
 
@@ -60,9 +62,10 @@ The same in every menu: **turn the knob** to walk, **press the knob** to open or
 | Hand mic | press | hold |
 |---|---|---|
 | 0–9 | type a value | 0 RECENT, 5 the held keys, 6 S meter, 7 power, 8 A / B |
-| `*` / `#` | next / previous value | QUICK / as TONE held |
-| P4 / P5 | OK / back | save / VFO-MEMORY |
-| P6 / P7 | as P1 / P2 | as P1 / P2 held |
+| `*` / `#` | next / previous row | QUICK / as TONE held |
+| P4 / P5 / P6 | as P1 / P2 / P3 | as P1 / P2 / P3 held |
+| P7 | the volume: P4 louder, P5 quieter | scan |
+| PTT | in a menu: back (no transmission there) | |
 
 ## VOL held
 

@@ -13,7 +13,7 @@ index 442f5e2..5b287cf 100644
  APP_DIRS := $(CORE_DIRS) $(PLATFORM_DIRS) $(BOARD_DIRS)
  # Sorted: the link order steers LTO's code, and $(wildcard)'s order depends on the make (gotchas 13.10)
 diff --git a/boards/db25d/board.c b/boards/db25d/board.c
-index b51166e..ad792a4 100644
+index b51166e..bf976a2 100644
 --- a/boards/db25d/board.c
 +++ b/boards/db25d/board.c
 @@ -7,6 +7,7 @@
@@ -49,7 +49,7 @@ index b51166e..ad792a4 100644
  	{ KEY_MIC_0, ACT_DIGIT_0, ACT_DIGIT_0, false, false, 0 },
  	{ KEY_MIC_1, ACT_DIGIT_1, ACT_DIGIT_1, false, false, 0 },
  	{ KEY_MIC_2, ACT_DIGIT_2, ACT_DIGIT_2, false, false, 0 },
-@@ -51,12 +65,19 @@ static const keymap_entry_t keymap[] = {
+@@ -51,12 +65,22 @@ static const keymap_entry_t keymap[] = {
  	{ KEY_MIC_7, ACT_DIGIT_7, ACT_DIGIT_7, false, false, 0 },
  	{ KEY_MIC_8, ACT_DIGIT_8, ACT_DIGIT_8, false, false, 0 },
  	{ KEY_MIC_9, ACT_DIGIT_9, ACT_DIGIT_9, false, false, 0 },
@@ -61,19 +61,22 @@ index b51166e..ad792a4 100644
 +	// radio has no key lock: no_key_lock). No repeat: a repeating key sends its long action again on every tick
 +	{ KEY_MIC_STAR, ACT_NAV_DOWN, ACT_QUICK, false, false, '*' },
 +	{ KEY_MIC_HASH, ACT_NAV_UP, ACT_CONTEXT, false, false, '#' },
++#if CONFIG_SIDE_MENU
++	// EasyDV: P4-P6 are the front's P1-P3, also held; P7 the volume (P4 louder, P5 quieter there), held the scan
++	{ KEY_MIC_P4, ACT_MENU_UP, ACT_MONITOR_TOGGLE, false, false, 'A' },
++	{ KEY_MIC_P5, ACT_MENU_DOWN, ACT_SCAN, false, false, 'B' },
++	{ KEY_MIC_P6, ACT_USER_2, ACT_USER_4, false, false, 'C' },
++	{ KEY_MIC_P7, ACT_VOLUME, ACT_SCAN, false, false, 'D' },
++#else
 +	{ KEY_MIC_P4, ACT_SELECT, ACT_SELECT, false, false, 'A' },
 +	{ KEY_MIC_P5, ACT_BACK, ACT_BACK, false, false, 'B' },
-+#if CONFIG_SIDE_MENU
-+	{ KEY_MIC_P6, ACT_MENU_UP, ACT_MONITOR_TOGGLE, false, false, 'C' },
-+	{ KEY_MIC_P7, ACT_MENU_DOWN, ACT_SCAN, false, false, 'D' },
-+#else
  	{ KEY_MIC_P6, ACT_QUICK, ACT_QUICK, false, false, 'C' },
  	{ KEY_MIC_P7, ACT_CONTEXT, ACT_CONTEXT, false, false, 'D' },
 +#endif
  	{ KEY_PTT, ACT_PTT, ACT_PTT, true, false, 0 },
  };
  
-@@ -76,8 +97,14 @@ static const hal_cps_t cps = {
+@@ -76,8 +100,14 @@ static const hal_cps_t cps = {
  #endif
  
  // Reassignable in Settings > Keys and the codeplug (core/input/keyassign.h): the keys with a function of their own. P1, P2 and the mic's P6, P7 are QUICK and CONTEXT, which the menus need
@@ -88,7 +91,7 @@ index b51166e..ad792a4 100644
  
  const board_t board = {
  	.name = "DB25-D",
-@@ -98,7 +125,9 @@ const board_t board = {
+@@ -98,7 +128,9 @@ const board_t board = {
  	.side_keys = side_keys,
  	.side_key_names = side_key_names,
  	.side_key_count = sizeof(side_keys),
@@ -98,7 +101,7 @@ index b51166e..ad792a4 100644
  	.power = &db25d_power,
  #if CONFIG_GPS
  	.gps = &hrc_gps,	// CAP_GPS: the module is fitted, but say so only once it has been heard
-@@ -124,7 +153,8 @@ const board_t board = {
+@@ -124,7 +156,8 @@ const board_t board = {
  #endif
  	.system = &hrc_system,
  #if CONFIG_NAND_STORAGE
@@ -108,7 +111,7 @@ index b51166e..ad792a4 100644
  #endif
  #if CONFIG_CPS_OPENFW
  	.cps = &cps,
-@@ -135,17 +165,28 @@ const board_t board = {
+@@ -135,17 +168,28 @@ const board_t board = {
  // application never touches the JTAG bits either, 7). Bit = 1 makes a pin a GPIO, 0 gives it to its peripheral
  #define DIPLEX0_UART1		((1u << 9) | (1u << 10))	// UART1 RXD / TXD
  #define DIPLEX1_SPK_GPIO	((1u << 11) | (1u << 12))	// the speaker route pins as GPIOs, as the stock firmware
@@ -140,7 +143,7 @@ index b51166e..ad792a4 100644
  
  	// Outputs at their safe levels: transmitter off, receiver paths off, speaker muted, chip selects high
  	hrc_pin_out(PIN_NAND_CS, true);
-@@ -175,6 +216,7 @@ static void io_init(void)
+@@ -175,6 +219,7 @@ static void io_init(void)
  
  	hrc_pin_in(PIN_RF_DATA);
  	hrc_pin_in(PIN_POWER_KEY);
@@ -148,7 +151,7 @@ index b51166e..ad792a4 100644
  }
  
  #if CONFIG_GPS
-@@ -217,10 +259,10 @@ void board_init(void)
+@@ -217,10 +262,10 @@ void board_init(void)
  #endif
  	// Both calibration copies, the higher save counter wins (hardware-db25d.md 6.1). Without the NAND, the flash copy
  	bool nand = db25d_nand_init();
@@ -1819,10 +1822,41 @@ index f2cd37d..6313f36 100644
  			dirty = true;
  		}
 diff --git a/core/ui/ui_app.c b/core/ui/ui_app.c
-index b83a94f..75f8c70 100644
+index b83a94f..897bf8a 100644
 --- a/core/ui/ui_app.c
 +++ b/core/ui/ui_app.c
-@@ -3279,6 +3279,23 @@ bool ui_key_is_injected(void) { return injected_action; }
+@@ -97,6 +97,12 @@ static bool lock_armed;			// last_key_ms holds a time (from the first tick)
+ static uint32_t last_use_ms;		// the last key press or call (auto power off)
+ static bool off_warned;			// the "switching off in 1 min" banner is up for this idle spell
+ static bool ptt_held;			// the PTT key is down (its DOWN came, its UP not yet)
++#if CONFIG_SIDE_MENU
++#define PTT_IN_MENU ptt_in_menu
++static bool ptt_in_menu;		// the small panel: a menu is open, PTT is BACK there and the input layer holds it back
++#else
++#define PTT_IN_MENU false
++#endif
+ static bool power_off_due;		// auto power off: the housekeeping task switches off (ui_app_power_off_due)
+ static bool soft_off;		// soft off: the latch couldn't switch off, the radio is quiet until a key wakes it
+ static bool batt_warned;		// the low battery banner was shown at this level (cleared 3 % above it)
+@@ -148,7 +154,7 @@ static void set_locked(bool locked)
+ 		ui_st.quick_edit = false;
+ 		entry_cancel();
+ 	}
+-	ui_svc_ptt_block(locked && !ui_st.ptt_locked);
++	ui_svc_ptt_block((locked && !ui_st.ptt_locked) || PTT_IN_MENU);
+ 	ui_svc_dtmf_block(locked);
+ 	ui_svc_volume_hold(locked && ui_st.knob_lock);
+ 	dirty = true;
+@@ -3197,7 +3203,7 @@ void ui_apply_setting(uint8_t id, int32_t v)
+ 	case UI_SET_AUTO_OFF_MIN: ui_st.auto_off_min = clamp_u16(v); off_warned = false; break;
+ 	case UI_SET_PTT_LOCKED:
+ 		ui_st.ptt_locked = v != 0;
+-		ui_svc_ptt_block(ui_st.locked && !ui_st.ptt_locked);
++		ui_svc_ptt_block((ui_st.locked && !ui_st.ptt_locked) || PTT_IN_MENU);
+ 		break;
+ #if CONFIG_UI_KAWAII
+ 	case UI_SET_CLASSIC_STYLE:
+@@ -3279,6 +3285,23 @@ bool ui_key_is_injected(void) { return injected_action; }
  
  void ui_app_key(const input_event_t *ev)
  {
@@ -1846,7 +1880,21 @@ index b83a94f..75f8c70 100644
  #if CONFIG_STARTUP_PIN
  	injected_action = ev->injected;
  	if (ev->injected && stack[sp].scr == SCR_PIN)
-@@ -3346,11 +3363,16 @@ void ui_app_key(const input_event_t *ev)
+@@ -3307,6 +3330,13 @@ void ui_app_key(const input_event_t *ev)
+ 	last_key_ms = now;
+ 	last_use_ms = now;
+ 	off_warned = false;
++#if CONFIG_SIDE_MENU
++	// The small panel: in a menu PTT is BACK and doesn't transmit (menu_ptt() blocked it)
++	if (ev->action == ACT_PTT && ev->gesture == GESTURE_DOWN && ptt_in_menu && !(ui_st.locked && !ui_st.ptt_locked)) {
++		static const input_event_t ptt_back_ev = { ACT_BACK, GESTURE_PRESS, 0, false };
++		ev = &ptt_back_ev;	// on as BACK (not a call of ui_app_key again: the stack check counts no recursion)
++	}
++#endif
+ 	if (ev->action == ACT_PTT && ev->gesture == GESTURE_DOWN && ui_st.locked && !ui_st.ptt_locked) {
+ 		// The input layer kept this press from the radio (Settings > Key lock > PTT when locked)
+ 		ui_svc_beep(UI_BEEP_ERROR);
+@@ -3346,11 +3376,16 @@ void ui_app_key(const input_event_t *ev)
  	if (ptt_held && view->state == RS_TX && ev->action >= ACT_DIGIT_0 && ev->action <= ACT_DIGIT_9)
  		return;
  #if CONFIG_SIDE_MENU
@@ -1867,7 +1915,7 @@ index b83a94f..75f8c70 100644
  		return;
  	}
  #endif
-@@ -3428,6 +3450,24 @@ void ui_app_key(const input_event_t *ev)
+@@ -3428,6 +3463,32 @@ void ui_app_key(const input_event_t *ev)
  				 TR(TALK_WHY_DMR_CHANNELS_ONLY, "Talk target: DMR channels only"));
  		return;
  	}
@@ -1879,6 +1927,14 @@ index b83a94f..75f8c70 100644
 +	}
 +	if (ev->action == ACT_VOLUME && ev->gesture == GESTURE_PRESS && ui_side_sql_end())
 +		return;		// VOL closes the squelch page
++	// The small panel, the volume up: P1 / P2 (the mic's P4 / P5) louder and quieter
++	if (ui_side_small() && stack[sp].scr == SCR_VOLUME && (ev->action == ACT_MENU_UP || ev->action == ACT_MENU_DOWN)) {
++		if (ev->gesture == GESTURE_PRESS || ev->gesture == GESTURE_REPEAT) {
++			input_event_t vol_ev = { ev->action == ACT_MENU_UP ? ACT_NAV_UP : ACT_NAV_DOWN, GESTURE_PRESS, 0, false };
++			ui_volume_key(&vol_ev);
++		}
++		return;
++	}
 +	// The small panel: P1 the modes' wheel, P2 the mode's settings, P3 TOOLS (held: SETUP), the knob while the wheel is up
 +	if (ui_side_small() && ui_side_on(view) && (ev->action == ACT_MENU_UP || ev->action == ACT_MENU_DOWN ||
 +	    ev->action == ACT_USER_2 || (ev->action == ACT_USER_4 && ev->gesture == GESTURE_LONG) ||
@@ -1892,6 +1948,23 @@ index b83a94f..75f8c70 100644
  	// A reassigned side key (core/input/keyassign.h): the same on a press and a long press, on any screen
  	if (ev->gesture == GESTURE_PRESS || ev->gesture == GESTURE_LONG) {
  		switch (ev->action) {
+@@ -3914,6 +3975,16 @@ bool ui_app_tick(const radio_view_t *v, uint32_t now_ms)
+ 	if (stack[sp].scr == SCR_VOLUME && now - last_key_ms >= VOLUME_MS) {
+ 		ui_pop();
+ 	}
++#if CONFIG_SIDE_MENU
++	{	// The small panel: PTT is BACK in every menu (not while it is down: a transmission goes on)
++		bool menu = ui_side_small() && !ptt_held && view->state != RS_TX &&
++			    ((sp > 0 && stack[sp].scr != SCR_EMERGENCY && stack[sp].scr != SCR_SCAN) || (sp == 0 && ui_side_on(view) && ui_side_menu_open()));
++		if (menu != ptt_in_menu) {
++			ptt_in_menu = menu;
++			ui_svc_ptt_block(menu || (ui_st.locked && !ui_st.ptt_locked));
++		}
++	}
++#endif
+ 	if (ui_st.banner.kind != UI_BANNER_NONE && !ui_st.banner.hold && (int32_t)(now - ui_st.banner.until_ms) >= 0) {
+ 		ui_st.banner.kind = UI_BANNER_NONE;
+ 		dirty = true;
 diff --git a/core/ui/ui_nav.h b/core/ui/ui_nav.h
 index e5c97bf..e21cb87 100644
 --- a/core/ui/ui_nav.h
@@ -1988,7 +2061,7 @@ index edab408..8fbb479 100644
  		return;
  	}
 diff --git a/core/ui/ui_side.c b/core/ui/ui_side.c
-index d8894d8..3d1bff1 100644
+index d8894d8..0dda168 100644
 --- a/core/ui/ui_side.c
 +++ b/core/ui/ui_side.c
 @@ -38,7 +38,16 @@
@@ -2268,7 +2341,7 @@ index d8894d8..3d1bff1 100644
  // Holding #: the talk target is the DMR page's
  bool ui_side_talk_page(void)
  {
-@@ -2977,10 +3109,253 @@ bool ui_side_dual_key(const radio_view_t *v, const input_event_t *ev)
+@@ -2977,10 +3109,259 @@ bool ui_side_dual_key(const radio_view_t *v, const input_event_t *ev)
  }
  #endif
  
@@ -2416,6 +2489,12 @@ index d8894d8..3d1bff1 100644
 +
 +bool ui_side_wheel_up(void) { return sd.wheel; }
 +
++bool ui_side_menu_open(void)
++{
++	return sd.wheel || sd.sql || sd.edit || sd.list != LIST_NONE || (sd.nav >= NAV_MODES && sd.nav < NAV_COUNT) ||
++	       (sd.nav < SIDE_MODES && sd.cur != 0);
++}
++
 +bool ui_side_small_key(const radio_view_t *v, const input_event_t *ev)
 +{
 +	bool press = ev->gesture == GESTURE_PRESS;
@@ -2522,7 +2601,7 @@ index d8894d8..3d1bff1 100644
  	if (sd.pending && ev->action != ACT_MENU_UP && ev->action != ACT_MENU_DOWN)
  		settle(v);
  	if (ev->action >= ACT_DIGIT_0 && ev->action <= ACT_DIGIT_9) {
-@@ -3040,7 +3415,8 @@ bool ui_side_key(const radio_view_t *v, const input_event_t *ev)
+@@ -3040,7 +3421,8 @@ bool ui_side_key(const radio_view_t *v, const input_event_t *ev)
  			ui_svc_scan_next();
  			return true;
  		}
@@ -2532,7 +2611,7 @@ index d8894d8..3d1bff1 100644
  			move(v, dir);
  			return true;
  		}
-@@ -3275,8 +3651,18 @@ void ui_side_tick(const radio_view_t *v, uint32_t now_ms)
+@@ -3275,8 +3657,18 @@ void ui_side_tick(const radio_view_t *v, uint32_t now_ms)
  		close_all();
  		ui_dirty();
  	}
@@ -2551,7 +2630,7 @@ index d8894d8..3d1bff1 100644
  	{
  		bool was = station_heard();
  		station_tick(v, now_ms);
-@@ -3343,7 +3729,7 @@ void ui_side_tick(const radio_view_t *v, uint32_t now_ms)
+@@ -3343,7 +3735,7 @@ void ui_side_tick(const radio_view_t *v, uint32_t now_ms)
  			sd.hold_ms = now_ms + HOLD_MS;	// the menu stays where it was asked to be
  	}
  	if (sd.pending) {
@@ -2560,7 +2639,7 @@ index d8894d8..3d1bff1 100644
  			settle(v);
  			ui_dirty();
  		}
-@@ -3366,7 +3752,8 @@ void ui_side_tick(const radio_view_t *v, uint32_t now_ms)
+@@ -3366,7 +3758,8 @@ void ui_side_tick(const radio_view_t *v, uint32_t now_ms)
  				changed();
  			}
  		}
@@ -2570,7 +2649,7 @@ index d8894d8..3d1bff1 100644
  			sd.cur = 0;
  			close_all();
  			ui_dirty();
-@@ -3424,7 +3811,7 @@ bool ui_side_on(const radio_view_t *v)
+@@ -3424,7 +3817,7 @@ bool ui_side_on(const radio_view_t *v)
  
  bool ui_side_look(const radio_view_t *v)
  {
@@ -2579,7 +2658,7 @@ index d8894d8..3d1bff1 100644
  }
  
  // --- drawing ---
-@@ -3493,8 +3880,14 @@ static void text_right(const font_t *f, int x1, int y, const char *s, color_t c)
+@@ -3493,8 +3886,14 @@ static void text_right(const font_t *f, int x1, int y, const char *s, color_t c)
  	gfx_text(f, x1 - gfx_text_width(f, s), y, s, c);
  }
  
@@ -2594,7 +2673,7 @@ index d8894d8..3d1bff1 100644
  	const font_t *f = ui_layout.small;
  	int w = gfx_width();
  	bool wait = sd.pending && sd.nav < NAV_MODES && radio_nav(v) != sd.nav;
-@@ -3650,7 +4043,7 @@ static void draw_freq(const radio_view_t *v, int y, int h)
+@@ -3650,7 +4049,7 @@ static void draw_freq(const radio_view_t *v, int y, int h)
  	if (sd.air) {
  		sb_str(&b, air_wide() ? "# STEP 25 KHZ" : "# STEP 8.33 KHZ");
  	} else if (v->bcast) {
@@ -2603,7 +2682,7 @@ index d8894d8..3d1bff1 100644
  	} else if (v->am) {
  		sb_str(&b, "RECEIVE ONLY");
  	} else {
-@@ -4029,8 +4422,12 @@ static const char *key_fn_text(uint8_t row)
+@@ -4029,8 +4428,12 @@ static const char *key_fn_text(uint8_t row)
  		[KEYFN_SCAN_SKIP] = "SCAN SKIP", [KEYFN_MONITOR_TOGGLE] = "MONITOR", [KEYFN_DGID_UP] = "DG-ID +",
  		[KEYFN_DGID_DOWN] = "DG-ID -", [KEYFN_TALKAROUND] = "TALKAROUND", [KEYFN_BCAST_FM] = "FM RADIO",
  	};
@@ -2616,7 +2695,7 @@ index d8894d8..3d1bff1 100644
  	int32_t fn = ui_svc_setting_get((uint8_t)(UI_SET_KEY_FIRST + row));
  	if (key_fixed(row) || fn == KEYFN_DEFAULT)
  		return row < sizeof def / sizeof def[0] ? def[row] : "DEFAULT";
-@@ -4040,7 +4437,10 @@ static const char *key_fn_text(uint8_t row)
+@@ -4040,7 +4443,10 @@ static const char *key_fn_text(uint8_t row)
  // --- holding 5: what every key does when it is held ---
  
  static const struct { const char *key, *what; } held[] = {
@@ -2628,7 +2707,7 @@ index d8894d8..3d1bff1 100644
  #if CONFIG_MONITOR_SCAN
  	{ "3", "FREQUENCY SCAN" },
  #endif
-@@ -4048,12 +4448,29 @@ static const struct { const char *key, *what; } held[] = {
+@@ -4048,12 +4454,29 @@ static const struct { const char *key, *what; } held[] = {
  #if CONFIG_SATELLITE_TLE
  	{ "9", "SATELLITES" },
  #endif
@@ -2659,7 +2738,7 @@ index d8894d8..3d1bff1 100644
  	const font_t *f = ui_layout.tiny;
  	const radio_view_t *v = ui_view();
  	int w = gfx_width(), n = (int)HELD_ROWS + key_rows() / 2;
-@@ -4090,6 +4507,14 @@ static bool held_key(const input_event_t *ev)
+@@ -4090,6 +4513,14 @@ static bool held_key(const input_event_t *ev)
  {
  	if (ev->gesture == GESTURE_REPEAT)
  		return true;
@@ -2674,7 +2753,7 @@ index d8894d8..3d1bff1 100644
  	if (ev->action >= ACT_DIGIT_0 && ev->action <= ACT_DIGIT_9) {
  		ui_go_home();
  		if (ev->gesture == GESTURE_LONG && ev->action != ACT_DIGIT_5)
-@@ -4476,6 +4901,10 @@ static void draw_toast(int y1, int foot)
+@@ -4476,6 +4907,10 @@ static void draw_toast(int y1, int foot)
  
  void __attribute__((noinline)) ui_side_draw(const radio_view_t *v)
  {
@@ -2685,7 +2764,7 @@ index d8894d8..3d1bff1 100644
  	int h = gfx_height();
  	int top = ui_layout.small->h + 4, foot = ui_layout.tiny->h + 2, y1 = h - foot;
  	gfx_clear(C_BK);
-@@ -4549,12 +4978,20 @@ void __attribute__((noinline)) ui_side_draw(const radio_view_t *v)
+@@ -4549,12 +4984,20 @@ void __attribute__((noinline)) ui_side_draw(const radio_view_t *v)
  // The arrows walk the 3 by 3 tiles; each edge leads to the other side
  void ui_side_quick_move(uint8_t *focus, int dx, int dy)
  {
@@ -2706,7 +2785,7 @@ index d8894d8..3d1bff1 100644
  	const font_t *lf = ui_layout.tiny;
  	int w = gfx_width(), h = gfx_height();
  	int top = ui_layout.small->h + 4, foot = lf->h + 2, y1 = h - foot;
-@@ -4689,6 +5126,48 @@ void ui_side_boot_bar(uint32_t left, uint32_t total)
+@@ -4689,6 +5132,48 @@ void ui_side_boot_bar(uint32_t left, uint32_t total)
  	gfx_clip_off();
  }
  
@@ -2755,7 +2834,7 @@ index d8894d8..3d1bff1 100644
  void __attribute__((noinline)) ui_side_splash(const char *board_name, const char *version, const char *line1, const char *line2)
  {
  	const font_t *f = ui_layout.small, *s = ui_layout.tiny;
-@@ -4697,6 +5176,10 @@ void __attribute__((noinline)) ui_side_splash(const char *board_name, const char
+@@ -4697,6 +5182,10 @@ void __attribute__((noinline)) ui_side_splash(const char *board_name, const char
  	int w = gfx_width(), h = gfx_height(), x0 = (w - 220) / 2;
  	bool hints = splash_hints;
  	gfx_clear(C_BK);
@@ -2767,7 +2846,7 @@ index d8894d8..3d1bff1 100644
  		for (int x = 0; x < 220; x++) {
  			int c = alpine(x, y);
 diff --git a/core/ui/ui_side.h b/core/ui/ui_side.h
-index 049addc..f630ef1 100644
+index 049addc..64d3955 100644
 --- a/core/ui/ui_side.h
 +++ b/core/ui/ui_side.h
 @@ -59,6 +59,12 @@ void ui_side_theme(uint8_t theme);	// UI_THEME_DARK orange, UI_THEME_HIGH_CONTRA
@@ -2791,13 +2870,14 @@ index 049addc..f630ef1 100644
  bool ui_side_reverse(const radio_view_t *v);	// holding # in FM. false: not this key's page
  void ui_side_vfo_toggle(const radio_view_t *v);
  #if CONFIG_DUAL_WATCH
-@@ -92,7 +99,12 @@ bool ui_side_boot_drawn(void);
+@@ -92,7 +99,13 @@ bool ui_side_boot_drawn(void);
  void ui_side_boot_bar(uint32_t left, uint32_t total);
  void ui_side_boot_end(void);
  void ui_side_menu_step(int dir);		// SK1 (-1) and SK2 (+1)
 +// The small panel (the DB25-D): P1 the modes' wheel, P2 the mode's settings, P3 TOOLS (held: SETUP); the knob in the
 +// wheel. true: done
 +bool ui_side_small_key(const radio_view_t *v, const input_event_t *ev);
++bool ui_side_menu_open(void);	// the small panel: a menu, a list or a value is open (not Home)
 +bool ui_side_wheel_up(void);	// the small panel: the modes' wheel is over the page
  void ui_side_tx_mic(const radio_view_t *v, int dir);	// P1 (-1) and P2 (+1) while PTT transmits
 +bool ui_side_sql_end(void);	// the small panel's squelch page (VOL held) closed; false: it wasn't open
@@ -10157,10 +10237,10 @@ index 0000000..44efebd
 +#endif
 diff --git a/tests/host/uiSideDb25dTest.c b/tests/host/uiSideDb25dTest.c
 new file mode 100644
-index 0000000..c3e33c4
+index 0000000..3e207bf
 --- /dev/null
 +++ b/tests/host/uiSideDb25dTest.c
-@@ -0,0 +1,222 @@
+@@ -0,0 +1,234 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// Copyright (c) 2026 OE4JHW (EasyDV)
 +// The side menu Home on the DB25-D's 160x128 panel, worked with the knob, the front keys and the hand mic, which has no
@@ -10258,6 +10338,18 @@ index 0000000..c3e33c4
 +	{ "AUTO: confirm first asks", TO_AUTO "menu+ enc+ ok back wait:100 autohear:p25 wait:2000 expect:shows=P25_HEARD "
 +	  "ok wait:900 expect:mode=p25" },
 +	{ "AUTO: the wheel still reaches the modes", TO_AUTO "menu- menu- ok wait:300 expect:mode=dstar" },
++	// The hand mic: P4-P6 are P1-P3 (P1 menu-, P2 menu+, P3 user2 / long:user4 in the sim); P7 the volume, held scan
++	{ "the mic's P7: the volume, P4 louder, P5 quieter", "softvol volkey wait:100 expect:screen=volume expect:vol=8 menu+ menu+ wait:100 "
++	  "expect:vol=6 menu- wait:100 expect:vol=7 expect:shows=VOLUME expect:mode=dmr" },
++	// PTT in every menu: BACK, and no transmission
++	{ "PTT in the mode's settings: back", "menu+ wait:200 expect:pttblock=1 pttup wait:100 pttdown wait:100 expect:tx=0 "
++	  "expect:shows=A_CH3 pttup wait:200 expect:pttblock=0" },
++	{ "PTT in the wheel: back", "menu- menu- wait:100 pttdown wait:100 expect:tx=0 expect:hides=M17 pttup wait:3500 expect:mode=dmr" },
++	{ "PTT in a value: back to the list", "menu+ ok wait:200 pttdown wait:100 expect:tx=0 expect:shows=1/6 pttup" },
++	{ "PTT in SETUP: back", SETUP "wait:200 pttdown wait:100 expect:tx=0 expect:shows=A_CH3 pttup" },
++	{ "PTT in the volume: back", "softvol volkey wait:200 expect:pttblock=1 pttdown wait:100 expect:tx=0 expect:hides=VOLUME pttup" },
++	{ "PTT in quick settings: back", "quick wait:200 pttdown wait:100 expect:tx=0 expect:hides=QUICK pttup" },
++	{ "PTT on Home transmits", "wait:200 pttdown wait:100 expect:tx=1 pttup" },
 +	{ "dual watch", TO_FM "4 3 3 5 ok wait:900 long:back wait:900 quick 7 wait:400 expect:shows=DUAL" },
 +};
 +
