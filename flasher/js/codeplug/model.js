@@ -16,7 +16,7 @@ import {
 	decodeAprs, encodeAprs, decodeGeneral, encodeGeneral, VFO, LUCZ,
 } from "./records.js";
 import { parseTone } from "./fields.js";
-import { readHeader } from "./iddb.js";
+import { readHeader } from "./iddb.js?v=easydv-calls1";
 import { decodeArea, keyValid, KEYS, RECORD_KEYS, recordValid } from "./kv.js";
 import { decodeModes, encodeModes, syncModes, setKind, removeModes, validateModes, MODE_LIMITS } from "./channelmodes.js";
 

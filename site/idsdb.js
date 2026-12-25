@@ -1,7 +1,7 @@
 // EasyDV site: a RadioID file (DMR or NXDN) as {id, call, first, country}, and the radio's ID database made from it
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { CodeplugImage } from "../flasher/js/codeplug/image.js";
-import * as iddb from "../flasher/js/codeplug/iddb.js";
+import * as iddb from "../flasher/js/codeplug/iddb.js?v=easydv-calls1";
 
 export const TEXT_MAX = 16;	// what the radio's screens show of a name (CODEPLUG_NAME_LEN)
 
@@ -69,8 +69,9 @@ export function write(list, end) {
 }
 
 // The bytes the database has up to the image address end (area 1, then area 2 to the end), and about how many entries
-// that is: RadioFoundry's compact format took 12 bytes an entry for 300,000 DMR IDs with call sign and first name
+// that is: RadioFoundry's compact format took 12 bytes an entry for 300,000 DMR IDs with call sign and first name, and
+// EasyDV's call sign index (names for D-STAR, M17 and YSF) 6 more
 export const room = end => iddb.AREA1_SIZE + Math.max(0, end - iddb.AREA2);
-export const BYTES_PER_ID = 12;
+export const BYTES_PER_ID = 18;
 
 export const iddbSize = ({ image }) => iddb.readHeader(image.bytes)?.size || 0;

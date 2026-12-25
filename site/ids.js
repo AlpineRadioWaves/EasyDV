@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The files are read in this page and nothing is uploaded. The database is RadioFoundry's compact format (iddb.js); only
 // its own area of the radio's memory is written: the channels, contacts and settings are never touched.
-import { write, iddbSize, parse, countries, entries, kindOf, room, BYTES_PER_ID } from "./idsdb.js?v=3";
+import { write, iddbSize, parse, countries, entries, kindOf, room, BYTES_PER_ID } from "./idsdb.js?v=4";
 import { CpsSerial, estimate } from "../flasher/js/codeplug/transport.js";
 import { SerialStream, knownRadioPort, serialSupported } from "../flasher/js/flasher/link.js";
 import { serialApi } from "../flasher/js/flasher/usbserial.js";

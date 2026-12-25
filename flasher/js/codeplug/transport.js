@@ -14,7 +14,7 @@ import { isRt950Image, keepRt950Identity } from "./rt950-format.js";
 // sectors: a sector the codeplug shares with the radio's own settings (0x6000) keeps them.
 
 import { CodeplugImage, EDITOR_REGIONS, IDDB_HEADER, CODEPLUG_SPAN } from "./image.js";
-import { readHeader, extent, AREA1, AREA1_SIZE, AREA2 } from "./iddb.js";
+import { readHeader, extent, AREA1, AREA1_SIZE, AREA2 } from "./iddb.js?v=easydv-calls1";
 import { GENERAL, BOOT_TEXT } from "./records.js";
 import { Link, probe, whyNoAnswer } from "../flasher/link.js";
 import { crc32, sleep } from "../flasher/bytes.js";

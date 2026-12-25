@@ -139,7 +139,7 @@ export function read(b) {
 export function extent(b) {
 	const h = readHeader(b);
 	if (!h) return 0;
-	if (h.format === "C") return dbAddr(h.size - 1) + 1;
+	if (h.format === "C") return dbAddr((h.calls ? h.callsAt + callPages(h.calls) * PAGE : h.size) - 1) + 1;
 	return recAddr(h.count - 1, h.rec) + h.rec;
 }
 
@@ -172,13 +172,41 @@ const space = (end) => (end === Infinity ? Infinity : AREA1_SIZE + Math.max(0, M
 const le = (b, o, n) => { let v = 0; for (let i = n - 1; i >= 0; i--) v = v * 256 + b[o + i]; return v; };
 const put = (b, o, v, n) => { for (let i = 0; i < n; i++, v = Math.floor(v / 256)) b[o + i] = v & 0xFF; };
 
+// EasyDV: the call sign index after format C's pages (D-STAR, M17 and YSF send a call sign, not an ID). Header bytes
+// 32..41: "K", version 1, entries (4 LE), its database offset (4 LE, a page). Entries of 6 bytes, sorted: FNV-1a of the
+// call sign (the text's first word, upper case) cut to 24 bits, then the lowest ID with that call sign (3 LE each). The
+// radio checks a hit against the ID's text, so two call signs sharing a hash cost one more look
+export const CALL_ENTRY = 6;
+export function callHash(call) {
+	let h = 0x811C9DC5;
+	for (const c of String(call).toUpperCase()) h = Math.imul(h ^ (c.charCodeAt(0) & 0xFF), 0x01000193) >>> 0;
+	return h & 0xFFFFFF;
+}
+function callIndex(list) {
+	const seen = new Set(), out = [];
+	for (const r of list) {	// by ID: the lowest of a call sign's IDs comes first
+		const call = r.text.split(" ")[0].toUpperCase();
+		if (!call || seen.has(call)) continue;
+		seen.add(call);
+		out.push([callHash(call), r.id]);
+	}
+	return out.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+}
+const callPages = (n) => Math.ceil((n * CALL_ENTRY) / PAGE);
+const callsOf = (list) => { const s = new Set(); for (const r of list) s.add(r.text.split(" ")[0].toUpperCase()); s.delete(""); return s.size; };
+
 function compactHeader(b) {
 	const h = b.subarray(AREA1, AREA1 + C_HEADER);
 	if (h.length < C_HEADER || h[4] !== 1) return null;
 	const count = le(h, 8, 4), size = le(h, 12, 4);
 	if (!count || !size || size % PAGE) return null;
 	return { format: "C", count, textLen: h[5], size, rec: null, first: le(h, 6, 2), index: le(h, 16, 4), pages: le(h, 20, 2),
-		dict: le(h, 22, 2), table: le(h, 24, 4), strings: le(h, 28, 4) };
+		dict: le(h, 22, 2), table: le(h, 24, 4), strings: le(h, 28, 4), ...callHeader(b) };
+}
+function callHeader(b) {
+	const h = b.subarray(AREA1 + C_HEADER, AREA1 + C_HEADER + 10);
+	if (h.length < 10 || h[0] !== 0x4B || h[1] !== 1) return {};
+	return { calls: le(h, 2, 4), callsAt: le(h, 6, 4) };
 }
 
 // n bytes at a database offset (they may run from area 1 into area 2)
@@ -384,18 +412,21 @@ function writeCompact(image, records, { end = Infinity, fresh = false } = {}) {
 	let list = prepare(records, TEXT_MAX).map((r) => ({ ...r, slots: slots(r.text) }));
 	const room = space(end);
 	const old = fresh ? null : parseCompact(image.bytes);
+	// the pages it takes with its call sign index
+	const total = (L) => (extentOf(L) + callPages(callsOf(list))) * PAGE;
 	let L = old ? layout(list, old) : null;
-	if (!L || extentOf(L) * PAGE > room) L = layout(list, null);
+	if (!L || total(L) > room) L = layout(list, null);
 	// too big for the radio: the top of the ID range goes, as with format N
 	let dropped = 0;
-	while (extentOf(L) * PAGE > room && list.length) {
-		const keep = Math.min(list.length - 1, Math.floor((list.length * room * 0.995) / (extentOf(L) * PAGE)));
+	while (total(L) > room && list.length) {
+		const keep = Math.min(list.length - 1, Math.floor((list.length * room * 0.995) / total(L)));
 		dropped += list.length - keep;
 		list = list.slice(0, keep);
 		L = layout(list, null);
 	}
 	const size = extentOf(L);
-	image.ensure(dbAddr(size * PAGE - 1) + 1);
+	const calls = callIndex(list), cpages = callPages(calls.length);
+	image.ensure(dbAddr((size + cpages) * PAGE - 1) + 1);
 	const b = image.bytes;
 	const page = (p) => b.subarray(dbAddr(p * PAGE), dbAddr(p * PAGE) + PAGE);
 	const section = (from, to, bytes) => {
@@ -431,7 +462,15 @@ function writeCompact(image, records, { end = Infinity, fresh = false } = {}) {
 	put(h, 22, L.dict.length, 2);
 	put(h, 24, L.at.table * PAGE, 4);
 	put(h, 28, L.at.strings * PAGE, 4);
-	return { count: list.length, top: dbAddr(size * PAGE - 1) + 1, dropped, format: "C" };
+	if (calls.length) {
+		const ci = [];
+		for (const [hash, id] of calls) ci.push(hash & 0xFF, (hash >> 8) & 0xFF, hash >> 16, id & 0xFF, (id >> 8) & 0xFF, id >> 16);
+		section(size, size + cpages, ci);
+		h.set([0x4B, 1], C_HEADER);
+		put(h, C_HEADER + 2, calls.length, 4);
+		put(h, C_HEADER + 6, size * PAGE, 4);
+	}
+	return { count: list.length, top: dbAddr((size + cpages) * PAGE - 1) + 1, dropped, format: "C", calls: calls.length };
 }
 
 // About how many bytes format C takes for these records, and how many fit before end: from an even sample, written
@@ -442,7 +481,7 @@ export function estimateCompact(records, end = Infinity) {
 	// the whole list: a sample makes names that repeat look unique (every k-th record keeps a tenth of a name's uses),
 	// and overstated the size by half
 	const L = layout(list.map((r) => ({ ...r, slots: slots(r.text) })), null);
-	const body = (L.sbytes + 3 * L.dict.length + L.pages.length * PAGE) / list.length;
+	const body = (L.sbytes + 3 * L.dict.length + L.pages.length * PAGE + CALL_ENTRY * callsOf(list)) / list.length;
 	const bytes = PAGE + Math.ceil(body * list.length);
 	const room = space(end);
 	return { bytes, fit: room === Infinity ? Infinity : Math.max(0, Math.floor((room - PAGE * 4) / body)) };

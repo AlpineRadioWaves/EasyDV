@@ -62,6 +62,17 @@ const pickIds = [0, 1, 96, many >> 1, many - 1, many, many + 1].map(i => list[i]
 const out = execFileSync(sim, ["--image", after, "--detail", "--list", ...pickIds.flatMap(r => ["--iddb", String(r.id)])], { input: "", maxBuffer: 1e8 }).toString();
 for (const r of pickIds) assert.ok(out.includes(r.text), `${r.id} ${r.text}`);
 assert.equal(list[0].text, "Q0AA Jurgen");
+// EasyDV: the call sign index, for D-STAR, M17 and YSF: a call sign to its ID, any case, the lowest of a call's IDs
+const callPicks = [list[0], list[1], list[many >> 1], list[many - 1]].map(r => r.text.split(" ")[0]);
+const calls = execFileSync(sim, ["--image", after, "--list", "--detail", ...callPicks.flatMap(c => ["--iddb-call", c]), "--iddb-call", "q0aa",
+	"--iddb-call", "Q0NOPE", "--iddb-call", "Q0AA B"], { input: "", maxBuffer: 1e8 }).toString();
+for (const c of callPicks) {
+	const want = list.find(r => r.text.split(" ")[0] === c).id;
+	assert.ok(calls.includes(`iddb call ${c} ${want}\n`), `call ${c} ${want}`);
+}
+assert.ok(calls.includes("iddb call q0aa 2320001\n") && calls.includes("iddb call Q0NOPE 0\n"));
+assert.ok(calls.includes("iddb call Q0AA B 0\n"));	// nothing is taken off a call sign (D-STAR's module stays)
+console.log(`call sign index: ${db.calls} call signs`);
 // an older firmware is refused before anything is written
 const p = spawn(sim, ["--features", "FM,DMR,CPS_FAST"]);
 await assert.rejects(new IdWriter(new Stream(p)).store(() => db.image, radios), /old_firmware/);
