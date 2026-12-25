@@ -830,7 +830,7 @@ function render() {
 	if (S.sim) app.append(h("p", { class: "small muted sim-line" }, t("flash.sim.banner")));
 	if (VERSION_REF && S.task === "install") app.append(versionBanner());
 	else if (S.task === "install" && S.step === 0) app.append(...[betaNotice()].filter(Boolean));
-	if (S.radio && S.radio.status !== "supported" && S.step > 0) app.append(prereleaseNotice());
+	if (S.radio && S.radio.status !== "supported" && S.step > 0) app.append(...[prereleaseNotice()].filter(Boolean));
 	// a hardware variant in development, once the page read it or the user picked it (board.toml [hardware] variants)
 	if (S.radio && S.variant && S.step > 0) app.append(...[variantWarning(variantVerdict(S, S.radio.flash.board))].filter(Boolean));
 	// One bar of buttons under every step: back, start over, and the step's own next action, which the view sets (and
@@ -879,10 +879,8 @@ function betaNotice() {
 const experimentalText = (radio, label) => t(`flash.${radio.flash.experiment || radio.id}.${label}`, { radio: radio.name });
 function prereleaseNotice() {
 	const repo = S.data.site.repo;
-	if (S.radio.flash.experimental) return h("div", { class: "notice prerelease", role: "note" },
-		h("p", {}, h("strong", {}, experimentalText(S.radio, "experimental")), " ", experimentalText(S.radio, "notice")),
-		h("p", {}, h("a", { href: new URL(S.radio.flash.experimental_guide || "firmware/dm36/source/dm36.md", new URL(ROOT, document.baseURI)).href },
-			experimentalText(S.radio, "guide"))));
+	// EasyDV: the DM-36 runs it; its full backup before the first install stays (stub.js), without the note
+	if (S.radio.flash.experimental) return null;
 	return h("div", { class: "notice prerelease", role: "note" },
 		h("p", {}, h("strong", {}, t("flash.prerelease.title")), " ", t("flash.prerelease.text", { radio: S.radio.name })),
 		S.radio.flash.notice ? h("p", {}, h("strong", {}, S.radio.flash.notice)) : null,

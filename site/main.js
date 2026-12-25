@@ -90,7 +90,7 @@ async function startFlasher() {
     s.id = "i18n";
     s.textContent = JSON.stringify(Object.assign(en, own));
     document.body.append(s);
-    await import("../flasher/js/flasher/app.js?v=12");
+    await import("../flasher/js/flasher/app.js?v=13");
   } catch (e) {
     flasher = null;
     box.textContent = t("fl_fail", e.message);
