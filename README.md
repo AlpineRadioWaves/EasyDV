@@ -5,13 +5,12 @@ frequency, talk. By OE4JHW.
 
 **[Website with web flasher](https://alpineradiowaves.github.io/EasyDV/)**
 
-Also for the **Radioddity DB25-D PRO** (EasyDV 0.14.2, as on the DM-32UV): the same modes and the same idea on its 160x128
+Also for the **Radioddity DB25-D PRO** (EasyDV 0.14.3, as on the DM-32UV): the same modes and the same idea on its 160x128
 screen, worked with the knob. In the web flasher choose the radio at the left. See [docs/DB25D.md](docs/DB25D.md).
 
-And for the **Baofeng DM-36** (EasyDV 0.14.2, as on the DM-32UV): the DM-32UV's EasyDV, with the channel
+And for the **Baofeng DM-36** (EasyDV 0.14.3, as on the DM-32UV): the DM-32UV's EasyDV, with the channel
 knob where the DM-32UV has P1 / P2. It is installed with the web flasher (choose the DM-36 at the left) or with
-RadioFoundry's tools on the computer. See [docs/DM36.md](docs/DM36.md). **Testers wanted:** please try it on your DM-36 and report what works and what
-doesn't in the [issues](https://github.com/AlpineRadioWaves/EasyDV/issues).
+RadioFoundry's tools on the computer. See [docs/DM36.md](docs/DM36.md).
 
 ![The ten pages of the side menu](docs/modes.png)
 
@@ -134,6 +133,8 @@ Three tools in TOOLS sound alike. The line at the bottom of TOOLS says what the 
 | FREQ READER | reads another radio held close: press its PTT a few centimetres away and the frequency and the CTCSS/DCS tone are shown, to be taken over. FM, in the band the radio is on |
 
 **BANDSCOPE** (TOOLS) shows 64 steps around the frequency in use: the bars are the last sweep, the waterfall the ones before it, the newest at the top. Turn the knob (or up / down) to put the cursor on a signal and press OK: the radio goes there, in the mode in use. 1 and 3 make the steps narrower or wider (12.5 to 100 kHz, 0.8 to 6.4 MHz across); past an edge the range moves along. It is not an SDR: the receiver goes from step to step, about 2 s a sweep, and you hear nothing while it sweeps.
+
+**MESSENGER** (TOOLS) is a chat with each station or talk group, as on a phone. A message goes by DMR (a text message to a DMR ID; type a call sign and the radio finds its ID in the ID database) or by APRS (a message to a call sign, acknowledged); ours are blue for DMR and green for APRS, the ones received gray. One check: sent; two: delivered. In a chat the keys type as on a phone (held: the digit), OK sends, Back deletes, # puts in a quick text, * changes between DMR and APRS; in the list * starts a new chat and # twice deletes one. A new message sounds NM in Morse and shows who wrote it. The quick texts (up to 10) are set in the codeplug editor's Radio tab. The chats are kept only until the radio is switched off.
 
 ## FM satellites
 

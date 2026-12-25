@@ -3,7 +3,7 @@
 // The site's service worker, written by tools/make_sw.py from tools/sw.template.js: do not edit sw.js itself.
 // Online: the network first, so the site is never older than on GitHub. Offline: the copy made at installation.
 "use strict";
-const VERSION = "77e94b4f6a51";
+const VERSION = "7d6ed5b04e17";
 const CACHE = "easydv-" + VERSION;
 const FILES = [
  "./",
@@ -202,6 +202,8 @@ const FILES = [
  "docs/images/m17.png",
  "docs/images/mdc-rx.png",
  "docs/images/mdc-set.png",
+ "docs/images/messenger-list.png",
+ "docs/images/messenger.png",
  "docs/images/meter.png",
  "docs/images/mic-gain.png",
  "docs/images/nxdn.png",

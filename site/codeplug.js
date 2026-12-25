@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 OE4JHW; from the DM-32UV WaveX Codeplug Editor, whose look comes from the RadioFoundry editor
 import { tr, clone, clamp, ascii, LIMITS, fmtMHz, toneTxt, newCh, newTg, emptyState, sanitize, fromWavex, toState, apply, addTo, unite,
-	isOther, isFM, isAM, isDMR, hasTG, hasList, hasCode, hasTo, CODE_NAME, TONES, MIC_MODES, STATIONS, stationOk, THEME_ROLES, THEME_PRESETS } from "./cps-model.js?v=9";
-import { $, $$, h, toast, download, Grid } from "./cps-grid.js?v=6";
-import { ctx, ZCOLS, LCOLS, TCOLS, countIssues, readCSV, exportCSV, exportChirp } from "./cps-cols.js?v=7";
+	isOther, isFM, isAM, isDMR, hasTG, hasList, hasCode, hasTo, CODE_NAME, TONES, MIC_MODES, STATIONS, stationOk, THEME_ROLES, THEME_PRESETS, QUICK, QUICK_OWN } from "./cps-model.js?v=10";
+import { $, $$, h, toast, download, Grid } from "./cps-grid.js?v=7";
+import { ctx, ZCOLS, LCOLS, TCOLS, countIssues, readCSV, exportCSV, exportChirp } from "./cps-cols.js?v=8";
 import { identify, readImage, writeImage } from "./cps-radio.js?v=4";
 import { decode, empty } from "../flasher/js/codeplug/model.js";
 import { CodeplugImage } from "../flasher/js/codeplug/image.js";
@@ -56,6 +56,11 @@ const THEME_NAMES = {
 };
 const PRESET_NAMES = { whiteOnBlack: tr("Weiß auf Schwarz", "White on black"), orange: tr("Orange (wie Standard)", "Orange (as standard)"),
 	blue: tr("Blau", "Blue"), green: tr("Grün", "Green"), night: tr("Nacht (rot)", "Night (red)") };
+// EasyDV: the messenger's quick texts on the Radio tab (# in a chat); null: as the radio has them
+const quickBox = () => h("div", { class: "zbox devz" }, h("div", { class: "devz-head" }, tr("Kurztexte des Messengers", "The messenger's quick texts")),
+	h("div", { id: "rs-quick" }),
+	h("p", { class: "muted tiny" }, tr("TOOLS > MESSENGER: # in einem Chat fügt einen davon ein, die Taste 1 bis 0 direkt. Bis zu 10, je 24 Zeichen.",
+		"TOOLS > MESSENGER: # in a chat puts one of them in, keys 1 to 0 straight away. Up to 10, 24 characters each.")));
 const themeBox = () => h("div", { class: "zbox devz" }, h("div", { class: "devz-head" }, tr("Eigene Farben (Theme CUSTOM)", "Own colors (theme CUSTOM)")),
 	h("div", { id: "rs-theme" }),
 	h("p", { class: "muted tiny" }, tr("Im Gerät unter SET > THEME > CUSTOM wählen. Ab Werk ist CUSTOM Weiß auf Schwarz. Zurück geht es jederzeit mit SET > THEME > ORANGE.",
@@ -160,7 +165,7 @@ function page() {
 						rsField("callEndTone", tr("Ende eines Anrufs", "End of a call"), ONOFF), rsField("totWarnTone", tr("Warnung Sendezeit", "Transmit time warning"), ONOFF),
 						rsField("batteryTone", tr("Akku schwach", "Low battery"), ONOFF), rsField("txDenyTone", tr("Senden gesperrt", "Transmit denied"), ONOFF))),
 				h("div", { class: "rs-col" }, stationBox("air"), stationBox("fm")),
-				h("div", { class: "rs-col" }, themeBox()))),
+				h("div", { class: "rs-col" }, themeBox(), quickBox()))),
 		h("div", { class: "panel", id: "p-help", hidden: true }, h("div", { class: "help" },
 			h("div", { class: "cards" },
 				card(tr("Lesen & Schreiben", "Reading & writing"),
@@ -333,6 +338,7 @@ const App = {
 		for (const i of $$(".ced [data-rs]")) i.value = rsText(st.rs, i.dataset.rs);
 		for (const kind of ["fm", "air"]) this.stations(kind);
 		this.theme();
+		this.quick();
 		$('.ced [data-act="undo"]').disabled = !this.undo.length; $('.ced [data-act="redo"]').disabled = !this.redo.length;
 		for (const a of ["zUp", "zDown", "zDup"]) $(`.ced [data-act="${a}"]`).disabled = !z || !!z.loose;
 		this.footers();
@@ -439,6 +445,26 @@ const App = {
 		box.replaceChildren(cv, ...THEME_ROLES.map(pick),
 			...(warn.length ? [h("p", { class: "notice bad" }, tr("Schwer lesbar: ", "Hard to read: ") + warn.join(", "))] : []),
 			presets(), h("button", { type: "button", class: "btn ghost", onclick: () => set(null) }, tr("Wie im Gerät lassen", "Leave as in the radio")));
+		if (was) box.querySelector(`[data-k="${was}"]`)?.focus();
+	},
+	quick() {
+		const box = $("#rs-quick"), list = this.state.rs?.quick;
+		const was = box.contains(document.activeElement) ? document.activeElement.dataset.k : null;
+		const set = v => this.mutate(() => { this.state.rs.quick = v; });
+		if (!list) {
+			box.replaceChildren(h("p", { class: "muted" }, tr("Wie im Gerät (ab Werk: ", "As in the radio (its own: ") + QUICK_OWN.join(", ") + ")."),
+				h("button", { type: "button", class: "btn", onclick: () => set([...QUICK_OWN]) }, tr("Bearbeiten", "Edit")));
+			return;
+		}
+		const row = (t, i) => h("div", { class: "st-row" }, h("span", { class: "muted tiny" }, String((i + 1) % 10)),
+			h("input", { "data-k": "q" + i, value: t, maxlength: QUICK.text, "aria-label": tr("Kurztext", "Quick text") + " " + (i + 1),
+				onchange: e => { const v = ascii(e.target.value, QUICK.text).trim(); set(v ? list.map((x, j) => j === i ? v : x) : list.filter((_, j) => j !== i)); } }),
+			h("button", { type: "button", class: "btn btn-icon", title: tr("Entfernen", "Remove"), "aria-label": tr("Entfernen", "Remove"), onclick: () => set(list.filter((_, j) => j !== i)) }, "✕"));
+		const add = h("input", { "data-k": "add", placeholder: tr("Neuer Kurztext", "New quick text"), maxlength: QUICK.text, disabled: list.length >= QUICK.max,
+			onchange: e => { const v = ascii(e.target.value, QUICK.text).trim(); if (v) set([...list, v]); } });
+		box.replaceChildren(...list.map(row), h("div", { class: "st-row" }, add, h("span", { class: "muted tiny" }, `${list.length}/${QUICK.max}`)),
+			h("button", { type: "button", class: "btn ghost", onclick: () => set([...QUICK_OWN]) }, tr("Wie ab Werk", "As from the factory")),
+			h("button", { type: "button", class: "btn ghost", onclick: () => set(null) }, tr("Wie im Gerät lassen", "Leave as in the radio")));
 		if (was) box.querySelector(`[data-k="${was}"]`)?.focus();
 	},
 	setMe(i) {

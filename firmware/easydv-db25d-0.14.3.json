@@ -2,18 +2,18 @@
   "format": "rfoundry-release/1",
   "board": "db25d",
   "board_name": "Radioddity DB25-D PRO",
-  "version": "0.14.2",
-  "git": "easydv-0.14.2",
-  "git_full": "easydv-0.14.2",
+  "version": "0.14.3",
+  "git": "easydv-0.14.3",
+  "git_full": "easydv-0.14.3",
   "image": {
-    "file": "easydv-db25d-0.14.2.bin",
-    "size": 732864,
-    "sha256": "fda7d53213d10557130c9e9eeecb02253b0b8ae41fce86a13cdee670f0287fb1"
+    "file": "easydv-db25d-0.14.3.bin",
+    "size": 743752,
+    "sha256": "fc52a7d7f8f6dd7e8a5f17117f8699fc1b41c2ed07fe6d7579b3d6fe2faf9869"
   },
   "ranges": [
     {
       "addr": "0x0300C000",
-      "size": 732864
+      "size": 743752
     }
   ],
   "sectors": [
@@ -37,5 +37,5 @@
   "toolchain": "csky-elf-gcc (GCC) 14.2.0",
   "variant": "full",
   "off": "USB_SERIAL_REQUEST,TONE_SCAN,DMR_PRIVACY,VOICE_CAPTURE,DMR_IP_GATEWAY,ZONE_SHARE,NET_TCP,NET_KISS,NET_HTTP,NET_HTTP_GZIP,NET_WEBCTL,NET_RIGCTL,NET_APRSIS,NET_USRP,MDNS,TFTP,TFTP_IDDB,DMR_CONTROL_STATION,SNMP,SFR,SFR_DUALPATH_RX,SFR_CWID,USB,USB_NETWORK,NET_PPP,HOTSPOT_SPLIT,BACKLIGHT_TEST,LANG_ES,LANG_IT,LANG_FR,LANG_ZH,LANG_DEFAULT_ES,LANG_DEFAULT_IT,LANG_DEFAULT_FR,LANG_DEFAULT_ZH,DIGITAL_RX_TRIM,AIR_AES,VOX,VIBRATE,AUDIO_PROBE,AM_RX,BCAST_FM,SPLASH_IMAGE,APRS_AFSK,APRS_RX,APRS_IGATE,P25_DES,NXDN_SCRAMBLER,AIR_RAW,UI_KAWAII,MDC1200,P25_ADP,DSTAR_TX_GMSK,VOICE_MIC_AGC,RSSI_GRAPH,UI_BUBBLES,CW,SATELLITE_TLE",
-  "git_time": 1798199063
+  "git_time": 1798225171
 }

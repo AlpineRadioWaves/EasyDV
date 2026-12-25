@@ -817,6 +817,22 @@ index d5f0f23..a47821d 100644
  #endif
  // The same for a DMR report (LRRP), with the ambiguity setting applied; err_m the error estimate in meters, the blur
  // included
+diff --git a/core/radio/beep.c b/core/radio/beep.c
+index 6dbcf2c..8089c56 100644
+--- a/core/radio/beep.c
++++ b/core/radio/beep.c
+@@ -44,8 +44,9 @@ static const beep_seg_t p_scan_hold[] = { { 1400, 40 } };
+ // Two-tone warble, like no other beep: someone else's emergency
+ static const beep_seg_t p_emergency[] = { { 1500, 160 }, { 900, 160 }, { 1500, 160 }, { 900, 160 }, { 1500, 160 },
+ 					  { 900, 160 } };
+-// Rising three-note chime: a message
+-static const beep_seg_t p_message[] = { { 1000, 60 }, { 0, 30 }, { 1300, 60 }, { 0, 30 }, { 1700, 90 } };
++// EasyDV: a message is NM in Morse, "new message" (-. --, 20 WPM: a dot 60 ms, a dash three, a letter's gap three)
++static const beep_seg_t p_message[] = { { 800, 180 }, { 0, 60 }, { 800, 60 }, { 0, 180 }, { 800, 180 }, { 0, 60 },
++					{ 800, 180 } };
+ // A double ring for an incoming call alert.
+ static const beep_seg_t p_call_alert[] = { { 1600, 130 }, { 0, 80 }, { 1600, 130 } };
+ // Two rising notes: back on the trunked system
 diff --git a/core/radio/mic_gain.c b/core/radio/mic_gain.c
 index d7679f6..69eb494 100644
 --- a/core/radio/mic_gain.c
@@ -1375,7 +1391,7 @@ index 046df7a..4eb8838 100644
 +void ui_svc_sat_clock_open(void) { position_clock_open(hal_millis()); }
 +#endif
 diff --git a/core/ui/gfx.c b/core/ui/gfx.c
-index 69b2686..4751084 100644
+index 69b2686..6b6369d 100644
 --- a/core/ui/gfx.c
 +++ b/core/ui/gfx.c
 @@ -16,6 +16,10 @@ static int ox, oy, vw, vh;
@@ -1389,7 +1405,26 @@ index 69b2686..4751084 100644
  #if CONFIG_NET_WEBCTL
  static uint8_t row_new[(GFX_MAX_ROWS + 7u) / 8u];	// bit y: row y changed since the reader took it
  #endif
-@@ -923,6 +927,10 @@ void gfx_flush(void)
+@@ -279,6 +283,18 @@ color_t gfx_get_pixel(int x, int y)
+ 	return raw_pixel(x, y);
+ }
+ 
++// EasyDV: give c a palette entry now, right after gfx_clear, before text's shades fill the 16: a color only a
++// selected row uses (drawn late in the frame) then keeps its own and is not turned into the nearest one
++void gfx_reserve(color_t c)
++{
++#if GFX_INDEXED
++	if (bpp == 4)
++		(void)pal_index(c);
++#else
++	(void)c;
++#endif
++}
++
+ void gfx_clear(color_t c)
+ {
+ #ifdef GFX_FIT_TRACE
+@@ -923,6 +939,10 @@ void gfx_flush(void)
  		uint32_t h = hash_row(y);
  		bool changed = all_dirty || h != row_hash[y];
  		row_hash[y] = h;
@@ -1400,7 +1435,7 @@ index 69b2686..4751084 100644
  #if CONFIG_NET_WEBCTL
  		if (changed)
  			row_new[y >> 3] |= (uint8_t)(1u << (y & 7));
-@@ -973,6 +981,29 @@ void gfx_rows_mark_all(void)
+@@ -973,6 +993,29 @@ void gfx_rows_mark_all(void)
  }
  #endif
  
@@ -1431,7 +1466,7 @@ index 69b2686..4751084 100644
  {
  	all_dirty = true;
 diff --git a/core/ui/gfx.h b/core/ui/gfx.h
-index 57e995a..b57a982 100644
+index 57e995a..882c012 100644
 --- a/core/ui/gfx.h
 +++ b/core/ui/gfx.h
 @@ -60,6 +60,12 @@ color_t gfx_palette(uint8_t i);
@@ -1447,6 +1482,14 @@ index 57e995a..b57a982 100644
  #if CONFIG_NET_WEBCTL
  // A copy of the screen kept elsewhere (the web control page, core/net/webctl.c), sent the rows that change: gfx_flush
  // marks the rows it sent the panel
+@@ -69,6 +75,7 @@ void gfx_rows_mark_all(void);		// a new reader: every row
+ #endif
+ void gfx_fill(int x, int y, int w, int h, color_t c);
+ void gfx_clear(color_t c);
++void gfx_reserve(color_t c);	// EasyDV: a palette entry for c now (a 16-color screen), after gfx_clear
+ void gfx_hline(int x, int y, int w, color_t c);
+ void gfx_vline(int x, int y, int h, color_t c);
+ void gfx_rect(int x, int y, int w, int h, color_t c);	// outline
 diff --git a/core/ui/ui.c b/core/ui/ui.c
 index e22b688..f2cd37d 100644
 --- a/core/ui/ui.c
@@ -1521,18 +1564,21 @@ index e22b688..f2cd37d 100644
  			radio_get_view(&view);
  		}
 diff --git a/core/ui/ui_app.c b/core/ui/ui_app.c
-index 09d2495..b83a94f 100644
+index 09d2495..6819e28 100644
 --- a/core/ui/ui_app.c
 +++ b/core/ui/ui_app.c
-@@ -20,6 +20,7 @@
+@@ -20,6 +20,10 @@
  #include "ui_nav.h"
  #include "ui_svc.h"
  #include "ui_svc_aprs.h"
 +#include "ui_side.h"
++#if UI_CHAT
++#include "ui_chat.h"
++#endif
  #include "ui_screens.h"		// ui_layout_init: a line of Chinese needs a taller font
  #include "fmt.h"
  #include "i18n.h"
-@@ -391,14 +392,20 @@ static bool recent_tx;
+@@ -391,14 +395,20 @@ static bool recent_tx;
  uint8_t ui_recent_count(void) { return recent_n; }
  const ui_recent_t *ui_recent_get(uint8_t i) { return i < recent_n ? &recent[i] : NULL; }
  
@@ -1556,7 +1602,7 @@ index 09d2495..b83a94f 100644
  			break;
  	if (i == recent_n && recent_n < UI_RECENT_MAX)
  		recent_n++;
-@@ -410,6 +417,69 @@ static void recent_add(const ui_recent_t *r)
+@@ -410,6 +420,69 @@ static void recent_add(const ui_recent_t *r)
  }
  #endif
  
@@ -1626,7 +1672,30 @@ index 09d2495..b83a94f 100644
  void ui_recent_target(const ui_recent_t *r, ui_target_t *t)
  {
  	memset(t, 0, sizeof *t);
-@@ -1328,6 +1398,12 @@ static void vfo_key(bool enter_only)
+@@ -731,6 +804,14 @@ static void handle_event(const ui_event_t *ev)
+ 	sb_init(&b, title, sizeof title);
+ 	name_mark = NULL;	// a mark from an earlier event would point into this same buffer
+ 	switch (ev->kind) {
++#if UI_CHAT
++	case UI_EV_MESSAGE:	// EasyDV: into the messenger, which says so (ui_chat.c)
++		ui_chat_dmr_rx();
++		break;
++	case UI_EV_MESSAGE_SENT:
++		ui_chat_dmr_sent(ev->ok, ev->ok && ev->index != 1);
++		break;
++#else
+ 	case UI_EV_MESSAGE:
+ 		sb_str(&b, TR(MSG_BANNER_FROM, "Message from "));
+ 		station(&b, ev);
+@@ -758,6 +839,7 @@ static void handle_event(const ui_event_t *ev)
+ 				TR(MSG_BANNER_NOT_DELIVERED, "Not delivered: send again"));
+ 		}
+ 		break;
++#endif
+ 	case UI_EV_CALL_ALERT:
+ 		sb_str(&b, TR(ALERT_BANNER_FROM, "Call alert from "));
+ 		station(&b, ev);
+@@ -1328,6 +1410,12 @@ static void vfo_key(bool enter_only)
  #if CONFIG_DUAL_WATCH
  	if (ui_dual_vfo_key(enter_only))
  		return;
@@ -1639,7 +1708,7 @@ index 09d2495..b83a94f 100644
  #endif
  	if (enter_only && view->vfo)
  		return;
-@@ -1457,6 +1533,14 @@ static bool talk_step(int dir)
+@@ -1457,6 +1545,14 @@ static bool talk_step(int dir)
  
  bool ui_home_key(const input_event_t *ev)
  {
@@ -1654,7 +1723,7 @@ index 09d2495..b83a94f 100644
  #if CONFIG_DUAL_WATCH
  	if (ui_dual_home_key(ev))
  		return true;
-@@ -1625,6 +1709,12 @@ bool ui_home_key(const input_event_t *ev)
+@@ -1625,6 +1721,12 @@ bool ui_home_key(const input_event_t *ev)
  
  void ui_home_draw(void)
  {
@@ -1667,7 +1736,7 @@ index 09d2495..b83a94f 100644
  	ui_draw_home(view, &ui_st);
  }
  
-@@ -2446,6 +2536,9 @@ static void quick_activate(int tile)
+@@ -2446,6 +2548,9 @@ static void quick_activate(int tile)
  		uint8_t mid = board.quick_mid ? board.quick_mid : board.power_default;
  		uint8_t next = view->power < board.quick_low || view->power >= hi ? board.quick_low :
  			       view->power < mid ? mid : hi;
@@ -1677,7 +1746,7 @@ index 09d2495..b83a94f 100644
  		for (int n = next - view->power; n != 0; n += n > 0 ? -1 : 1)
  			radio_req_power(n > 0 ? 1 : -1);
  		static char msg[16];
-@@ -2489,6 +2582,21 @@ bool ui_quick_key(const input_event_t *ev)
+@@ -2489,6 +2594,21 @@ bool ui_quick_key(const input_event_t *ev)
  	bool press = ev->gesture == GESTURE_PRESS;
  	int d = digit_of(ev);
  	uint8_t kind = ui_quick_kind(ui_st.quick_focus, view);
@@ -1699,7 +1768,7 @@ index 09d2495..b83a94f 100644
  	if (is_nav(ev)) {
  		for (int i = steps(ev); i > 0; i--) {
  			if (ui_st.quick_edit)
-@@ -2631,6 +2739,10 @@ void ui_quick_draw(void)
+@@ -2631,6 +2751,10 @@ void ui_quick_draw(void)
  {
  	if (ui_frame()->arg == 1)
  		ui_draw_quick_list(view, &ui_st, true);
@@ -1710,7 +1779,7 @@ index 09d2495..b83a94f 100644
  	else
  		ui_draw_quick(view, &ui_st);
  }
-@@ -2898,6 +3010,9 @@ static bool roams_known;
+@@ -2898,6 +3022,9 @@ static bool roams_known;
  
  void ui_app_init(void)
  {
@@ -1720,7 +1789,7 @@ index 09d2495..b83a94f 100644
  #if CONFIG_UI_KAWAII
  	ui_classic_recent_reset();
  #endif
-@@ -3179,7 +3294,11 @@ void ui_app_key(const input_event_t *ev)
+@@ -3179,7 +3306,11 @@ void ui_app_key(const input_event_t *ev)
  	input_event_t home_ev;
  	if (ev->action >= ACT_HOME_KEY_1 && ev->action <= ACT_HOME_KEY_4) {
  		home_ev = *ev;
@@ -1733,7 +1802,7 @@ index 09d2495..b83a94f 100644
  		if (home_ev.action == ACT_NONE)
  			return;
  		ev = &home_ev;
-@@ -3226,6 +3345,15 @@ void ui_app_key(const input_event_t *ev)
+@@ -3226,6 +3357,15 @@ void ui_app_key(const input_event_t *ev)
  	// may be typing a frequency or a filter
  	if (ptt_held && view->state == RS_TX && ev->action >= ACT_DIGIT_0 && ev->action <= ACT_DIGIT_9)
  		return;
@@ -1749,7 +1818,21 @@ index 09d2495..b83a94f 100644
  	if ((ev->gesture == GESTURE_PRESS || ev->gesture == GESTURE_LONG)
  #if CONFIG_CW
  	    // The confirmation keys share audio with the FM transmitter. A key beep here blocks the send request.
-@@ -3267,12 +3395,25 @@ void ui_app_key(const input_event_t *ev)
+@@ -3240,6 +3380,13 @@ void ui_app_key(const input_event_t *ev)
+ 	// is a delete. It unlocks from anywhere (auto lock can lock with a menu open)
+ 	bool typing = stack[sp].scr == SCR_TEXT || stack[sp].scr == SCR_APRS_TO ||
+ 		stack[sp].scr == SCR_MESSAGE_TEXT;
++#if UI_CHAT
++	// EasyDV: the messenger's * and # are its own (a new chat, DMR / APRS, the quick texts), also held
++	bool chat_keys = stack[sp].scr == SCR_CHATS || stack[sp].scr == SCR_CHAT || stack[sp].scr == SCR_CHAT_TO ||
++		stack[sp].scr == SCR_CHAT_QUICK || stack[sp].scr == SCR_CHAT_NEW;
++	typing = typing || stack[sp].scr == SCR_CHATS || stack[sp].scr == SCR_CHAT || stack[sp].scr == SCR_CHAT_TO ||
++		stack[sp].scr == SCR_CHAT_QUICK || stack[sp].scr == SCR_CHAT_NEW;
++#endif
+ 	bool lock_key = has_quick_key ? (ev->action == ACT_QUICK && ev->gesture == GESTURE_LONG && (sp == 0 || ui_st.locked)) :
+ 		(ev->action == ACT_BACK && ev->gesture == GESTURE_LONG && ui_st.locked);
+ 	// A side key set to key lock (keyassign.h) locks and unlocks on a press or a long press, as long QUICK does
+@@ -3267,12 +3414,29 @@ void ui_app_key(const input_event_t *ev)
  #endif
  	// Long BACK opens the configured VFO on Home. Long CONTEXT opens the talk target picker.
  	if (ev->action == ACT_BACK && ev->gesture == GESTURE_LONG) {
@@ -1765,7 +1848,12 @@ index 09d2495..b83a94f 100644
 +			vfo_key(!CONFIG_SIDE_MENU);	// the side menu: and back to the channel, in dual watch too
  		return;
  	}
- 	if (ev->action == ACT_CONTEXT && ev->gesture == GESTURE_LONG) {
+-	if (ev->action == ACT_CONTEXT && ev->gesture == GESTURE_LONG) {
++	if (ev->action == ACT_CONTEXT && ev->gesture == GESTURE_LONG
++#if UI_CHAT
++	    && !chat_keys
++#endif
++	    ) {
 +#if CONFIG_SIDE_MENU
 +		if (sp == 0 && ui_side_look(view) && ui_side_reverse(view))
 +			return;
@@ -1776,7 +1864,7 @@ index 09d2495..b83a94f 100644
  		if (!CONFIG_DMR || view->ch.mode != RADIO_MODE_DMR)
  			ui_toast(TR(TALK_WHY_DMR_CHANNELS_ONLY, "Talk target: DMR channels only"));
  		else if (stack[sp].scr != SCR_PICKER && stack[sp].scr != SCR_DMR_DIAL)
-@@ -3283,12 +3424,26 @@ void ui_app_key(const input_event_t *ev)
+@@ -3283,12 +3447,26 @@ void ui_app_key(const input_event_t *ev)
  		if (CONFIG_DMR && view->ch.mode == RADIO_MODE_DMR)
  			ui_push(SCR_PICKER, 0);
  		else
@@ -1804,9 +1892,13 @@ index 09d2495..b83a94f 100644
  		case ACT_POWER:
  			radio_req_power(1);
  			return;
-@@ -3622,6 +3777,9 @@ bool ui_app_tick(const radio_view_t *v, uint32_t now_ms)
+@@ -3621,7 +3799,13 @@ bool ui_app_tick(const radio_view_t *v, uint32_t now_ms)
+ 	knob_tick(v);
  #endif
  	ui_svc_poll();
++#if UI_CHAT
++	ui_chat_poll();
++#endif
  	ui_svc_keys_poll();
 +#if CONFIG_SIDE_MENU
 +	ui_side_tick(view, now_ms);
@@ -1814,7 +1906,7 @@ index 09d2495..b83a94f 100644
  #if CONFIG_ZONE_EDIT
  	ui_svc_zone_poll();
  #endif
-@@ -3721,6 +3879,9 @@ bool ui_app_tick(const radio_view_t *v, uint32_t now_ms)
+@@ -3721,6 +3905,9 @@ bool ui_app_tick(const radio_view_t *v, uint32_t now_ms)
  #if CONFIG_P25 || CONFIG_NXDN
  	recent_air_update(v);
  #endif
@@ -1991,10 +2083,20 @@ index 46c667c..fd494ee 100644
  	sb_freq(&b, ch.rx_hz);
  	sb_str(&b, TEXT_ALT_CLOSE);
 diff --git a/core/ui/ui_menus.c b/core/ui/ui_menus.c
-index d1f630b..7642b3e 100644
+index d1f630b..dff1bc6 100644
 --- a/core/ui/ui_menus.c
 +++ b/core/ui/ui_menus.c
-@@ -111,6 +111,12 @@ extern const ui_scr_def_t ui_satellite_screen;	// ui_satellite.c
+@@ -81,6 +81,9 @@
+ #endif
+ 
+ #include "ui_pin.h"
++#if UI_CHAT
++#include "ui_chat.h"
++#endif
+ 
+ // Each selected function supplies text to the current synchronous draw only.
+ // Keep its original capacity (including truncation behavior). Boards without a
+@@ -111,6 +114,12 @@ extern const ui_scr_def_t ui_satellite_screen;	// ui_satellite.c
  extern const ui_scr_def_t ui_satellite_passes_screen;	// ui_satellite.c
  #endif
  #if CONFIG_DUAL_WATCH
@@ -2007,7 +2109,22 @@ index d1f630b..7642b3e 100644
  extern const ui_scr_def_t ui_dual_screen, ui_dual_pick_screen, ui_dual_zone_screen;	// ui_dual.c
  #endif
  
-@@ -1155,9 +1161,17 @@ static const ui_scr_def_t message_read_screen = {
+@@ -169,8 +178,14 @@ static const ui_recent_t *recent_for_mode(uint16_t index, uint8_t mode);
+ 
+ static void hub_select(uint16_t i, bool hold)
+ {
++#if UI_CHAT
++	// EasyDV: the messenger in place of the message list
++	static const uint8_t scr[] = { SCR_RECENT, SCR_CONTACTS, SCR_CHATS, SCR_RECENT, SCR_ZONES, SCR_CHANNELS,
++				       SCR_TOOLS, SCR_SETTINGS };
++#else
+ 	static const uint8_t scr[] = { SCR_RECENT, SCR_CONTACTS, SCR_MESSAGES, SCR_RECENT, SCR_ZONES, SCR_CHANNELS,
+ 				       SCR_TOOLS, SCR_SETTINGS };
++#endif
+ 	(void)hold;
+ 	uint8_t e = hub_entry(i);
+ 	if (e == HUB_LAST_CALLER) {
+@@ -1155,9 +1170,17 @@ static const ui_scr_def_t message_read_screen = {
  
  // ======================= Recent =======================
  
@@ -2025,7 +2142,7 @@ index d1f630b..7642b3e 100644
  	return mode == RADIO_MODE_P25 || mode == RADIO_MODE_NXDN ? mode : RADIO_MODE_DMR;
  }
  
-@@ -1165,7 +1179,7 @@ static const ui_recent_t *recent_for_mode(uint16_t index, uint8_t mode)
+@@ -1165,7 +1188,7 @@ static const ui_recent_t *recent_for_mode(uint16_t index, uint8_t mode)
  {
  	for (uint8_t i = 0; i < ui_recent_count(); i++) {
  		const ui_recent_t *r = ui_recent_get(i);
@@ -2034,7 +2151,7 @@ index d1f630b..7642b3e 100644
  			return r;
  	}
  	return NULL;
-@@ -1173,20 +1187,20 @@ static const ui_recent_t *recent_for_mode(uint16_t index, uint8_t mode)
+@@ -1173,20 +1196,20 @@ static const ui_recent_t *recent_for_mode(uint16_t index, uint8_t mode)
  
  static uint16_t recent_count(void)
  {
@@ -2058,7 +2175,7 @@ index d1f630b..7642b3e 100644
  	if (ui_view()->ch.mode == RADIO_MODE_YSF)
  		return false;
  #endif
-@@ -1205,7 +1219,7 @@ static bool recent_target(uint16_t i, ui_target_t *t)
+@@ -1205,7 +1228,7 @@ static bool recent_target(uint16_t i, ui_target_t *t)
  
  static void recent_item(uint16_t i, ui_item_t *it)
  {
@@ -2067,7 +2184,7 @@ index d1f630b..7642b3e 100644
  	if (ui_view()->ch.mode == RADIO_MODE_YSF) {
  		const ui_ysf_recent_t *yr = ui_ysf_recent_get((uint8_t)i);
  		if (!yr)
-@@ -1240,7 +1254,14 @@ static void recent_item(uint16_t i, ui_item_t *it)
+@@ -1240,7 +1263,14 @@ static void recent_item(uint16_t i, ui_item_t *it)
  			sb_str(&b, r->name);
  		else
  			sb_u32(&b, r->src, 1);
@@ -2083,7 +2200,7 @@ index d1f630b..7642b3e 100644
  			sb_str(&vb, "TG ");
  			sb_u32(&vb, r->dst, 1);
  		} else {
-@@ -1257,16 +1278,156 @@ static void recent_item(uint16_t i, ui_item_t *it)
+@@ -1257,16 +1287,156 @@ static void recent_item(uint16_t i, ui_item_t *it)
  		it->flags |= UI_ITEM_WARN;
  }
  
@@ -2241,7 +2358,7 @@ index d1f630b..7642b3e 100644
  	if (ui_view()->ch.mode == RADIO_MODE_YSF)
  		return;
  #endif
-@@ -1280,9 +1441,12 @@ static void recent_context(uint16_t i)
+@@ -1280,9 +1450,12 @@ static void recent_context(uint16_t i)
  
  static const char *recent_hint(void)
  {
@@ -2255,7 +2372,7 @@ index d1f630b..7642b3e 100644
  #endif
  	return recent_mode() == RADIO_MODE_DMR ? TR(RECENT_HINT, "PTT talk  # more  Back") : TR(HINT_BACK, "Back");
  }
-@@ -4021,7 +4185,7 @@ static void chinfo_item(uint16_t i, ui_item_t *it)
+@@ -4021,7 +4194,7 @@ static void chinfo_item(uint16_t i, ui_item_t *it)
  		else if (ced_is_m17(ch))
  			sb_str(&b, "M17");
  		else if (ced_is_dstar(ch))
@@ -2264,7 +2381,7 @@ index d1f630b..7642b3e 100644
  		else if (ch->kind != CODEPLUG_KIND_NONE)
  			sb_str(&b, codeplug_kind_name(ch->kind));
  		else if (radio_am_tx_refused(ch->rx_hz))
-@@ -7161,7 +7325,9 @@ static uint16_t about_max;	// the largest first line (from the last draw)
+@@ -7161,7 +7334,9 @@ static uint16_t about_max;	// the largest first line (from the last draw)
  
  // The text's bytes: the two lists make generated, this build's font lines, and 296 for the rest (the version lines,
  // the labels, and 35 for a translation's longer ones). A fixed size cut the last lines off where the lists are long
@@ -2275,7 +2392,7 @@ index d1f630b..7642b3e 100644
  
  static const char *about_text(void)
  {
-@@ -7177,8 +7343,10 @@ static const char *about_text(void)
+@@ -7177,8 +7352,10 @@ static const char *about_text(void)
  	// every line "Label: value" (ui_draw_text_page shows labels dim), each on its own line: "RadioFoundry v26.11" was
  	// wider than the display and the release wrapped without its label. A release: its name, then the commit it was
  	// built from; any other build: the commit alone
@@ -2287,7 +2404,7 @@ index d1f630b..7642b3e 100644
  	if (RFOUNDRY_RELEASE[0] != '\0') {
  		sb_str(&b, TR(ABOUT_BODY_RELEASE, "Release: "));
  		sb_str(&b, RFOUNDRY_RELEASE);
-@@ -7197,20 +7365,22 @@ static const char *about_text(void)
+@@ -7197,20 +7374,22 @@ static const char *about_text(void)
  	sb_str(&b, TR(BODY_RADIO, "Radio: "));
  	sb_str(&b, board.name);
  	sb_chr(&b, '\n');
@@ -2322,21 +2439,23 @@ index d1f630b..7642b3e 100644
  	for (unsigned i = 0; i < RFOUNDRY_ABOUT_THIRD_PARTY_COUNT; i++) {
  		sb_chr(&b, '\n');
  		sb_str(&b, about_third[i][0]);
-@@ -8224,7 +8394,7 @@ static bool mixed_rx_start(void)
+@@ -8224,7 +8403,7 @@ static bool mixed_rx_start(void)
  // Internal tool IDs stay independent of the shortcuts assigned to visible rows.
  enum { T_SCAN, T_POSITION, T_HOTSPOT, T_USB_NET, T_SFR, T_ROAM, T_DIAG, T_APRS, T_BATTERY, T_ZONE_OFFER,
         T_ZONE_SCAN, T_RX_EXT, T_VFO_SCAN_LOW, T_VFO_SCAN_HIGH, T_TONE_SCAN, T_RSSI_GRAPH, T_MONITOR_SCAN, T_CW,
 -       T_SATELLITE, T_NXDN_CHMAP, T_FREQ_COPY, T_AIS, T_DTMF, T_COUNT };
-+       T_SATELLITE, T_NXDN_CHMAP, T_FREQ_COPY, T_AIS, T_DTMF, T_SCOPE, T_COUNT };
++       T_SATELLITE, T_NXDN_CHMAP, T_FREQ_COPY, T_AIS, T_DTMF, T_SCOPE, T_CHAT, T_COUNT };
  
  // Defined with the generic settings groups below; appended to Tools so every existing tool keeps its number
  #if CONFIG_SCAN && CONFIG_UI_SETTINGS
-@@ -8246,6 +8416,12 @@ static bool tool_shown(uint16_t i)
+@@ -8246,6 +8425,14 @@ static bool tool_shown(uint16_t i)
  	}
  	if (i == T_SATELLITE)
  		return CONFIG_SATELLITE_TLE;
 +	if (i == T_SCOPE)
 +		return UI_SCOPE;	// EasyDV: the bandscope (ui_scope.c)
++	if (i == T_CHAT)
++		return UI_CHAT;		// EasyDV: the messenger (ui_chat.c)
 +#if CONFIG_SIDE_MENU
 +	if (i == T_ROAM || i == T_RX_EXT)
 +		return false;	// EasyDV: settings, in ALL SETTINGS (Talk & listen > Roaming, Advanced > RX past bands)
@@ -2344,7 +2463,7 @@ index d1f630b..7642b3e 100644
  	if (i == T_HOTSPOT || i == T_USB_NET || i == T_SFR)
  		return false;
  	if (i == T_RSSI_GRAPH)
-@@ -8286,9 +8462,48 @@ static uint16_t tools_count(void)
+@@ -8286,9 +8473,49 @@ static uint16_t tools_count(void)
  	return n;
  }
  
@@ -2369,6 +2488,7 @@ index d1f630b..7642b3e 100644
 +	case T_POSITION: return "GPS position";
 +	case T_RSSI_GRAPH: return "Signal over time";
 +	case T_SCOPE: return "Spectrum + waterfall";
++	case T_CHAT: return "Chats by DMR + APRS";
 +	case T_SATELLITE: return "FM satellite passes";
 +	case T_TONE_SCAN: return "Finds CTCSS/DCS tone";
 +	case T_NXDN_CHMAP: return "NXDN channel table";
@@ -2394,14 +2514,14 @@ index d1f630b..7642b3e 100644
  	uint16_t n = tools_count();
  	sbuf_t b;
  	sb_init(&b, hint, sizeof hint);
-@@ -8302,10 +8517,24 @@ static const char *tools_hint(void)
+@@ -8302,10 +8529,24 @@ static const char *tools_hint(void)
  	return hint;
  }
  
 +#if CONFIG_SIDE_MENU
 +// EasyDV: the list in alphabetical order (of the English names in tools_item; Battery's Supply stays in its place)
 +static const uint8_t tools_order[T_COUNT] = {
-+	T_AIS, T_APRS, T_SCOPE, T_BATTERY, T_DIAG, T_DTMF, T_FREQ_COPY, T_HOTSPOT, T_CW, T_POSITION, T_ROAM,
++	T_AIS, T_APRS, T_SCOPE, T_BATTERY, T_DIAG, T_DTMF, T_FREQ_COPY, T_HOTSPOT, T_CHAT, T_CW, T_POSITION, T_ROAM,
 +	T_RSSI_GRAPH, T_RX_EXT, T_SATELLITE, T_SCAN, T_VFO_SCAN_HIGH, T_VFO_SCAN_LOW, T_MONITOR_SCAN, T_SFR, T_TONE_SCAN,
 +	T_NXDN_CHMAP,
 +	T_USB_NET, T_ZONE_SCAN, T_ZONE_OFFER,
@@ -2420,7 +2540,7 @@ index d1f630b..7642b3e 100644
  		if (tool_shown(i) && row-- == 0)
  			return i;
  	}
-@@ -8324,9 +8553,15 @@ static void tools_item(uint16_t row, ui_item_t *it)
+@@ -8324,9 +8565,16 @@ static void tools_item(uint16_t row, ui_item_t *it)
  		TRN(TOOLS_ROW_SCAN_LOW, "Scan low"), TRN(TOOLS_ROW_SCAN_HIGH, "Scan high"),
  		TRN(TONE_SCAN_TITLE, "Tone search"), TRN(RSSI_GRAPH_TITLE, "RSSI graph"),
  #if CONFIG_MONITOR_SCAN
@@ -2428,6 +2548,7 @@ index d1f630b..7642b3e 100644
 +		[T_MONITOR_SCAN] = TRN(EASY_FINDER, "Signal Finder"),
 +		[T_FREQ_COPY] = TRN(EASY_READER, "Freq Reader"),
 +		[T_SCOPE] = TRN(EASY_SCOPE, "Bandscope"),
++		[T_CHAT] = TRN(EASY_CHAT, "Messenger"),
 +#else
  		[T_MONITOR_SCAN] = TRN(MSCAN_TITLE, "Frequency Scan"),
  		[T_FREQ_COPY] = TRN(MSCAN_COPY, "Frequency Copy"),
@@ -2436,7 +2557,22 @@ index d1f630b..7642b3e 100644
  #if CONFIG_DTMF_MEMORY && CONFIG_DTMF
  		[T_DTMF] = TRX(TOOLS_DTMF, "DTMF"),
  #endif
-@@ -8478,8 +8713,12 @@ static void tools_select(uint16_t row, bool hold)
+@@ -8385,6 +8633,14 @@ static void tools_item(uint16_t row, ui_item_t *it)
+ 		if (!CONFIG_SFR)
+ 			it->flags |= UI_ITEM_DIM;
+ 		break;
++#if UI_CHAT
++	case T_CHAT:
++		if (ui_chat_unread()) {
++			sb_u32(&b, ui_chat_unread(), 1);
++			sb_str(&b, " new");
++		}
++		break;
++#endif
+ 	case T_BATTERY:
+ 		if (board_volts() == BOARD_VOLTS_SUPPLY) {
+ 			sb_volts(&b, ui_view()->supply_mv);
+@@ -8478,8 +8734,12 @@ static void tools_select(uint16_t row, bool hold)
  		const radio_view_t *v = ui_view();
  		uint32_t hz = v->ch.rx_hz < 300000000u ? 145000000u : 435000000u;
  		if (v->monitor_scan.state == MC_OFF && v->state == RS_IDLE && !v->scan && !v->hotspot &&
@@ -2450,17 +2586,20 @@ index d1f630b..7642b3e 100644
  		else
  			ui_toast(TR(MSCAN_START_FAILED, "Sweep couldn't start"));
  		break;
-@@ -8500,6 +8739,9 @@ static void tools_select(uint16_t row, bool hold)
+@@ -8500,6 +8760,12 @@ static void tools_select(uint16_t row, bool hold)
  		break;
  #if CONFIG_RSSI_GRAPH
  	case T_RSSI_GRAPH: ui_push(SCR_RSSI_GRAPH, 0); break;
 +#endif
 +#if UI_SCOPE
 +	case T_SCOPE: ui_push(SCR_SCOPE, 0); break;
++#endif
++#if UI_CHAT
++	case T_CHAT: ui_push(SCR_CHATS, 0); break;
  #endif
  	case T_HOTSPOT: ui_push(SCR_INFO, INFO_HOTSPOT); break;
  	case T_USB_NET: ui_push(SCR_INFO, INFO_USB_NET); break;
-@@ -8556,6 +8798,13 @@ static bool monitor_skip_unknown;
+@@ -8556,6 +8822,13 @@ static bool monitor_skip_unknown;
  static int16_t monitor_threshold = -75;
  static char monitor_digits[UI_ENTRY_MAX + 1u];
  
@@ -2474,7 +2613,7 @@ index d1f630b..7642b3e 100644
  static bool monitor_supported_band(uint8_t i)
  {
  	if (i >= board_band_count())
-@@ -8597,6 +8846,9 @@ static void monitor_set_band(uint8_t band)
+@@ -8597,6 +8870,9 @@ static void monitor_set_band(uint8_t band)
  
  static void monitor_enter(void)
  {
@@ -2484,7 +2623,7 @@ index d1f630b..7642b3e 100644
  	monitor_edit = 0;
  	uint32_t lo, hi;
  	if (!monitor_band_limits(monitor_band, &lo, &hi))
-@@ -8635,7 +8887,7 @@ static const char *monitor_mode(const radio_monitor_view_t *m)
+@@ -8635,7 +8911,7 @@ static const char *monitor_mode(const radio_monitor_view_t *m)
  	case MC_NXDN96: return m->control ? "NXDN96 trunk" : "NXDN96";
  	case MC_YSF: return "YSF";
  	case MC_M17: return "M17";
@@ -2493,7 +2632,7 @@ index d1f630b..7642b3e 100644
  	case MC_CW: return "CW RSSI";
  	default: return TR(MSCAN_UNKNOWN, "Unidentified");
  	}
-@@ -8662,6 +8914,10 @@ static const char *monitor_filter_name(void)
+@@ -8662,6 +8938,10 @@ static const char *monitor_filter_name(void)
  
  static const char *monitor_body(void)
  {
@@ -2504,7 +2643,7 @@ index d1f630b..7642b3e 100644
  	const radio_monitor_view_t *m = &ui_view()->monitor_scan;
  	if (m->restore_fault)
  		return TR(MSCAN_RESTORE_FAULT, "Restore failed. TX locked.");
-@@ -8679,6 +8935,10 @@ static const char *monitor_body(void)
+@@ -8679,6 +8959,10 @@ static const char *monitor_body(void)
  
  static uint16_t monitor_count(void)
  {
@@ -2515,7 +2654,7 @@ index d1f630b..7642b3e 100644
  	return monitor_active() ? (ui_view()->monitor_scan.auto_digital ? MS_ACTIVE_COUNT : MS_VOICE) : MS_CONFIG_COUNT;
  }
  
-@@ -8732,6 +8992,12 @@ static void monitor_config_item(uint16_t i, ui_item_t *it)
+@@ -8732,6 +9016,12 @@ static void monitor_config_item(uint16_t i, ui_item_t *it)
  
  static void monitor_item(uint16_t i, ui_item_t *it)
  {
@@ -2528,7 +2667,7 @@ index d1f630b..7642b3e 100644
  	if (!monitor_active()) {
  		monitor_config_item(i, it);
  		return;
-@@ -8877,15 +9143,13 @@ static bool monitor_post_saved(uint16_t slot, const radio_monitor_view_t *m, cha
+@@ -8877,15 +9167,13 @@ static bool monitor_post_saved(uint16_t slot, const radio_monitor_view_t *m, cha
  	return ui_svc_write_channel(slot, ch, 0);
  }
  
@@ -2547,7 +2686,7 @@ index d1f630b..7642b3e 100644
  	}
  	channel_t ch = { .rx_hz = m->hz, .tx_hz = m->hz, .rx_only = true, .bw = RADIO_BW_12K5,
  			 .power = CODEPLUG_POWER_DEFAULT, .system = CODEPLUG_SYSTEM_NONE, .rx_tone = m->copied_tone };
-@@ -8896,11 +9160,41 @@ static void monitor_save(void)
+@@ -8896,11 +9184,41 @@ static void monitor_save(void)
  	if (m->tg != UINT32_MAX)
  		ch.contact = codeplug_contact_find_index(m->tg, true, NULL);
  #endif
@@ -2592,7 +2731,7 @@ index d1f630b..7642b3e 100644
  
  #if CONFIG_MONITOR_SCAN
  #define AUTO_MAP_RESELECT() radio_req_monitor_scan(RADIO_MONITOR_SKIP)
-@@ -8919,6 +9213,12 @@ static void monitor_select(uint16_t i, bool hold)
+@@ -8919,6 +9237,12 @@ static void monitor_select(uint16_t i, bool hold)
  {
  	(void)hold;
  	const radio_monitor_view_t *m = &ui_view()->monitor_scan;
@@ -2605,7 +2744,7 @@ index d1f630b..7642b3e 100644
  	if (monitor_active()) {
  		if (i == MS_STOP) {
  			radio_req_monitor_scan(RADIO_MONITOR_STOP);
-@@ -8927,7 +9227,16 @@ static void monitor_select(uint16_t i, bool hold)
+@@ -8927,7 +9251,16 @@ static void monitor_select(uint16_t i, bool hold)
  		} else if (!m->restore_fault && i == MS_UNMAPPED && m->auto_digital && m->missing != UINT16_MAX) {
  			auto_site_open(m);
  		} else if (!m->restore_fault && i == MS_SAVE) {
@@ -2623,7 +2762,7 @@ index d1f630b..7642b3e 100644
  		} else if (!m->restore_fault && i == MS_SKIP) {
  			radio_req_monitor_scan(RADIO_MONITOR_SKIP);
  		} else if (!m->restore_fault && i == MS_PAUSE) {
-@@ -8998,6 +9307,12 @@ static void monitor_adjust(int direction)
+@@ -8998,6 +9331,12 @@ static void monitor_adjust(int direction)
  
  static bool monitor_key(const input_event_t *ev)
  {
@@ -2636,7 +2775,7 @@ index d1f630b..7642b3e 100644
  	if (monitor_edit == 0 || monitor_active())
  		return false;
  	bool frequency = monitor_edit == MS_LO || monitor_edit == MS_HI;
-@@ -9037,12 +9352,19 @@ static bool monitor_key(const input_event_t *ev)
+@@ -9037,12 +9376,19 @@ static bool monitor_key(const input_event_t *ev)
  
  static const char *monitor_title(void)
  {
@@ -2659,7 +2798,7 @@ index d1f630b..7642b3e 100644
  	sb_freq(&b, m->hz);
  	if (m->state == MC_HELD && m->mode != MC_UNKNOWN) {
  		sb_chr(&b, ' ');
-@@ -9056,10 +9378,18 @@ static void monitor_leave(void)
+@@ -9056,10 +9402,18 @@ static void monitor_leave(void)
  	if (!ui_view()->monitor_scan.auto_digital)
  		radio_req_monitor_scan(RADIO_MONITOR_STOP);
  	monitor_edit = 0;
@@ -2678,7 +2817,7 @@ index d1f630b..7642b3e 100644
  	.hint = TRN(HINT_BACK, "Back"), .enter = monitor_enter, .leave = monitor_leave, .count = monitor_count,
  	.item = monitor_item, .title = monitor_title, .body = monitor_body, .select = monitor_select, .key = monitor_key,
  };
-@@ -9641,7 +9971,7 @@ static const ui_scr_def_t tone_scan_screen = {
+@@ -9641,7 +9995,7 @@ static const ui_scr_def_t tone_scan_screen = {
  #if CONFIG_UI_SETTINGS
  
  typedef enum { ST_TOGGLE, ST_LIST, ST_NUMBER, ST_ACTION } set_type_t;
@@ -2687,7 +2826,7 @@ index d1f630b..7642b3e 100644
         SA_BL_TEST, SA_PIN_CHANGE, SA_PIN_REMOVE, SA_PIN_CPS_SETUP, SA_PIN_CPS_ACCESS, SA_READ_PIN_SET, SA_READ_PIN_REMOVE, SA_SAVE_GPS_POS, SA_DSTAR_MESSAGE,
         SA_CHANNEL_KEY };
  
-@@ -9710,6 +10040,11 @@ static const tr_id_t n_style[] = {
+@@ -9710,6 +10064,11 @@ static const tr_id_t n_style[] = {
  };
  _Static_assert(sizeof v_style / sizeof v_style[0] == sizeof n_style / sizeof n_style[0], "visual style labels");
  #endif
@@ -2699,7 +2838,7 @@ index d1f630b..7642b3e 100644
  static const int16_t v_theme[] = { UI_THEME_DARK, UI_THEME_LIGHT, UI_THEME_HIGH_CONTRAST, UI_THEME_NIGHT,
  	UI_THEME_BLACK_ORANGE, UI_THEME_NIGHT_GREEN };
  static const tr_id_t n_theme[] = {
-@@ -9729,6 +10064,7 @@ static const tr_id_t n_accent[] = { TRN(VALUE_DEFAULT, "Default"), TRN(SET_VALUE
+@@ -9729,6 +10088,7 @@ static const tr_id_t n_accent[] = { TRN(VALUE_DEFAULT, "Default"), TRN(SET_VALUE
  	TRN(SET_VALUE_ACCENT_TEAL, "Teal"), TRN(SET_VALUE_ACCENT_LIGHT_BLUE, "Light blue"),
  	TRN(SET_VALUE_ACCENT_PURPLE, "Purple"), TRN(SET_VALUE_ACCENT_PINK, "Pink") };
  #endif
@@ -2707,7 +2846,7 @@ index d1f630b..7642b3e 100644
  static const int16_t v_tot[] = { 0, 30, 60, 120, 180, 300, 600 };
  static const tr_id_t n_tot[] = { TRN(VALUE_OFF, "Off"), TRX(VALUE_30_S, "30 s"), TRN(VALUE_1_MIN, "1 min"),
  	TRN(VALUE_2_MIN, "2 min"), TRN(VALUE_3_MIN, "3 min"), TRN(VALUE_5_MIN, "5 min"), TRN(VALUE_10_MIN, "10 min") };
-@@ -10053,12 +10389,20 @@ static const set_item_t s_display[] = {
+@@ -10053,12 +10413,20 @@ static const set_item_t s_display[] = {
  	NUMBER(TRN(SET_LABEL_BRIGHTNESS, "Brightness"), "backlight", UI_SET_BRIGHTNESS, 10, 100, 10, "%"),
  	LIST(TRN(SET_LABEL_BACKLIGHT_DIM_OFF, "Backlight Dim/Off"), "timeout", UI_SET_BACKLIGHT_S, v_backlight,
  		n_backlight),
@@ -2729,7 +2868,7 @@ index d1f630b..7642b3e 100644
  	TOGGLE(TRN(SET_LABEL_HINT_ROW, "Hint row"), "help", UI_SET_HINTS),
  #if CONFIG_DMR
  	TOGGLE(TRN(SET_LABEL_TG_NAME_FIRST, "Talkgroup name first"), "talk line label TG number Home",
-@@ -10071,7 +10415,7 @@ static const set_item_t s_display[] = {
+@@ -10071,7 +10439,7 @@ static const set_item_t s_display[] = {
  #endif
  	LIST(TRN(SET_LABEL_STATUS_LEDS, "Status LEDs"), "light amber blink scan", UI_SET_RADIO_LED_MODE, v_led_mode, n_led_mode),
  	TOGGLE(TRN(SET_LABEL_HOME_ZONE, "Zone name on Home"), "display current zone name", UI_SET_HOME_ZONE),
@@ -2738,7 +2877,7 @@ index d1f630b..7642b3e 100644
  	LIST(TRN(SET_LABEL_HOME_TEXT_COLOR, "Home text color"), "home foreground", UI_SET_HOME_TEXT_COLOR, v_accent, n_accent),
  #endif
  #if CONFIG_DUAL_WATCH
-@@ -10083,7 +10427,9 @@ static const set_item_t s_display[] = {
+@@ -10083,7 +10451,9 @@ static const set_item_t s_display[] = {
  #endif
  	// Last, so the rows above keep their places; its search words are "language" in other languages, for a user who
  	// can't read the English
@@ -2748,7 +2887,7 @@ index d1f630b..7642b3e 100644
  };
  #if CONFIG_DSTAR_TX_EQ
  static const int16_t v_dstar_tx_eq[] = { DSTAR_TX_EQ_NORMAL, DSTAR_TX_EQ_LOW_CUT, DSTAR_TX_EQ_BRIGHT,
-@@ -10159,8 +10505,12 @@ static const set_item_t s_talk[] = {
+@@ -10159,8 +10529,12 @@ static const set_item_t s_talk[] = {
  	TOGGLE(TRN(SET_LABEL_RDS_AF, "Follow station (AF)"), "RDS alternative frequency weak signal broadcast FM", UI_SET_RDS_AF),
  	LIST(TRN(SET_LABEL_RDS_PTY, "Program type"), "RDS PTY RBDS broadcast FM genre America", UI_SET_RDS_PTY, v_rds_pty, n_rds_pty),
  #endif
@@ -2762,7 +2901,7 @@ index d1f630b..7642b3e 100644
  #if CONFIG_DMR_PRIVACY && CONFIG_CHANNEL_EDIT
  	// The key of the channel or VFO in use, in its own editor (the channel's key rows, the VFO's key tile)
  	ACTION(TRN(SET_LABEL_CHANNEL_KEY, "This channel's key"), "encryption AES scrambler privacy", SA_CHANNEL_KEY),
-@@ -10345,6 +10695,23 @@ static const set_item_t s_advanced[] = {
+@@ -10345,6 +10719,23 @@ static const set_item_t s_advanced[] = {
  
  #define GROUP(nm, a)		{ nm, nm, a, sizeof a / sizeof a[0] }
  #define GROUP_T(nm, t, a)	{ nm, t, a, sizeof a / sizeof a[0] }
@@ -2786,7 +2925,7 @@ index d1f630b..7642b3e 100644
  static const set_group_t groups[] = {
  	GROUP(TRN(SET_ROW_SOUND, "Sound"), s_sound), GROUP(TRN(SET_ROW_DISPLAY, "Display"), s_display),
  	GROUP_T(TRN(SET_ROW_TALK_LISTEN, "Talk & listen"), TRN(SET_TITLE_TALK_LISTEN, "Talk & Listen"), s_talk),
-@@ -10357,6 +10724,7 @@ static const set_group_t groups[] = {
+@@ -10357,6 +10748,7 @@ static const set_group_t groups[] = {
  		GROUP(TRN(SET_ROW_ADVANCED, "Advanced"), s_advanced),
  	GROUP(TRN(TOOLS_ROW_ZONE_SCAN_SPEED, "Zone scan speed"), s_zone_scan),
  };
@@ -2794,7 +2933,7 @@ index d1f630b..7642b3e 100644
  #define GROUPS	(sizeof groups / sizeof groups[0])
  
  static void zone_scan_open(void)
-@@ -10398,6 +10766,11 @@ static bool set_hidden(const set_item_t *s)
+@@ -10398,6 +10790,11 @@ static bool set_hidden(const set_item_t *s)
  #if CONFIG_KEY_ASSIGN
  	if (s->type != ST_ACTION && s->id >= UI_SET_KEY_FIRST && s->id <= UI_SET_KEY_LAST) {
  		key_labels();
@@ -2806,7 +2945,7 @@ index d1f630b..7642b3e 100644
  		// a key this radio doesn't have (side keys, then the keys programmable on Home)
  		return (s->id - UI_SET_KEY_FIRST) / 2 >= board.side_key_count + board.home_key_count;
  	}
-@@ -10780,6 +11153,9 @@ static const char *set_why_not(const set_item_t *s)
+@@ -10780,6 +11177,9 @@ static const char *set_why_not(const set_item_t *s)
  	case UI_SET_VOX_TAIL_MS:
  		return feats() & UI_FEAT_VOX ? NULL : TR(WHY_VOX_NOT_ON_RADIO_YET, "VOX: not on this radio yet");
  	case UI_SET_MIC_GAIN:
@@ -2816,7 +2955,7 @@ index d1f630b..7642b3e 100644
  		if (!mic_gain_available())
  			return TR(WHY_MIC_GAIN_NOT_IN_BUILD, "Mic gain: not in this build");
  		return mic_agc_on() ? TR(SET_WHY_MIC_AGC_SETS_LEVEL, "Mic AGC sets the level") : NULL;
-@@ -10927,6 +11303,7 @@ static void group_select(uint16_t i, bool hold)
+@@ -10927,6 +11327,7 @@ static void group_select(uint16_t i, bool hold)
  		case SA_DIAG: ui_push(SCR_DIAG, 0); break;
  #endif
  		case SA_FIRMWARE: ui_push(SCR_ABOUT, 0); break;
@@ -2824,7 +2963,7 @@ index d1f630b..7642b3e 100644
  		case SA_CODEPLUG: ui_push(SCR_INFO, INFO_CODEPLUG); break;
  		case SA_MY_RADIO: ui_push(SCR_DMR_ID, 0); break;
  #if CONFIG_DSTAR && CONFIG_CHANNEL_EDIT
-@@ -12076,6 +12453,12 @@ const ui_scr_def_t *const ui_scr[SCR_COUNT] = {
+@@ -12076,6 +12477,12 @@ const ui_scr_def_t *const ui_scr[SCR_COUNT] = {
  	[SCR_ACTIONS] = &actions_screen, [SCR_CONTACTS] = &contacts_screen,
  	[SCR_MESSAGES] = &messages_screen, [SCR_MESSAGE] = &message_screen, [SCR_COMPOSE] = &compose_screen,
  	[SCR_MESSAGE_READ] = &message_read_screen,
@@ -2837,31 +2976,37 @@ index d1f630b..7642b3e 100644
  	[SCR_RECENT] = &recent_screen, [SCR_ZONES] = &channels_screen, [SCR_ZONE] = &zone_screen,
  	#if CONFIG_MONITOR_SCAN
  	[SCR_AUTO_SITE] = &auto_site_screen,
-@@ -12155,6 +12538,9 @@ const ui_scr_def_t *const ui_scr[SCR_COUNT] = {
+@@ -12155,6 +12562,13 @@ const ui_scr_def_t *const ui_scr[SCR_COUNT] = {
  #if CONFIG_MONITOR_SCAN
  	[SCR_MONITOR_SCAN] = &monitor_scan_screen,
  #endif
 +#if UI_SCOPE
 +	[SCR_SCOPE] = &ui_scope_screen,
 +#endif
++#if UI_CHAT
++	[SCR_CHATS] = &ui_chats_screen, [SCR_CHAT] = &ui_chat_screen, [SCR_CHAT_TO] = &ui_chat_to_screen,
++	[SCR_CHAT_QUICK] = &ui_chat_quick_screen, [SCR_CHAT_NEW] = &ui_chat_new_screen,
++#endif
  #if CONFIG_CW
  	[SCR_MORSE] = &morse_screen,
  	[SCR_AIS] = &ais_screen,
 diff --git a/core/ui/ui_nav.h b/core/ui/ui_nav.h
-index 60a6519..7a3ecc6 100644
+index 60a6519..17fbfcd 100644
 --- a/core/ui/ui_nav.h
 +++ b/core/ui/ui_nav.h
-@@ -15,6 +15,9 @@
+@@ -15,6 +15,11 @@
  #include "i18n.h"
  #include "config.h"	// the switches that shape the types below
  
 +// EasyDV: the bandscope, a TOOLS screen of the side menu on the monitor scan's receiver (MC_SCOPE)
 +#define UI_SCOPE	(CONFIG_SIDE_MENU && CONFIG_MONITOR_SCAN)
++// EasyDV: the messenger, a TOOLS screen of the side menu: chats by DMR text message and by APRS (ui_chat.c)
++#define UI_CHAT	(CONFIG_SIDE_MENU && CONFIG_DMR_SMS)
 +
  typedef enum {
  	SCR_HOME, SCR_QUICK, SCR_HUB, SCR_FIND, SCR_ACTIONS, SCR_CONTACTS, SCR_MESSAGES, SCR_MESSAGE, SCR_COMPOSE,
  	SCR_RECENT, SCR_ZONES, SCR_ZONE, SCR_TOOLS, SCR_SETTINGS, SCR_GROUP, SCR_PICKER, SCR_INFO, SCR_CONFIRM,
-@@ -54,6 +57,13 @@ typedef enum {
+@@ -54,6 +59,13 @@ typedef enum {
  #endif
  	SCR_SPLASH_PREVIEW,
  	SCR_DMR_DIAL,
@@ -2875,17 +3020,20 @@ index 60a6519..7a3ecc6 100644
  #if CONFIG_STARTUP_PIN
  	SCR_PIN,
  #endif
-@@ -66,6 +76,9 @@ typedef enum {
+@@ -66,6 +78,12 @@ typedef enum {
  #if CONFIG_MONITOR_SCAN
  	SCR_MONITOR_SCAN,
  #endif
 +#if UI_SCOPE
 +	SCR_SCOPE,		// EasyDV: the bandscope (ui_scope.c)
 +#endif
++#if UI_CHAT
++	SCR_CHATS, SCR_CHAT, SCR_CHAT_TO, SCR_CHAT_QUICK, SCR_CHAT_NEW,	// EasyDV: the messenger (ui_chat.c)
++#endif
  #if CONFIG_CW
  	SCR_MORSE,
  	SCR_AIS, SCR_AIS_SHIP,
-@@ -125,6 +138,13 @@ typedef struct {
+@@ -125,6 +143,13 @@ typedef struct {
  #if CONFIG_SATELLITE_TLE
  void ui_menus_satellite_text(char *target, uint8_t line, void (*done)(void));
  void ui_satellite_passes_tick(void);
@@ -2899,7 +3047,7 @@ index 60a6519..7a3ecc6 100644
  #endif
  
  // A filtered list's raw row and its label (NULL: empty); false stops the pass
-@@ -177,6 +197,9 @@ const radio_view_t *ui_view(void);
+@@ -177,6 +202,9 @@ const radio_view_t *ui_view(void);
  #if CONFIG_DSTAR
  extern const ui_scr_def_t ui_dstar_received_screen, ui_dstar_message_screen;
  #endif
@@ -2909,7 +3057,7 @@ index 60a6519..7a3ecc6 100644
  #if CONFIG_RSSI_GRAPH
  extern const ui_scr_def_t ui_rssi_graph_screen;
  void ui_rssi_reset(void);
-@@ -232,6 +255,7 @@ void ui_dual_ab_key(void);			// the A/B key: the other channel (a toast when the
+@@ -232,6 +260,7 @@ void ui_dual_ab_key(void);			// the A/B key: the other channel (a toast when the
  bool ui_dual_zone_step(int dir);		// the zone keys: the selected channel's zone (false: the watch is off)
  bool ui_dual_zone_home(void);			// the Home zone key: the selected channel to the first zone (same)
  void ui_dual_key(void);				// the Dual watch key: on (the last B, or the picker) / off
@@ -2917,7 +3065,7 @@ index 60a6519..7a3ecc6 100644
  bool ui_dual_home_key(const input_event_t *ev);	// Home's keys while it runs (true: used)
  bool ui_dual_tick(const radio_view_t *v, uint32_t now);	// true: redraw
  const radio_view_t *ui_dual_view(const radio_view_t *v);	// the view with the selected channel's settings
-@@ -274,7 +298,7 @@ void ui_open_dmr_dial(const char *digits);
+@@ -274,7 +303,7 @@ void ui_open_dmr_dial(const char *digits);
  const char *ui_find_query(void);
  
  // Recent (ui_app.c): newest first
@@ -2926,7 +3074,7 @@ index 60a6519..7a3ecc6 100644
  // Memory numbers are below any tunable frequency. Bit 31 separates VFO B from A.
  static inline uint32_t ui_recent_channel(const radio_view_t *v)
  {
-@@ -292,6 +316,10 @@ typedef struct {
+@@ -292,6 +321,10 @@ typedef struct {
  } ui_recent_t;
  uint8_t ui_recent_count(void);
  const ui_recent_t *ui_recent_get(uint8_t i);
@@ -3475,10 +3623,18 @@ index bcf8cfb..ce7580e 100644
  // Hotspot mode (hostlink in MMDVM mode): frequencies, color code, TX / RX, last call, how to leave
  void ui_draw_hotspot(const radio_view_t *v, const hotspot_view_t *h, const ui_state_t *s);
 diff --git a/core/ui/ui_svc.h b/core/ui/ui_svc.h
-index 162f0c3..6c6cdb3 100644
+index 162f0c3..a1756e6 100644
 --- a/core/ui/ui_svc.h
 +++ b/core/ui/ui_svc.h
-@@ -315,6 +315,22 @@ bool ui_svc_satellite_view(radio_satellite_view_t *view);
+@@ -256,6 +256,7 @@ void ui_svc_volume_hold(bool hold);
+ #define UI_MSG_TEXT_MAX	143
+ typedef struct {
+ 	uint32_t src;		// sender (or, for sent ones, recipient)
++	uint32_t dst;		// EasyDV: whom it was sent to (the talk group of a group message)
+ 	bool group;		// sent to a talkgroup
+ 	bool unread;
+ 	bool sent;		// one we sent
+@@ -315,6 +316,22 @@ bool ui_svc_satellite_view(radio_satellite_view_t *view);
  bool ui_svc_satellite_path(satellite_path_view_t *path);
  bool ui_svc_satellite_replace(uint8_t index, const satellite_tle_lines_t *lines);
  bool ui_svc_satellite_update_busy(void);
@@ -3501,7 +3657,7 @@ index 162f0c3..6c6cdb3 100644
  #endif
  // One satellite for the GPS screen's sky plot and signal bars
  enum { UI_GNSS_GPS, UI_GNSS_GLONASS, UI_GNSS_GALILEO, UI_GNSS_BEIDOU, UI_GNSS_QZSS, UI_GNSS_COUNT };
-@@ -527,6 +543,7 @@ typedef enum {
+@@ -527,6 +544,7 @@ typedef enum {
  	UI_SET_RDS_ALERTS,	// broadcast FM's traffic news and alarms, RADIO_RDS_* (Settings > Talk; radio_settings_t.rds_alerts)
  	UI_SET_RDS_AF,		// follow a weak station to another of its frequencies, 0 / 1 (radio_settings_t.rds_af)
  	UI_SET_RDS_PTY,		// the program types' names, RADIO_PTY_* (radio_settings_t.rds_pty)
@@ -3509,6 +3665,43 @@ index 162f0c3..6c6cdb3 100644
  	UI_SET_COUNT
  } ui_setting_t;
  
+diff --git a/core/ui/ui_svc_data.c b/core/ui/ui_svc_data.c
+index eb05ff5..2d285cf 100644
+--- a/core/ui/ui_svc_data.c
++++ b/core/ui/ui_svc_data.c
+@@ -12,6 +12,9 @@
+ #include "codeplug/codeplug.h"
+ #include "hal_time.h"
+ #include "fmt.h"
++#include "ui_nav.h"
++#include "ui_chat.h"
++#include "codeplug/dmr_iddb.h"
+ 
+ uint32_t ui_svc_feat_data(void)
+ {
+@@ -48,6 +51,7 @@ bool ui_svc_msg_get(uint16_t i, ui_msg_t *out)
+ 		return false;
+ 	memset(out, 0, sizeof *out);
+ 	out->src = m.src;
++	out->dst = m.dst;
+ 	out->group = m.group;
+ 	out->unread = m.unread;
+ 	out->age_ms = hal_millis() - m.receivedAt;
+@@ -74,6 +78,14 @@ bool ui_svc_msg_send(uint32_t dst, bool group, const char *text)
+ 	return sms_send(dst, group, text, !group, DMR_SMS_FORMAT_DEFAULT);
+ }
+ 
++#if UI_CHAT
++// EasyDV: the messenger's names (ui_chat.h)
++bool ui_svc_id_text(uint32_t id, char *out, size_t len) { return dmr_iddb_lookup(id, out, len); }
++// (weak: a host test that links this file without the database has no call sign index either)
++#pragma weak dmr_iddb_call_id
++uint32_t ui_svc_call_id(const char *call) { return dmr_iddb_call_id ? dmr_iddb_call_id(call) : 0; }
++#endif
++
+ static uint32_t check_sent_ms;
+ 
+ _Static_assert((int)UI_ARS_OFF == (int)DMR_ARS_STATE_OFF &&
 diff --git a/core/ui/ui_svc_storage.c b/core/ui/ui_svc_storage.c
 index b046ba8..8f7df7b 100644
 --- a/core/ui/ui_svc_storage.c
@@ -3885,7 +4078,7 @@ index d55f5ed..e519a8d 100644
  static bool gps_session_heard;
  
 diff --git a/tests/host/Makefile b/tests/host/Makefile
-index 74cb8a3..a1c3de5 100644
+index 74cb8a3..64ec51c 100644
 --- a/tests/host/Makefile
 +++ b/tests/host/Makefile
 @@ -883,7 +883,7 @@ i18nTestDefault: i18nTest.c $(I18N) $(LANG_H) $(wildcard $(CORE)/ui/*.h $(CORE)/
@@ -3893,7 +4086,7 @@ index 74cb8a3..a1c3de5 100644
  # docs/ux/screens/sheets/). Built without the __attribute__ override above so the weak service stubs
  # (ui_svc_stub.c) give way to the simulator's.
 -UIAPP   := $(UI) $(CORE)/ui/ui_app.c $(CORE)/ui/ui_menus.c $(CORE)/ui/ui_find.c $(CORE)/ui/ui_aprs.c $(CORE)/ui/ui_position.c $(CORE)/ui/ui_gps.c $(CORE)/ui/ui_satellite.c $(CORE)/ui/ui_rssi.c $(CORE)/ui/ui_dual.c $(CORE)/ui/ui_dstar.c $(CORE)/radio/tones.c \
-+UIAPP   := $(UI) $(CORE)/ui/ui_app.c $(CORE)/ui/ui_menus.c $(CORE)/ui/ui_find.c $(CORE)/ui/ui_aprs.c $(CORE)/ui/ui_position.c $(CORE)/ui/ui_gps.c $(CORE)/ui/ui_satellite.c $(CORE)/ui/ui_rssi.c $(CORE)/ui/ui_scope.c $(CORE)/ui/ui_dual.c $(CORE)/ui/ui_dstar.c $(CORE)/radio/tones.c \
++UIAPP   := $(UI) $(CORE)/ui/ui_app.c $(CORE)/ui/ui_menus.c $(CORE)/ui/ui_find.c $(CORE)/ui/ui_aprs.c $(CORE)/ui/ui_position.c $(CORE)/ui/ui_gps.c $(CORE)/ui/ui_satellite.c $(CORE)/ui/ui_rssi.c $(CORE)/ui/ui_scope.c $(CORE)/ui/ui_chat.c $(CORE)/ui/ui_dual.c $(CORE)/ui/ui_dstar.c $(CORE)/radio/tones.c \
             $(CORE)/codeplug/codeplug_talk.c $(CORE)/codeplug/zone_edit.c $(CORE)/codeplug/zone_shift.c $(CORE)/radio/radio_am.c \
             $(CORE)/radio/radio_bcast.c $(CORE)/radio/radio_rds.c sim/ui_sim.c sim/ui_png.c
  # The About page's data header, as the firmware build makes it (tools/gen_about.py; the STM32F4 list stands in)

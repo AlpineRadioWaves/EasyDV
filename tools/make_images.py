@@ -50,6 +50,8 @@ SHOTS = {
     "settings": "quick 0 wait:300",
     "tools": "wait:900 long:9 up wait:100",
     "bandscope": "wait:900 long:9 down ok wait:45000 down down down",
+    "messenger": "wait:900 msg:2320002,QRV_on_70cm_tonight?_Simplex_433.500 wait:500 ok wait:300 4 4 wait:1100 4 4 4 wait:1100 0 wait:1100 6 wait:1100 2 wait:1100 9 9 wait:1100 1 wait:1100 ok wait:300 msgsent:ok wait:300 aprsmsg:Q0ABC-7,Sure,_bring_the_yagi wait:500 quick wait:300 ctx wait:200 2 wait:200 ok wait:300 aprsack:ok wait:300",
+    "messenger-list": "wait:900 msg:2320002,QRV_on_70cm_tonight? wait:500 back wait:300 aprsmsg:Q0XYZ-7,Arrived_at_the_hut,_73 wait:300 back wait:300 msg:2320001,Thanks_for_the_QSO wait:300 ok wait:300 ctx wait:200 2 wait:200 ok wait:200 msgsent:sent wait:200 back wait:300",
     "vox": "long:back wait:900 menu+ menu+ wait:900 down down down down down down down ok wait:200",
     "talk-to": "long:ctx wait:300",
     "recent": "call:2320001,232,g call:9991234,91,g call:9995678,3100,g long:0 wait:200",

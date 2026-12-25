@@ -57,6 +57,7 @@ make -C "$tree" -j"$jobs" BOARD=dm36 "CROSS=$CROSS" "GITVERSION=easydv-$version"
 	CONFIG_DMR_IP_GATEWAY=n CONFIG_NET_PPP=n CONFIG_NET_TCP=n CONFIG_NET_KISS=n CONFIG_MDNS=n CONFIG_TFTP=n CONFIG_TFTP_IDDB=n \
 	CONFIG_DMR_CONTROL_STATION=n CONFIG_SNMP=n all stack-check
 mkdir -p dist
+python3 tools/check_flags.py "$tree/build/dm36/rfoundry_dm36.elf" "$CROSS"	# tools/check_flags.py
 cp "$tree/build/dm36/rfoundry_dm36.bin" "dist/easydv-dm36-$version.bin"
 (cd dist && sha256sum "easydv-dm36-$version.bin" > "SHA256SUMS.dm36")
 echo "dist/easydv-dm36-$version.bin: the application from 0x0300C000, without the AMBE codec"

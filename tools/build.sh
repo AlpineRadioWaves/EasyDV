@@ -76,6 +76,8 @@ set -- -C "$tree" BOARD=dm32 "CROSS=$CROSS" "GITVERSION=easydv-$version" GITDIRT
 	CONFIG_DMR_IP_GATEWAY=n CONFIG_NET_PPP=n CONFIG_NET_TCP=n CONFIG_NET_KISS=n CONFIG_MDNS=n CONFIG_TFTP=n CONFIG_TFTP_IDDB=n \
 	CONFIG_DMR_CONTROL_STATION=n CONFIG_SNMP=n
 make -j"$jobs" "$@" all stack-check
+# no compare flag used after a call (tools/check_flags.py: the compiler can do that)
+python3 tools/check_flags.py "$tree/build/dm32/rfoundry_dm32.elf" "$CROSS"
 mkdir -p dist
 cp "$tree/build/dm32/rfoundry_dm32.bin" "dist/easydv-dm32uv-$version.bin"
 (cd dist && sha256sum "easydv-dm32uv-$version.bin" > SHA256SUMS)

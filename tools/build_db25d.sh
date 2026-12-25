@@ -45,6 +45,7 @@ make -C "$tree" -j"$jobs" BOARD=db25d "CROSS=$CROSS" "GITVERSION=easydv-$version
 	CONFIG_DMR_IP_GATEWAY=n CONFIG_NET_PPP=n CONFIG_NET_TCP=n CONFIG_NET_KISS=n CONFIG_MDNS=n CONFIG_TFTP=n CONFIG_TFTP_IDDB=n \
 	CONFIG_DMR_CONTROL_STATION=n CONFIG_SNMP=n all stack-check
 mkdir -p dist
+python3 tools/check_flags.py "$tree/build/db25d/rfoundry_db25d.elf" "$CROSS"	# tools/check_flags.py
 cp "$tree/build/db25d/rfoundry_db25d_install.bin" "dist/easydv-db25d-$version.bin"
 (cd dist && sha256sum "easydv-db25d-$version.bin" > "SHA256SUMS.db25d")
 echo "dist/easydv-db25d-$version.bin: first stage and application, without the AMBE codec"

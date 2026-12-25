@@ -10384,7 +10384,7 @@ index 0000000..f4310ba
 +	{ "the mic in a menu: P6 down, P5 up, P7 enter, P5 / P6 the value", "menu+ wait:200 micp6 expect:shows=2/6 micp6 micp5 "
 +	  "expect:shows=2/6 micp7 wait:200 expect:shows=TS_1 micp6 wait:100 expect:shows=TS_2 micp5 wait:100 expect:shows=TS_1 "
 +	  "pttdown wait:100 expect:tx=0 expect:shows=2/6 pttup" },
-+	{ "the mic in TOOLS: P6 walks it, P7 opens", "wait:900 long:9 wait:200 expect:screen=tools micp6 micp6 micp6 micp6 micp7 "
++	{ "the mic in TOOLS: P6 walks it, P7 opens", "wait:900 long:9 wait:200 expect:screen=tools micp6 micp6 micp6 micp6 micp6 micp7 "
 +	  "wait:200 expect:screen=scan" },
 +	{ "the mic outside a menu: P5 is still P2", "wait:300 micp5 wait:200 expect:shows=1/6" },
 +	{ "the mic held in a menu: nothing", "menu+ wait:200 long:micp5 wait:200 expect:shows=1/6 expect:scanning=0 long:micp7 "

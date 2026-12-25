@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.14.3
+
+- The side menu's selection is back (0.14.2 drew no row selected on the radio, in SET and on every mode's page; the
+  simulator showed it right). The C-SKY compiler kept a compare's flag across calls that change it. The row's choice
+  is now held in a register, and tools/check_flags.py checks every image after it is built: no flag is used after a
+  call anywhere in the three radios' code.
+- MESSENGER in TOOLS, in place of the message list: a chat with each station or talk group, messages as bubbles,
+  sent by DMR (a text message to a DMR ID; a call sign typed is looked up in the ID database's call sign index) or by
+  APRS (a message to a call sign, with its ack). Ours are blue for DMR and green for APRS, received ones gray with an
+  edge of how they came; one check sent, two delivered, ... on the way, ! not delivered. A station heard by DMR and
+  APRS is one chat (Q0ABC and Q0ABC-7). The keys type as on a phone (held: the digit), OK sends, Back deletes,
+  # the quick texts, * DMR / APRS; * in the list starts a chat, # twice deletes one. The chats are kept in RAM (about
+  2 KB, the newest), not after power off.
+- A message arriving sounds NM in Morse (Settings > Sound > Message tone) and on Home shows who wrote it: OK reads it,
+  Back leaves it for later; in a menu a toast says so, and TOOLS counts the new ones.
+- Quick texts: up to 10 of 24 characters, from the codeplug editor's Radio tab ("The messenger's quick texts"); the
+  radio's own eight until set. Keys 1 to 0 put one in.
+- DB25-D PRO: the hand mic's keys type; hold * and # (short, they are down and up).
+
 ## 0.14.2
 
 - The Baofeng DM-36 is supported (no longer in testing). The web flasher still reads and saves both of its memories

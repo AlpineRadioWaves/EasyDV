@@ -3562,6 +3562,18 @@ static void theme_reload(void)
 #define SIDE_W	40
 #define BOX_X	43
 
+// After gfx_clear: the side menu's own colors first in the screen's 16 (gfx_reserve). Without it a busy frame (the
+// status bar's icons, the big frequency's shades) has used them all before a selected row asks for the dimmed accent
+// and the accent, which became the nearest gray: the selection vanished on the radio (0.14.2)
+static void reserve_colors(void)
+{
+	gfx_reserve(C_PN);
+	gfx_reserve(C_WH);
+	gfx_reserve(C_GR);
+	gfx_reserve(C_OR);
+	gfx_reserve(C_AM);
+}
+
 static int mid(int y, int h, const font_t *f) { return y + (h - f->h) / 2; }
 
 static void text_right(const font_t *f, int x1, int y, const char *s, color_t c)
@@ -4197,6 +4209,7 @@ static void held_draw(void)
 	const radio_view_t *v = ui_view();
 	int w = gfx_width(), n = (int)HELD_ROWS + key_rows() / 2;
 	gfx_clear(C_BK);
+	reserve_colors();
 	ui_side_strip(v, v->state, NULL, ui_layout.strip_h);
 	int y = ui_layout.strip_h + 3;
 	int rh = (ui_layout.hint_y - y - f->h - 2) / n;
@@ -4512,6 +4525,9 @@ static void draw_fields(const radio_view_t *v, int y, int y1)
 		top = sd.cur - fit + 1;
 	for (int i = top; i < n && i < top + fit; i++, y += rh) {
 		bool sel = i == sd.cur;
+		// In a register now: the C-SKY compiler (0.14.2) kept this compare's flag across the calls below and handed
+		// draw_row what a call left there, so no row was selected (tools/check_flags.py finds that in an image)
+		__asm__ volatile("" : "+r"(sel));
 		if (sd.keys) {
 			char l[16];
 			sbuf_t b;
@@ -4629,6 +4645,7 @@ void __attribute__((noinline)) ui_side_draw(const radio_view_t *v)
 	int h = gfx_height();
 	int top = ui_layout.small->h + 4, foot = ui_layout.tiny->h + 2, y1 = h - foot;
 	gfx_clear(C_BK);
+	reserve_colors();
 	if (sd.nav == NONE)
 		sd.nav = radio_nav(v);
 	int heard = y1 - ui_layout.tiny->h - ui_layout.medium->h - 3;	// the call sign is large (draw_heard)
@@ -4710,6 +4727,7 @@ void __attribute__((noinline)) ui_side_quick_draw(const radio_view_t *v)
 	int top = ui_layout.small->h + 4, foot = lf->h + 2, y1 = h - foot;
 	char name[24], value[12], t[24];
 	gfx_clear(C_BK);
+	reserve_colors();
 	ui_side_strip(v, v->state, NULL, top - 2);
 	gfx_text(lf, 4, mid(top, 20, lf), "QUICK", C_OR);
 	str_copy(t, sizeof t, v->vfo ? (v->vfo_index ? "VFO B" : "VFO A") : v->ch.name);

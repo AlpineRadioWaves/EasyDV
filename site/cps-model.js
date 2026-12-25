@@ -138,7 +138,7 @@ export const ME = { name: "", id: "", nx: "", p25: "", m17: "", ysf: "", l1: "",
 export const TONES = ["callEndTone", "totWarnTone", "batteryTone", "txDenyTone"];
 export const MIC_MODES = ["DMR", "DSTAR", "FM", "M17", "NXDN", "P25", "YSF"];
 const MIC_KEY = 0x7E05;
-export const RS = { gh: null, ph: null, callEndTone: null, totWarnTone: null, batteryTone: null, txDenyTone: null, mic: null, fm: null, air: null, theme: null };
+export const RS = { gh: null, ph: null, callEndTone: null, totWarnTone: null, batteryTone: null, txDenyTone: null, mic: null, fm: null, air: null, theme: null, quick: null };
 // EasyDV's CUSTOM theme (ui_side.h SIDE_THEME_KEY): the version (1), then eight RGB565 colors, little endian, in this
 // order. As eight "#rrggbb"; null: as the radio has them (white on black until set). SET > THEME > CUSTOM shows them
 export const THEME_ROLES = ["bg", "text", "panel", "gray", "accent", "soft", "red", "green"];
@@ -191,6 +191,22 @@ function stationsValue(kind, list, old) {
 		const n = ascii(x.name, s.name).toUpperCase();
 		for (let j = 0; j < n.length; j++) v[o + 2 + j] = n.charCodeAt(j);
 	});
+	return v;
+}
+// EasyDV's quick texts for the messenger (ui_chat.h SIDE_QUICK_KEY): the version (1), how many, 0, 0, then ten texts of 24
+// characters, 0 padded. As a list of strings; null: as the radio has them (its own eight until set)
+export const QUICK = { key: 0x7E08, max: 10, text: 24 };
+export const QUICK_OWN = ["QRV?", "73", "QRX 5 min", "On my way", "Call me", "Where are you?", "OK", "Thanks"];
+const QUICK_LEN = 4 + QUICK.max * QUICK.text;
+function quickOf(bytes) {
+	const v = bytes ? getValue(decodeArea(bytes).entries, QUICK.key) : null;
+	if (!v || v.length < QUICK_LEN || v[0] !== 1 || v[1] > QUICK.max) return null;
+	return Array.from({ length: v[1] }, (_, i) => String.fromCharCode(...v.subarray(4 + i * QUICK.text, 4 + (i + 1) * QUICK.text)).replace(/\0+$/, "").trimEnd()).filter(Boolean);
+}
+function quickValue(list) {
+	const v = new Uint8Array(QUICK_LEN), rows = list.map(x => ascii(x, QUICK.text).trim()).filter(Boolean).slice(0, QUICK.max);
+	v[0] = 1; v[1] = rows.length;
+	rows.forEach((t, i) => { for (let j = 0; j < t.length; j++) v[4 + i * QUICK.text + j] = t.charCodeAt(j); });
 	return v;
 }
 export const stationOk = (kind, f) => Number.isFinite(f) && f >= STATIONS[kind].lo && f <= STATIONS[kind].hi;
@@ -266,7 +282,7 @@ export function toState(m) {
 	const g = m.general, s = m.modeSettings, num = v => v ? String(v) : "";
 	st.me = { name: g.radioName, id: num(g.dmrId), nx: num(s[4].unitId), p25: num(s[2].unitId), m17: s[7].src, ysf: s[6].src, l1: g.bootLine1, l2: g.bootLine2 };
 	st.rs = { gh: g.groupHang ?? null, ph: g.privateHang ?? null, mic: micOf(m.base?.bytes),
-		fm: stationsOf(m.base?.bytes, "fm"), air: stationsOf(m.base?.bytes, "air"), theme: themeOf(m.base?.bytes) };
+		fm: stationsOf(m.base?.bytes, "fm"), air: stationsOf(m.base?.bytes, "air"), theme: themeOf(m.base?.bytes), quick: quickOf(m.base?.bytes) };
 	for (const k of TONES) st.rs[k] = typeof g[k] === "boolean" ? g[k] : null;
 	return st;
 }
@@ -329,10 +345,10 @@ export function unite(st) {
 }
 
 export class CodeplugError extends Error {}
-const OWN = [[0x7E01, 123], [0x7E02, 123], [0x7E03, 204], [0x7E04, 244], [0x7E05, 8], [0x7E06, 162], [THEME_KEY, THEME_LEN]];
+const OWN = [[0x7E01, 123], [0x7E02, 123], [0x7E03, 204], [0x7E04, 244], [0x7E05, 8], [0x7E06, 162], [THEME_KEY, THEME_LEN], [QUICK.key, QUICK_LEN]];
 const OWN_NAME = { 0x7E01: () => tr("VFO-Werte", "the VFOs' values"), 0x7E02: () => tr("VFO-B-Werte", "VFO B's values"), 0x7E03: () => tr("UKW-Radiosender", "the FM radio stations"),
 	0x7E04: () => tr("Flugfunk-Stationen", "the air band stations"), 0x7E05: () => tr("Mic-Gain je Betriebsart", "each mode's mic gain"), 0x7E06: () => tr("Lautstärke je Station", "each station's volume"),
-	[THEME_KEY]: () => tr("Farben des Themes CUSTOM", "the CUSTOM theme's colors") };	// EasyDV: the side menu's VFOs, the FM and the air band stations, the modes' mic gains, the stations' volumes
+	[THEME_KEY]: () => tr("Farben des Themes CUSTOM", "the CUSTOM theme's colors"), [QUICK.key]: () => tr("Kurztexte des Messengers", "the messenger's quick texts") };	// EasyDV: the side menu's VFOs, the FM and the air band stations, the modes' mic gains, the stations' volumes
 
 export function apply(st, image) {
 	const m = decode(image);
@@ -414,7 +430,7 @@ export function apply(st, image) {
 	let free = use.max - use.used;
 	const left = [];
 	for (const [k, size] of OWN) {
-		if (getValue(area, k) || (k === MIC_KEY && rs.mic) || (k === THEME_KEY && rs.theme) || (k === STATIONS.fm.key && rs.fm) || (k === STATIONS.air.key && rs.air)) continue;
+		if (getValue(area, k) || (k === MIC_KEY && rs.mic) || (k === THEME_KEY && rs.theme) || (k === STATIONS.fm.key && rs.fm) || (k === STATIONS.air.key && rs.air) || (k === QUICK.key && rs.quick)) continue;
 		if (free >= size + 4) free -= size + 4;
 		else left.push(OWN_NAME[k]());
 	}
@@ -446,6 +462,16 @@ export function apply(st, image) {
 				putArea(out.bytes, setValue(decodeArea(out.bytes).entries, THEME_KEY, want));
 			} catch {
 				left.push(OWN_NAME[THEME_KEY]());
+			}
+		}
+	}
+	if (Array.isArray(rs.quick)) {	// EasyDV's own key: the messenger reads it when its quick texts open
+		const old = getValue(decodeArea(out.bytes).entries, QUICK.key), want = quickValue(rs.quick);
+		if (!old || old.length !== want.length || old.some((x, i) => x !== want[i])) {
+			try {
+				putArea(out.bytes, setValue(decodeArea(out.bytes).entries, QUICK.key, want));
+			} catch {
+				left.push(OWN_NAME[QUICK.key]());
 			}
 		}
 	}
@@ -528,6 +554,7 @@ export function sanitize(j) {
 	st.rs = { ...RS, gh: hang(j.rs?.gh), ph: hang(j.rs?.ph) };
 	for (const k of TONES) st.rs[k] = typeof j.rs?.[k] === "boolean" ? j.rs[k] : null;
 	if (themeOk(j.rs?.theme)) st.rs.theme = j.rs.theme.map(c => c.toLowerCase());
+	if (Array.isArray(j.rs?.quick)) st.rs.quick = j.rs.quick.filter(x => typeof x === "string").map(x => ascii(x, QUICK.text).trim()).filter(Boolean).slice(0, QUICK.max);
 	if (Array.isArray(j.rs?.mic) && j.rs.mic.length === 7 && j.rs.mic.every(x => Number.isInteger(x) && x >= 1 && x <= 9)) st.rs.mic = [...j.rs.mic];
 	for (const kind of ["fm", "air"]) if (Array.isArray(j.rs?.[kind]))
 		st.rs[kind] = j.rs[kind].filter(x => stationOk(kind, +x?.f)).slice(0, STATIONS[kind].max)

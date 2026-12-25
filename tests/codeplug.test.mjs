@@ -52,6 +52,19 @@ assert.ok(keys(img));
 	assert.deepEqual(apply(toState(decode(out)), out).bytes, out.bytes);
 }
 
+// EasyDV: the messenger's quick texts (0x7E08): version, count, then 24 characters each; read back, stable, and through the store
+{
+	const t = toState(decode(img));
+	assert.equal(t.rs.quick, null);
+	t.rs.quick = ["QRV?", "73 de OE4JHW", "A text that is far too long for the radio"];
+	const out = apply(t, img), v = getValue(decodeArea(out.bytes).entries, 0x7E08);
+	assert.equal(v.length, 244);
+	assert.deepEqual([...v.subarray(0, 8)], [1, 3, 0, 0, 0x51, 0x52, 0x56, 0x3F]);
+	assert.deepEqual(toState(decode(out)).rs.quick, ["QRV?", "73 de OE4JHW", "A text that is far too l"]);
+	assert.deepEqual(apply(toState(decode(out)), out).bytes, out.bytes);
+	assert.deepEqual(sanitize(JSON.parse(JSON.stringify(toState(decode(out))))).rs.quick, ["QRV?", "73 de OE4JHW", "A text that is far too l"]);
+}
+
 // nothing edited: nothing changes, also after the browser's store
 st = toState(decode(img));
 assert.deepEqual(apply(st, img).bytes, img.bytes);

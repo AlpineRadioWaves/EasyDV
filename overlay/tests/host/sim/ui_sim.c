@@ -42,6 +42,7 @@
 //   rx:<src>,<dst>,g|p[,name]   a DMR call starts (g = group, p = private to us); rxend ends it
 //   call:<src>,<dst>,g|p        a 2 s call, then 1 s of quiet
 //   msg:<src>,<text>    a text message arrives (_ = space); alert:<src>; emergency:<src>; privcall:<src>
+//   aprsmsg:<from>,<text> an APRS message arrives; aprsack:ok|no our APRS message acked or not; msgsent:ok|sent|fail
 //                       (each also <src>,<name>: the station's name, _ = space, for one not in the contacts)
 //   zoneoffer:<src>[,c] another radio offers its zone "Club net" (,c: one channel); the import and sends always work
 //   zoneexpire          the offer is gone (not opened in time)
@@ -99,6 +100,7 @@ static void sim_theme_put(unsigned i, uint8_t b);
 #include "hotspot/hotspot.h"
 #include "stubentry/stub_entry.h"
 #include "ui/ui_svc_aprs.h"
+#include "ui/ui_chat.h"
 #include "ui/ui_svc_dstar.h"
 #if CONFIG_DSTAR_TX_EQ
 #include "dstar/tx_eq.h"
@@ -553,6 +555,8 @@ static struct {
 	bool message;		// "aprs:message": an unread APRS message
 	bool message_read;
 	uint32_t message_ms;
+	char msg_from[12], msg_text[68];	// EasyDV: aprsmsg:
+	bool msg_pending, msg_acked;		// our message waiting for its ack (aprsack:)
 	bool evicted;
 	bool no_speed, no_course, zero_motion, no_station_pos, same_age, empty_text, long_text;
 	bool reordered;		// a packet moves the second station to the front
@@ -590,6 +594,8 @@ bool ui_svc_aprs_view(aprs_view_t *v)
 	v->rf_sent = aprs_sim.sent;
 	v->stations = 2;
 	v->messages = aprs_sim.message ? 1 : 0;
+	v->msg_pending = aprs_sim.msg_pending;
+	v->msg_acked = aprs_sim.msg_acked;
 	v->unread = aprs_sim.message && !aprs_sim.message_read ? 1 : 0;
 	return true;
 }
@@ -655,8 +661,8 @@ bool ui_svc_aprs_msg(uint8_t i, aprs_msg_t *out, bool read)
 	if (i != 0 || !aprs_sim.message)
 		return false;
 	memset(out, 0, sizeof *out);
-	strcpy(out->from, "Q4WAB-9");
-	strcpy(out->text, "Hello APRS");
+	strcpy(out->from, aprs_sim.msg_from[0] ? aprs_sim.msg_from : "Q4WAB-9");
+	strcpy(out->text, aprs_sim.msg_text[0] ? aprs_sim.msg_text : "Hello APRS");
 	out->ms = aprs_sim.message_ms;
 	out->read = aprs_sim.message_read;
 	if (read)
@@ -3195,6 +3201,8 @@ bool ui_svc_aprs_send_message(const char *to, const char *text, uint8_t flags)
 	strncpy(sim_rec.last_aprs_to, to, sizeof(sim_rec.last_aprs_to) - 1);
 	strncpy(sim_rec.last_text, text, sizeof(sim_rec.last_text) - 1);
 	sim_rec.last_aprs_flags = flags;
+	aprs_sim.msg_pending = true;
+	aprs_sim.msg_acked = false;
 	return true;
 }
 bool ui_svc_radio_check(uint32_t id) { sim_rec.radio_checks++; check_id = id; check_due = now_ms + 800; return true; }
@@ -3393,6 +3401,28 @@ uint8_t ui_svc_crash_tx_state(void)
 		}
 	}
 	return crash_sim.tx;
+}
+
+// EasyDV: the messenger's ID database (ui_chat.h): three stations
+static const struct { uint32_t id; const char *text; } sim_ids[] = {
+	{ 2320001, "Q0AAA Joe Vienna" }, { 2320002, "Q0ABC Max Linz" }, { 2320003, "Q0XYZ Lisa Graz" },
+};
+bool ui_svc_id_text(uint32_t id, char *out, size_t len)
+{
+	for (unsigned i = 0; i < sizeof sim_ids / sizeof sim_ids[0]; i++)
+		if (sim_ids[i].id == id) {
+			snprintf(out, len, "%s", sim_ids[i].text);
+			return true;
+		}
+	return false;
+}
+uint32_t ui_svc_call_id(const char *call)
+{
+	size_t n = strlen(call);
+	for (unsigned i = 0; i < sizeof sim_ids / sizeof sim_ids[0]; i++)
+		if (strncmp(sim_ids[i].text, call, n) == 0 && sim_ids[i].text[n] == ' ')
+			return sim_ids[i].id;
+	return 0;
 }
 
 static void add_message(uint32_t src, const char *text)
@@ -3649,6 +3679,9 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
 #endif
 	board.netif = &sim_netif;
 	aprs_sim_reset();
+#if UI_CHAT
+	ui_chat_reset();
+#endif
 #if CONFIG_DMR_TRUNK
 	t3_tagged = false;
 	memset(&view.t3, 0, sizeof view.t3);
@@ -4997,6 +5030,40 @@ static bool run_token(char *t, char *err, size_t len)
 	}
 	if (strcmp(t, "rxend") == 0) {
 		rx_end();
+		advance(200);
+		return true;
+	}
+	if (strcmp(t, "aprsmsg") == 0 && arg != NULL) {	// EasyDV: an APRS message arrives: aprsmsg:FROM,TEXT (_ = space)
+		char from[12], text[68];
+		if (sscanf(arg, "%11[^,],%67[^\n]", from, text) != 2) {
+			snprintf(err, len, "bad aprsmsg");
+			return false;
+		}
+		for (char *p = text; *p; p++)
+			if (*p == '_')
+				*p = ' ';
+		strcpy(aprs_sim.msg_from, from);
+		strcpy(aprs_sim.msg_text, text);
+		aprs_sim.message = true;
+		aprs_sim.message_read = false;
+		aprs_sim.message_ms = now_ms + 1u;
+		advance(200);
+		return true;
+	}
+	if (strcmp(t, "aprsack") == 0 && arg != NULL) {	// EasyDV: our APRS message: aprsack:ok / aprsack:no
+		aprs_sim.msg_pending = false;
+		aprs_sim.msg_acked = strcmp(arg, "ok") == 0;
+		advance(200);
+		return true;
+	}
+	if (strcmp(t, "msgsent") == 0 && arg != NULL) {	// EasyDV: our DMR message: msgsent:ok (delivered), sent, fail
+		ui_event_t ev;
+		memset(&ev, 0, sizeof ev);
+		ev.kind = UI_EV_MESSAGE_SENT;
+		ev.ok = strcmp(arg, "fail") != 0;
+		ev.index = strcmp(arg, "sent") == 0 ? 1 : 0;
+		ev.id = sim_rec.tx_id;
+		ui_notify(&ev);
 		advance(200);
 		return true;
 	}

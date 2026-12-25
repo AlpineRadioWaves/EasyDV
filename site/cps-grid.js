@@ -1,7 +1,7 @@
 // EasyDV site, codeplug editor: the spreadsheet, its context menu and small helpers
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 OE4JHW; from the DM-32UV WaveX Codeplug Editor
-import { tr as say, clamp, clone, ascii } from "./cps-model.js?v=9";
+import { tr as say, clamp, clone, ascii } from "./cps-model.js?v=10";
 
 export const $ = (s, r = document) => r.querySelector(s);
 export const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));

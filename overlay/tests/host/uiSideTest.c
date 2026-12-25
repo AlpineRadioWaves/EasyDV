@@ -146,6 +146,36 @@ static const struct { const char *name, *script; } flows[] = {
 		{ "TOOLS > BANDSCOPE: the sweep, the cursor, OK goes there in the VFO", "wait:900 long:9 down ok wait:300 "
 	  "expect:screen=bandscope wait:2500 down down ok wait:600 expect:screen=home expect:vfo=1 expect:freq=453675000 "
 	  "expect:mode=dmr" },
+	{ "MESSENGER: a DMR message on Home sounds NM and says who wrote it; OK reads it, a reply goes to its ID",
+	  "wait:900 msg:2320002,QRV_tonight? wait:300 expect:beep=2 expect:screen=new_message expect:shows=Q0ABC "
+	  "expect:shows=QRV_tonight? ok wait:200 expect:screen=chat expect:shows=Q0ABC_MAX expect:shows=DMR "
+	  "4 4 wait:1100 4 4 4 wait:1100 expect:shows=Hi ok wait:200 expect:sent=1 expect:text=Hi expect:txid=2320002 "
+	  "msgsent:ok wait:200 back wait:200 expect:screen=messenger expect:shows=YOU:_Hi back" },
+	{ "MESSENGER: not delivered says so; Back deletes what is typed, then leaves",
+	  "wait:900 msg:2320001,Hello wait:300 ok wait:200 2 2 2 wait:1100 ok wait:200 msgsent:fail wait:100 "
+	  "expect:toast=NOT_DELIVERED 6 wait:1100 back wait:100 expect:screen=chat back wait:200 expect:screen=messenger" },
+	{ "MESSENGER: an APRS message: the chat goes by APRS to the call sign heard; # the quick texts",
+	  "wait:900 aprsmsg:Q0XYZ-7,Arrived_at_the_hut wait:300 expect:screen=new_message expect:shows=APRS ok wait:200 "
+	  "expect:shows=Q0XYZ-7_LISA expect:shows=APRS ctx wait:200 expect:screen=quick_texts expect:shows=Where_are_you? "
+	  "2 wait:200 expect:screen=chat expect:shows=73 ok wait:200 expect:aprs_to=Q0XYZ-7 expect:text=73 aprsack:ok "
+	  "wait:300 expect:hides=73_..." },
+	{ "MESSENGER: * changes DMR / APRS; the same station by both is one chat",
+	  "wait:900 msg:2320002,By_DMR wait:300 back wait:200 aprsmsg:Q0ABC-7,By_APRS wait:300 ok wait:200 "
+	  "expect:shows=By_DMR expect:shows=By_APRS expect:shows=APRS quick wait:200 expect:toast=SENDS_BY_DMR "
+	  "6 wait:1100 ok wait:200 expect:txid=2320002 expect:text=M back wait:200 expect:hides=Q0ABC-7 "
+	  "expect:shows=Q0ABC" },
+	{ "MESSENGER > *: a call sign in the ID database by DMR, one not there by APRS",
+	  "wait:900 long:9 5 wait:300 expect:screen=messenger expect:shows=NO_MESSAGES_YET quick wait:200 "
+	  "expect:screen=chat_to 7 7 wait:1100 long:0 wait:100 2 wait:1100 2 2 wait:1100 2 2 2 wait:1100 ok wait:200 "
+	  "expect:screen=chat expect:shows=Q0ABC_MAX 1 1 1 1 wait:1100 ok wait:200 expect:txid=2320002 "
+	  "back wait:200 expect:screen=messenger quick wait:200 7 7 wait:1100 long:0 wait:100 9 9 wait:1100 ok wait:200 "
+	  "expect:toast=NOT_IN_THE_ID expect:screen=chat_to quick wait:100 expect:shows=A_CALL_SIGN,_WITH_ITS ok wait:200 "
+	  "expect:screen=chat expect:shows=APRS ctx 1 ok wait:200 expect:aprs_to=Q0X" },
+	{ "MESSENGER: # twice deletes a chat", "wait:900 msg:2320001,One wait:300 back wait:200 msg:2320003,Two wait:300 "
+	  "back wait:200 long:9 5 wait:300 expect:shows=Q0XYZ expect:shows=Q0AAA ctx wait:100 expect:shows=AGAIN_DELETES "
+	  "ctx wait:200 expect:hides=Q0XYZ expect:shows=Q0AAA" },
+	{ "MESSENGER: a message in a menu is a toast, the list counts it", "wait:900 long:9 wait:200 msg:2320003,Hi wait:300 "
+	  "expect:screen=tools expect:toast=MESSAGE:_Q0XYZ expect:shows=1_NEW 5 wait:300 expect:shows=1_NEW" },
 	{ "BANDSCOPE: Back leaves the radio as it was", "wait:900 long:9 down ok wait:1500 back wait:300 expect:screen=tools "
 	  "expect:vfo=0 expect:freq=453625000 back" },
 	{ "BANDSCOPE: 3 wider, 1 narrower, around the cursor's frequency (on the new step)", "wait:900 long:9 down ok wait:300 3 wait:200 "
