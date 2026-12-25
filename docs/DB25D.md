@@ -26,28 +26,34 @@ RadioFoundry's `stub/`.
 
 ## Home and the menu
 
-- **P1 / P2** turn the menu: AUTO, DMR, DSTAR, FM, M17, NXDN, P25, YSF, then CHANNELS, ZONES and SETUP. It shows large over
-  Home and goes again after about a second; the radio changes to the mode chosen.
-- **Knob, turning:** the next channel or frequency. While a digital station is heard: its volume (below).
-- **Knob, pressing:** the zones. Turn to one, press to go there; B/E leaves them as they were.
-- **P3** goes through the values of the mode, each on a page of its own (shift, timeslot, talkgroup, color code, tones,
-  NAC, RAN, DG-ID, ...). Turn the knob to change one, or type it on the hand mic. On a value's page the knob's press is
-  the next value too. B/E goes back to Home.
+The same in every menu: **turn the knob** to walk, **press the knob** to open or take, **B/E** to go back.
+
+- **P1** turns the menu: AUTO, DMR, DSTAR, FM, M17, NXDN, P25, YSF, then CHANNELS and ZONES. The knob turns it too. Take
+  the mode with the knob's press or P1 held, or wait 3 s: the bar at the bottom shows the time left. B/E leaves the
+  menu and nothing changes.
+- **P2** opens the settings of the mode in use as a list (shift, timeslot, talkgroup, color code, tones, NAC, RAN,
+  DG-ID, ...). Turn the knob to one, press to open it, turn to change it, press again to take it. You can also type
+  a value on the hand mic. The last row is **SAVE CHANNEL**. P2 again or B/E goes back to Home. In AUTO, P2 opens
+  AUTO's menu.
+- **P3:** TOOLS. **P3 held:** SETUP (call sign, IDs, light, mic gain, station volume, ...); held again: Home.
+- **Knob, turning:** on Home the next channel or frequency. While a digital station is heard: its volume (below).
+- **Knob, held:** the zones, from anywhere. Turn to one, press to go there; B/E leaves them as they were.
 - **Typing:** the hand mic's digits. `4 3 8 9 5` and OK is 438.950 MHz.
 - **A dark display:** while the display is off or dimmed, a key only wakes it. The next key does what it does. PTT
   always transmits.
 
-![A value](images/db25d/value.png) ![The zones](images/db25d/zones.png) ![SETUP](images/db25d/setup.png)
+![The mode's settings](images/db25d/modeset.png) ![A value](images/db25d/value.png) ![The zones](images/db25d/zones.png) ![TOOLS](images/db25d/tools.png) ![SETUP](images/db25d/setup.png)
 
 ## Keys
 
 | Front | press | hold |
 |---|---|---|
-| P1 / P2 | previous / next mode | monitor / scan |
-| P3 | next value | next zone |
+| P1 | the menu: next mode, CHANNELS, ZONES | monitor; in the menu: take the mode |
+| P2 | the mode's settings | scan |
+| P3 | TOOLS | SETUP |
 | TONE | QUICK (quick settings) | talkgroup (DMR), reverse (FM), sign of the shift |
-| Knob, turn | channel or frequency; a station heard: its volume; PTT held: the mic gain | |
-| Knob, press | Home: the zones; a value's page: next value | save the channel |
+| Knob, turn | channel or frequency; in a list the next row; a value open: change it; a station heard: its volume; PTT held: the mic gain | |
+| Knob, press | open or take (a row, a value, the menu's mode) | the zones |
 | B/E | back | VFO / MEMORY |
 | VOL | volume, then turn the knob | FM: squelch · NXDN: 4800 / 9600 · YSF: V/D-1, DN, VW · D-STAR: URCALL to CQCQCQ |
 
@@ -56,7 +62,7 @@ RadioFoundry's `stub/`.
 | 0–9 | type a value | 0 RECENT, 5 the held keys, 6 S meter, 7 power, 8 A / B |
 | `*` / `#` | next / previous value | QUICK / as TONE held |
 | P4 / P5 | OK / back | save / VFO-MEMORY |
-| P6 / P7 | previous / next mode | monitor / scan |
+| P6 / P7 | as P1 / P2 | as P1 / P2 held |
 
 ## VOL held
 
@@ -68,24 +74,24 @@ RadioFoundry's `stub/`.
 | D-STAR | URCALL back to CQCQCQ |
 | DMR, M17, P25, AUTO | NOT IN USE |
 
-On a stored channel the radio takes the channel into the VFO for the change, as with P3; the stored channel stays as it
+On a stored channel the radio takes the channel into the VFO for the change, as with P2; the stored channel stays as it
 is.
 
 ![The squelch](images/db25d/squelch.png)
 
 ## AUTO: the mode found by itself
 
-AUTO is the menu's first row. On one frequency it tries the digital modes in turn (DMR, D-STAR, M17, NXDN 4800 and
+AUTO is in the menu (P1) after ZONES. On one frequency it tries the digital modes in turn (DMR, D-STAR, M17, NXDN 4800 and
 9600, P25, YSF) and goes to the one it hears. FM is not part of it.
 
 - **Home in AUTO:** the frequency, then what AUTO does: `LISTEN - SWITCH` (or `- CONFIRM`), the mode it tries now and the
   signal. A mode heard shows green.
 - **Heard for 1.5 s:** AUTO goes to that mode, on the same frequency and shift with the code it heard (DMR color code and timeslot, P25 NAC, NXDN RAN, YSF DG-ID, M17 CAN). Beside the mode a framed `AUTO` says that AUTO is still at work: once it is quiet there for the HANG TIME, it
   listens for every mode again. A repeater keyed up for a moment is not followed.
-- **Knob, pressing, in AUTO:** its menu. AUTO SWITCH goes there at once, CONFIRM FIRST asks (`P25 HEARD`: switch or stay
+- **P2 in AUTO:** its menu. AUTO SWITCH goes there at once, CONFIRM FIRST asks (`P25 HEARD`: switch or stay
   in AUTO, the question goes after 30 s). HANG TIME: 10, 30 or 60 s, or STAY (it stays in the mode it went to).
 - **A frequency:** type it on the hand mic in AUTO, or turn the knob.
-- **P1 / P2** leave AUTO to any mode as usual.
+- **P1** leaves AUTO to any mode as usual.
 
 ![AUTO listening](images/db25d/auto.png) ![A mode heard](images/db25d/autoheard.png) ![Gone there](images/db25d/autowent.png) ![AUTO's menu](images/db25d/automenu.png) ![Confirm first](images/db25d/autoask.png)
 
@@ -123,8 +129,8 @@ sh tools/build_db25d.sh test
 
 What the patch holds:
 
-- Home for the 160x128 panel (`core/ui/ui_side_small.inc`): the menu as a wheel, a page for each value, a screen for a
-  digital call, the zones on the knob's press, the squelch on VOL held; the keys of the front and the hand mic
+- Home for the 160x128 panel (`core/ui/ui_side_small.inc`): the menu as a wheel that waits 3 s (P1), the mode's settings
+  as a list (P2), TOOLS and SETUP on P3, a screen for a digital call, the zones on the knob held, the squelch on VOL held; the keys of the front and the hand mic
   (`boards/db25d/board.c`), no key lock (`board.no_key_lock`)
 - From the current RadioFoundry: the NAND store for 1 or 2 Gbit chips and the ID database's 16 MB range, PTT only from
   an idle high line, the squelch from the calibration page, the DMR receive level, the power levels, the RF pins' mux,
