@@ -1,6 +1,6 @@
 # EasyDV for the Radioddity DB25-D PRO
 
-EasyDV 0.14.1 for the DB25-D PRO: DMR, D-STAR, FM, M17, NXDN, P25 and YSF without programming, laid out for the radio's
+EasyDV 0.14.2 for the DB25-D PRO: DMR, D-STAR, FM, M17, NXDN, P25 and YSF without programming, laid out for the radio's
 160 × 128 screen and worked with the knob. AUTO finds the digital mode on a frequency by itself. The firmware is
 the DM-32UV's EasyDV, with the same version number, built with `patches/db25d.patch`. Some of the DM-32UV's
 features are not on this radio (VOX, satellites, the FM radio and air band).
@@ -21,7 +21,7 @@ features are not on this radio (VOX, satellites, the FM radio and air band).
 3. Enter your call sign and DMR ID in SETUP.
 
 Later versions always come through **Update**. A file of your own (an older EasyDV): **Firmware from a file**.
-Without the web flasher: `stubtool.py PORT --rfoundry-enter --board db25d --write-app easydv-db25d-0.14.1.bin` from
+Without the web flasher: `stubtool.py PORT --rfoundry-enter --board db25d --write-app easydv-db25d-0.14.2.bin` from
 RadioFoundry's `stub/`.
 
 ## Home and the menu
@@ -66,6 +66,9 @@ The same in every menu: **turn the knob** to walk, **press the knob** to open or
 | P4 / P5 / P6 | as P1 / P2 / P3 | as P1 / P2 / P3 held |
 | P7 | the volume: P4 louder, P5 quieter | scan |
 | PTT | in a menu: back (no transmission there) | |
+
+In a menu (P1, P2, P3, SETUP, quick settings, a value) the mic's P5 and P6 are up and down, like turning the knob, and
+P7 is enter, like pressing it. P4 stays P1, PTT stays back. Held, P5 to P7 do nothing in a menu.
 
 ## VOL held
 

@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.14.2
+
+- The Baofeng DM-36 is supported (no longer in testing). The web flasher still reads and saves both of its memories
+  before the first install.
+- Names for D-STAR, M17 and YSF: the radio finds the call sign heard in the ID database and shows the first name
+  beside it, as in DMR. The call sign is looked up as sent (D-STAR's too: nothing is taken off). The site's DMR/NXDN
+  IDs tab now writes a call sign index with the database (about 6 bytes an entry: the room shown is about a third
+  less); write the database once more for the names.
+- Who is heard, on every mode: the call sign large, the name beside it. The talk group of a DMR, NXDN or P25 call is
+  no longer on that line: the TALKGROUP row shows it in green while the call is heard.
+- BANDSCOPE in TOOLS (DM-32UV, DM-36): 64 steps around the frequency in use, as bars and a waterfall. The knob (or
+  up / down) moves the cursor, past an edge the range moves along; 1 / 3 make the steps narrower / wider (12.5, 25, 50,
+  100 kHz: 0.8 to 6.4 MHz across); OK goes to the cursor's frequency in the mode in use (the VFO); Back leaves the
+  radio as it was. The receiver sweeps one step at a time (about 30 ms each): a sweep takes about 2 s, and the
+  speaker is off while it sweeps.
+- DB25-D PRO, the hand mic in a menu: P5 and P6 are up and down (like turning the knob), P7 is enter (like pressing
+  it). P4 stays P1, PTT stays back. Outside a menu they do what they did.
+
 ## 0.14.1
 
 - File names: easydv-<radio>-<version>.bin for every radio (easydv-dm32uv-0.14.1.bin, easydv-dm36-0.14.1.bin,

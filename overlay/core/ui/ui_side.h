@@ -65,6 +65,7 @@ bool ui_side_on(const radio_view_t *v);		// false where the classic Home has to 
 bool ui_side_meter(void);			// the needle follows every level the radio core has
 bool ui_side_editing(void);			// P1 / P2 are arrows now, whatever they are set to
 void ui_side_tick(const radio_view_t *v, uint32_t now_ms);
+void ui_side_tune(uint32_t hz);			// EasyDV: the bandscope's OK: this frequency, in the mode in use (VFO)
 void ui_side_draw(const radio_view_t *v);
 bool ui_side_key(const radio_view_t *v, const input_event_t *ev);
 void ui_side_quick_move(uint8_t *focus, int dx, int dy);	// quick settings: the arrows on its tiles

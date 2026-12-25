@@ -5,10 +5,10 @@ frequency, talk. By OE4JHW.
 
 **[Website with web flasher](https://alpineradiowaves.github.io/EasyDV/)**
 
-Also for the **Radioddity DB25-D PRO** (EasyDV 0.14.1, as on the DM-32UV): the same modes and the same idea on its 160x128
+Also for the **Radioddity DB25-D PRO** (EasyDV 0.14.2, as on the DM-32UV): the same modes and the same idea on its 160x128
 screen, worked with the knob. In the web flasher choose the radio at the left. See [docs/DB25D.md](docs/DB25D.md).
 
-And, as a test version, for the **Baofeng DM-36** (EasyDV 0.14.1, as on the DM-32UV): the DM-32UV's EasyDV, with the channel
+And for the **Baofeng DM-36** (EasyDV 0.14.2, as on the DM-32UV): the DM-32UV's EasyDV, with the channel
 knob where the DM-32UV has P1 / P2. It is installed with the web flasher (choose the DM-36 at the left) or with
 RadioFoundry's tools on the computer. See [docs/DM36.md](docs/DM36.md). **Testers wanted:** please try it on your DM-36 and report what works and what
 doesn't in the [issues](https://github.com/AlpineRadioWaves/EasyDV/issues).
@@ -133,6 +133,8 @@ Three tools in TOOLS sound alike. The line at the bottom of TOOLS says what the 
 | SIGNAL FINDER | sweeps a band, finds out the mode of every signal and lists them, with color code, timeslot and talkgroup in DMR. A finding can be saved as an RX-only channel. It is for finding out what is on a band |
 | FREQ READER | reads another radio held close: press its PTT a few centimetres away and the frequency and the CTCSS/DCS tone are shown, to be taken over. FM, in the band the radio is on |
 
+**BANDSCOPE** (TOOLS) shows 64 steps around the frequency in use: the bars are the last sweep, the waterfall the ones before it, the newest at the top. Turn the knob (or up / down) to put the cursor on a signal and press OK: the radio goes there, in the mode in use. 1 and 3 make the steps narrower or wider (12.5 to 100 kHz, 0.8 to 6.4 MHz across); past an edge the range moves along. It is not an SDR: the receiver goes from step to step, about 2 s a sweep, and you hear nothing while it sweeps.
+
 ## FM satellites
 
 ![The next passes, a satellite tracked, the position and the time](docs/sat.png)
@@ -201,6 +203,10 @@ The **DMR/NXDN IDs** tab of the [website](https://alpineradiowaves.github.io/Eas
 user.csv (DMR) and nxdn.csv (NXDN) into the radio, as one database. Only the call sign and the first name are stored, 16 characters at most; the radio has about 7 MB for them. It
 writes the ID database's own memory area and nothing else (`tests/ids.test.mjs` checks this against the firmware's
 code). It knows the DM-32UV and the DB25-D PRO. A call sign you add in RECENT is saved as a contact, of which the radio holds 1024.
+
+With the database goes a call sign index, so the radio also finds the name for a call sign heard in D-STAR, M17 and YSF
+(the call sign as sent, nothing taken off). It takes about 6 bytes an entry, a third of the room. A database written
+before EasyDV 0.14.2 has no index: write it again for these names.
 
 ## Install
 

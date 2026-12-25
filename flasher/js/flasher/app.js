@@ -1169,9 +1169,10 @@ function radioView() {
 			onclick: () => { selectRadio(r); next(); } },
 		h("img", { src: ROOT + r.image, alt: "" }), h("strong", {}, r.name),
 		h("span", { class: "small muted" }, r.also.join(", ")),
-		h("span", { class: "small" }, r.flash.experimental && ok ? experimentalText(r, "experimental")
+		// EasyDV: a supported radio says so, even one whose first install takes a full backup (flash.experimental)
+		h("span", { class: "small" }, r.flash.experimental && ok && r.status !== "supported" ? experimentalText(r, "experimental")
 			: ok ? t(`status.${r.status}`) : t("flash.radio.not_yet")),
-		r.flash.experimental && ok ? h("span", { class: "small muted" }, experimentalText(r, "card")) : null,
+		r.flash.experimental && ok && r.status !== "supported" ? h("span", { class: "small muted" }, experimentalText(r, "card")) : null,
 		...variantLines(r));
 	}));
 	// This firmware has its own BTF installer. Keep it outside the RadioFoundry board/codec pipeline.

@@ -419,8 +419,8 @@ def dm36(rf):
     """The Baofeng DM-36 in the web flasher, from a clone of RadioFoundry (rf) at or after its DM-36 bring-up (#607): the
     board's flash data (flash-dm36.json: its program flash, codec slot, stub profile and protected areas, and the codec
     maps of its NRFB.01.015 / .020 / .026 firmware), its radios.json entry after the DM-32UV, and its drawings. The
-    switches are EasyDV's DM-36 tree's (.work/dm36, tools/build_dm36.sh prepare). As a radio in testing the flasher
-    asks for a full backup before it writes anything (flash.experimental)."""
+    switches are EasyDV's DM-36 tree's (.work/dm36, tools/build_dm36.sh prepare). Supported since 0.14.2; the flasher
+    still asks for a full backup before the first install (flash.experimental, which keeps the backup only)."""
     sys.path.insert(0, str(rf / "site"))
     from rfoundrysite import repo, device
     fb = repo.flash_boards()
@@ -448,14 +448,14 @@ def dm36(rf):
                  experiment="dm36", experimental_guide=REPO + "/blob/main/docs/DM36.md")
     radio = {
         "id": "dm36", "name": b["name"], "maker": b["maker"], "model": b["model"], "also": b["also"], "kind": b["kind"],
-        "order": 2, "status": "testing", "bands": b["bands"], "power": b["power"], "gallery": b["gallery"], "cpu": b["cpu"],
+        "order": 2, "status": "supported", "bands": b["bands"], "power": b["power"], "gallery": b["gallery"], "cpu": b["cpu"],
         "display": b["display"], "docs": b["docs"], "flash": flash, "backup": dict(b["backup"], stock="full", rfoundry="full"),
         "unsupported": list(b["unsupported"]), "unsupported_reasons": b["unsupported"],
         "not_written": list(b["not_written"]), "not_written_reasons": b["not_written"],
         "default_off": b["default_off"], "required": query("print-required").split(), "config": config, "screens": [],
         "codeplug": b["codeplug"], "volts": b["volts"], "clock": b["clock"], "variants": [],
         "variant_pattern": b["variant_pattern"], "variant_check": b["variant_check"],
-        "support": "EasyDV on the DM-36, in testing: tried on one radio.",
+        "support": "EasyDV on the DM-36.",
         "image": "static/img/radios/dm36.svg", "frame_image": "static/img/radios/dm36-frame.svg",
         "frame_geometry": img["geometry"]}
     radios = json.loads((OUT / "data/radios.json").read_text())

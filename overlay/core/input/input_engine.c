@@ -34,12 +34,14 @@ void input_engine_set_dtmf(input_engine_t *e, input_dtmf_t cb, void *ctx)
 	e->dtmf_ctx = ctx;
 }
 
+static char send_key;		// EasyDV: the dtmf character of the key being sent (input_event_t.key)
+
 static void send(input_emit_t emit, void *ctx, uint8_t action, uint8_t gesture, int8_t value, bool injected)
 {
 	if (action == ACT_NONE) {
 		return;
 	}
-	input_event_t ev = { .action = action, .gesture = gesture, .value = value, .injected = injected };
+	input_event_t ev = { .action = action, .gesture = gesture, .value = value, .injected = injected, .key = send_key };
 	emit(&ev, ctx);
 }
 
@@ -75,6 +77,7 @@ void input_engine_step_sources(input_engine_t *e, uint32_t physical, uint32_t in
 	for (uint8_t i = 0; i < e->keymap_len; i++) {
 		const keymap_entry_t *m = &e->keymap[i];
 		input_key_t *k = &e->keys[i];
+		send_key = m->dtmf;
 		bool down = m->bit < 32 && (held & (1u << m->bit)) != 0;
 
 		if (down && !k->down) {
@@ -139,6 +142,7 @@ void input_engine_step_sources(input_engine_t *e, uint32_t physical, uint32_t in
 		}
 	}
 
+	send_key = 0;
 	if (enc != 0) {
 		send(emit, ctx, ACT_ENC_STEP, GESTURE_DOWN, enc, enc_injected);
 	}

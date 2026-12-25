@@ -3306,6 +3306,15 @@ static bool sb_dmr_note(sbuf_t *b, const radio_view_t *v)
 }
 #endif
 
+#if UI_SCOPE
+static uint32_t tune_hz;	// ui_side_tune's frequency, until the radio is back on its own channel or VFO
+
+void ui_side_tune(uint32_t hz)
+{
+	tune_hz = hz;
+}
+#endif
+
 void ui_side_tick(const radio_view_t *v, uint32_t now_ms)
 {
 	sd.now = now_ms;
@@ -3316,6 +3325,14 @@ void ui_side_tick(const radio_view_t *v, uint32_t now_ms)
 		sd.nav = radio_nav(v);
 		ui_dirty();
 	}
+#if UI_SCOPE
+	if (tune_hz != 0 && v->monitor_scan.state == MC_OFF && v->state != RS_TX) {	// the bandscope's OK
+		uint32_t hz = tune_hz;
+		tune_hz = 0;
+		if (board_in_band(hz, false))
+			set_freq(v, hz);
+	}
+#endif
 	if (sd.open_ms != 0 && v->zone_index == sd.open_zone) {	// the zone is open: CHAN on the channel the radio took
 		sd.open_ms = 0;
 		if (sd.nav == NAV_CHAN)
@@ -3663,6 +3680,8 @@ static void draw_menu(const radio_view_t *v, int y, int h)
 	}
 }
 
+static bool row_heard;	// draw_row: the value is what is heard (the talk group of a call), green
+
 static void draw_row(int y, int h, const char *l, const char *val, bool sel, bool lock)
 {
 	const font_t *lf = ui_layout.tiny, *vf = ui_layout.small;
@@ -3681,7 +3700,7 @@ static void draw_row(int y, int h, const char *l, const char *val, bool sel, boo
 	const font_t *f = gfx_text_width(vf, val) <= room ? vf : lf;
 	char out[24];
 	gfx_text_fit(f, val, room, out, sizeof out);
-	text_right(f, x1, mid(y, h, f), out, lock ? C_GR : sel ? C_OR : C_WH);
+	text_right(f, x1, mid(y, h, f), out, lock ? C_GR : row_heard ? C_GRN : sel ? C_OR : C_WH);
 }
 
 static void draw_freq(const radio_view_t *v, int y, int h)
@@ -3742,13 +3761,39 @@ static void draw_channel_name(const radio_view_t *v, int y, int h)
 }
 
 // Who talks now or talked last
-static bool caller(const radio_view_t *v, char *out, size_t len)
+// "CALL Name" (the ID database's text, a talker alias): the call sign onto call, the rest onto name. A text whose first
+// word is not the call sign it is said to be for (with is set) is all name
+static void split_call(const char *text, const char *with, char *call, size_t clen, char *name, size_t nlen)
 {
-	sbuf_t b;
-	sb_init(&b, out, len);
-	const char *name = "";
-	uint32_t src = 0, dst = 0;
+	size_t n = 0;
+	while (text[n] != '\0' && text[n] != ' ')
+		n++;
+	if (with != NULL) {
+		size_t w = strlen(with);
+		while (w > 0 && with[w - 1] == ' ')
+			w--;
+		bool same = n == w;
+		for (size_t i = 0; same && i < n; i++)
+			same = (text[i] | 0x20) == (with[i] | 0x20);
+		str_copy(call, clen, with);
+		for (size_t i = strlen(call); i > 0 && call[i - 1] == ' '; i--)
+			call[i - 1] = '\0';
+		str_copy(name, nlen, same ? (text[n] == ' ' ? text + n + 1 : "") : "");
+		return;
+	}
+	str_copy(call, clen, text);
+	if (n < clen)
+		call[n] = '\0';
+	str_copy(name, nlen, text[n] == ' ' ? text + n + 1 : "");
+}
+
+// Who is heard, or was last: the call sign (or the ID without one) and the name. False: nobody yet
+static bool caller(const radio_view_t *v, char *call, size_t clen, char *name, size_t nlen)
+{
+	const char *text = "", *sent = NULL;
+	uint32_t src = 0;
 	bool rx = false;
+	call[0] = name[0] = '\0';
 	switch (v->ch.mode) {
 #if CONFIG_DMR
 	case RADIO_MODE_DMR: {
@@ -3756,64 +3801,93 @@ static bool caller(const radio_view_t *v, char *out, size_t len)
 		const radio_dmr_call_t *c = rx ? &v->dmr.call : &v->dmr.last;
 		if (!rx && v->dmr.last_ms == 0)
 			return false;
-		name = rx && v->dmr.alias[0] ? v->dmr.alias : c->src_name;
+		text = rx && v->dmr.alias[0] ? v->dmr.alias : c->src_name;
 		src = c->src;
-		dst = c->dst;
 		break;
 	}
 #endif
 #if CONFIG_P25
 	case RADIO_MODE_P25:
 		rx = (v->p25.flags & RADIO_P25_RX) != 0;
-		name = rx ? v->air_src_name : "";
+		text = rx ? v->air_src_name : "";
 		src = rx ? v->p25.src : 0;
-		dst = v->p25.dst;
 		break;
 #endif
 #if CONFIG_NXDN
 	case RADIO_MODE_NXDN:
 		rx = (v->nxdn.flags & RADIO_NXDN_RX) != 0;
-		name = rx ? v->air_src_name : "";
+		text = rx ? v->air_src_name : "";
 		src = rx ? v->nxdn.src : 0;
-		dst = v->nxdn.dst;
 		break;
 #endif
 #if CONFIG_YSF
-	case RADIO_MODE_YSF: rx = (v->ysf.flags & RADIO_YSF_RX) != 0; name = v->ysf.src; break;
+	case RADIO_MODE_YSF: rx = (v->ysf.flags & RADIO_YSF_RX) != 0; sent = v->ysf.src; break;
 #endif
 #if CONFIG_M17
-	case RADIO_MODE_M17: rx = (v->m17.flags & RADIO_M17_RX) != 0; name = v->m17.src; break;
+	case RADIO_MODE_M17: rx = (v->m17.flags & RADIO_M17_RX) != 0; sent = v->m17.src; break;
 #endif
 #if CONFIG_DSTAR
-	case RADIO_MODE_DSTAR: rx = v->dstar.rx; name = v->dstar.source; break;
+	case RADIO_MODE_DSTAR: rx = v->dstar.rx; sent = v->dstar.source; break;
 #endif
 	default: return false;
 	}
 	// The view forgets the station when its call ends: Recent has it
-	for (uint8_t i = 0; !rx && name[0] == 0 && src == 0 && i < ui_recent_count(); i++) {
+	for (uint8_t i = 0; !rx && text[0] == 0 && (sent == NULL || sent[0] == 0) && src == 0 && i < ui_recent_count(); i++) {
 		const ui_recent_t *r = ui_recent_get(i);
 		if (r->mode == v->ch.mode && !r->out) {
-			name = r->name;
+			if (sent != NULL)
+				sent = r->name;
+			else
+				text = r->name;
 			src = r->src;
-			dst = src != 0 ? r->dst : 0;
 		}
 	}
 	// A call sign saved in Recent after the call
-	for (uint8_t i = 0; name[0] == 0 && src != 0 && i < ui_recent_count(); i++)
+	for (uint8_t i = 0; text[0] == 0 && sent == NULL && src != 0 && i < ui_recent_count(); i++)
 		if (ui_recent_get(i)->src == src && !ui_recent_get(i)->out)
-			name = ui_recent_get(i)->name;
-	if (name[0])
-		sb_str(&b, name);
-	else if (src != 0)
+			text = ui_recent_get(i)->name;
+	if (sent != NULL && sent[0] != 0) {
+		// D-STAR, M17, YSF: the call sign as sent, the name from the ID database's call sign index (radio core)
+		split_call(v->air_src_name, sent, call, clen, name, nlen);
+	} else if (text[0]) {
+		split_call(text, NULL, call, clen, name, nlen);
+	} else if (src != 0) {
+		sbuf_t b;
+		sb_init(&b, call, clen);
 		sb_u32(&b, src, 1);
-	else if (!rx)
+	} else if (!rx) {
 		return false;
-	if (dst != 0) {
-		sb_str(&b, " ");
-		sb_u32(&b, dst, 1);
+	} else {
+		str_copy(call, clen, "-");
 	}
-	ui_side_upper(out);
+	ui_side_upper(call);
+	ui_side_upper(name);
 	return true;
+}
+
+// The talk group of the call heard (DMR, NXDN, P25), for the TALKGROUP row in green. False: none heard now
+static bool heard_tg(const radio_view_t *v, uint32_t *tg)
+{
+	switch (v->ch.mode) {
+#if CONFIG_DMR
+	case RADIO_MODE_DMR:
+		*tg = v->dmr.call.dst;
+		return v->state == RS_RX && v->dmr.state != RDMR_IDLE && *tg != 0;
+#endif
+#if CONFIG_P25
+	case RADIO_MODE_P25:
+		*tg = v->p25.dst;
+		return (v->p25.flags & RADIO_P25_RX) != 0 && *tg != 0;
+#endif
+#if CONFIG_NXDN
+	case RADIO_MODE_NXDN:
+		*tg = v->nxdn.dst;
+		return (v->nxdn.flags & RADIO_NXDN_RX) != 0 && *tg != 0;
+#endif
+	default:
+		(void)tg;
+		return false;
+	}
 }
 
 // AUT's row under the frequency: what it does
@@ -3975,10 +4049,18 @@ static void draw_heard(const radio_view_t *v, int y)
 	}
 #endif
 	gfx_text(f, BOX_X + 4, y, head, C_GR);
-	if (!caller(v, t, sizeof t))
-		strcpy(t, "-");
-	gfx_text_fit(f, t, w, fit, sizeof fit);
-	gfx_text(f, BOX_X + 4, y + f->h, fit, rx ? C_GRN : C_WH);
+	// the call sign large, the name beside it (the talk group is in its row)
+	const font_t *cf = ui_layout.medium;
+	char call[16], name[20];
+	if (!caller(v, call, sizeof call, name, sizeof name))
+		strcpy(call, "-");
+	int cy = y + f->h;
+	gfx_text_fit(cf, call, w, fit, sizeof fit);
+	int cw = gfx_text(cf, BOX_X + 4, cy, fit, rx ? C_GRN : C_WH) - (BOX_X + 4);
+	if (name[0] != '\0' && cw + 8 < w) {
+		gfx_text_fit(f, name, w - cw - 8, fit, sizeof fit);
+		gfx_text(f, BOX_X + 4 + cw + 8, cy + cf->h - f->h - 1, fit, rx ? C_WH : C_GR);
+	}
 }
 
 static void draw_list(const radio_view_t *v, const char *title, int y, int y1)
@@ -4442,13 +4524,21 @@ static void draw_fields(const radio_view_t *v, int y, int y1)
 			continue;
 		}
 		field_t f = (field_t)page_fields(v)[i];
+		uint32_t tg;
+		row_heard = false;
 		if (sel && sd.typing) {
 			str_copy(t, sizeof t - 1, sd.text);
 			strcat(t, "_");
+		} else if (f == F_TG && mode && heard_tg(v, &tg)) {
+			sbuf_t b;	// the talk group heard, in green
+			sb_init(&b, t, sizeof t);
+			sb_u32(&b, tg, 1);
+			row_heard = true;
 		} else {
 			field_text(v, f, t, sizeof t);
 		}
 		draw_row(y, rh, label[f], t, sel, false);
+		row_heard = false;
 	}
 }
 
@@ -4541,7 +4631,7 @@ void __attribute__((noinline)) ui_side_draw(const radio_view_t *v)
 	gfx_clear(C_BK);
 	if (sd.nav == NONE)
 		sd.nav = radio_nav(v);
-	int heard = y1 - 2 * ui_layout.tiny->h - 3;
+	int heard = y1 - ui_layout.tiny->h - ui_layout.medium->h - 3;	// the call sign is large (draw_heard)
 #if AUDIO_FALL
 	// First: the screen has 16 colors, and the waterfall needs its own
 	bool fall = sd.nav < NAV_MODES && sd.list == LIST_NONE && ui_side_meter() && fall_shown(v);

@@ -143,7 +143,14 @@ static const struct { const char *name, *script; } flows[] = {
 	  "down expect:shows=OFF_> ok wait:200 expect:shows=VOX_GAIN expect:shows=VOX_DELAY ok wait:200 expect:shows=ON "
 	  "down right expect:shows=1600_MS down 8 expect:shows=8 back wait:200 expect:shows=ON_> expect:hides=VOX_GAIN" },
 	{ "holding 5: 9 is TOOLS", "wait:900 long:5 wait:200 expect:shows=TOOLS" },
-		{ "TOOLS: Signal Finder after Scan, and the footer says what each does", "wait:900 long:9 up expect:shows=SIGNAL_FINDER expect:shows=LISTS_SIGNALS_+_MODE up expect:shows=STOPS_ON_A_SIGNAL ok wait:200 expect:screen=scan back back " },
+		{ "TOOLS > BANDSCOPE: the sweep, the cursor, OK goes there in the VFO", "wait:900 long:9 down ok wait:300 "
+	  "expect:screen=bandscope wait:2500 down down ok wait:600 expect:screen=home expect:vfo=1 expect:freq=453675000 "
+	  "expect:mode=dmr" },
+	{ "BANDSCOPE: Back leaves the radio as it was", "wait:900 long:9 down ok wait:1500 back wait:300 expect:screen=tools "
+	  "expect:vfo=0 expect:freq=453625000 back" },
+	{ "BANDSCOPE: 3 wider, 1 narrower, around the cursor's frequency (on the new step)", "wait:900 long:9 down ok wait:300 3 wait:200 "
+	  "expect:shows=3.200_MHZ 1 1 wait:200 expect:shows=0.800_MHZ ok wait:600 expect:freq=453650000 " },
+	{ "TOOLS: Signal Finder after Scan, and the footer says what each does", "wait:900 long:9 up expect:shows=SIGNAL_FINDER expect:shows=LISTS_SIGNALS_+_MODE up expect:shows=STOPS_ON_A_SIGNAL ok wait:200 expect:screen=scan back back " },
 { "holding 9: the tools, in alphabetical order (Satellite before Scan): nothing is there yet", "wait:900 long:9 up up up ok wait:200 expect:screen=satellite-passes expect:shows=NO_ORBITS_STORED back expect:screen=tools back "
 	  "expect:screen=home expect:mode=dmr expect:writes=0" },
 	{ "satellites: the place and the time are asked for", "sats:3 wait:900 long:9 up up up ok wait:200 expect:shows=NO_GPS,_NO_POSITION ok "
@@ -277,7 +284,7 @@ static const struct { const char *name, *script; } flows[] = {
 	{ "no Recent while a value is typed", "4 3 long:0 wait:200 expect:screen=home" },
 	{ "a call sign for a heard ID", "call:2320001,232,g long:0 ok expect:shows=ID_2320001 expect:shows=ADD ok "
 	  "6 wait:1200 3 wait:1200 ok wait:200 expect:toast=CALL_SAVED expect:screen=recent expect:shows=MD "
-	  "back wait:4000 expect:screen=home expect:shows=MD_232" },
+	  "back wait:4000 expect:screen=home expect:shows=MD expect:hides=MD_232" },
 	{ "another call sign for a contact", "call:9991234,91,g long:0 ok ok back back back back back back back back back "
 	  "6 wait:1200 ok wait:200 expect:toast=CALL_SAVED expect:shows=M" },
 	{ "delete one entry", "call:2320001,232,g call:2320123,91,g long:0 down ok down down ok wait:200 "
@@ -285,8 +292,13 @@ static const struct { const char *name, *script; } flows[] = {
 	{ "delete all keeps the other modes", "call:2320001,232,g menu- menu- menu- menu- menu- wait:900 ysfrx:OE4JHW wait:300 "
 	  "ysfrxend long:0 wait:200 expect:shows=OE4JHW ok expect:hides=ADD down ok wait:200 expect:hides=OE4JHW back "
 	  "menu+ menu+ menu+ menu+ menu+ wait:900 long:0 wait:200 expect:shows=2320001 expect:mode=dmr" },
+	{ "a call heard: the call sign large, its name beside it, the talk group green in its row", "wait:900 "
+	  "rx:2627004,3100,g,OE4JHW_Johann expect:shows=OE4JHW expect:shows=JOHANN expect:shows=3100 rxend" },
+	{ "YSF, M17, D-STAR: the name the radio core found for the call sign", "wait:900 long:back wait:900 menu+ menu+ menu+ "
+	  "wait:900 callname:OE4JHW_Johann m17rx:OE4JHW,ALL,0 expect:shows=OE4JHW expect:shows=JOHANN m17rxend "
+	  "callname:Q0XX_Other m17rx:OE4JHW,ALL,0 expect:shows=OE4JHW expect:hides=OTHER expect:hides=JOHANN m17rxend" },
 	{ "P25 keeps the last station", "menu- menu- menu- menu- menu- menu- wait:900 p25rx:2320001,10 wait:300 p25rxend "
-	  "wait:300 expect:shows=2320001_10" },
+	  "wait:300 expect:shows=2320001 expect:hides=2320001_10" },
 	{ "three themes to choose from, no languages", "quick 0 3 wait:200 expect:shows=ORANGE expect:hides=LANGUAGE down down "
 	  "ok wait:200 expect:shows=CUSTOM ok wait:200 expect:shows=WHITE/BLACK ok wait:200 expect:shows=ORANGE" },
 	{ "battery charge in percent", "battery:57 expect:shows=57%" },

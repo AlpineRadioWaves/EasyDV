@@ -1987,6 +1987,9 @@ uint8_t ui_svc_vfo_copy(const radio_view_t *v)
 }
 #if CONFIG_MONITOR_SCAN
 static uint32_t sim_monitor_hi, sim_monitor_step;
+#if UI_SCOPE
+static uint32_t sim_scope_lo, sim_scope_ms;	// the bandscope: its first step, 0 off
+#endif
 
 bool radio_req_monitor_scan_start(uint32_t lo, uint32_t hi, uint32_t step, int16_t threshold, uint8_t filter)
 {
@@ -1998,6 +2001,13 @@ bool radio_req_monitor_scan_start(uint32_t lo, uint32_t hi, uint32_t step, int16
 	};
 	sim_monitor_hi = hi;
 	sim_monitor_step = step;
+#if UI_SCOPE
+	sim_scope_lo = filter == MC_SCOPE ? lo : 0;
+	if (sim_scope_lo) {
+		memset(view.monitor_scan.scope, 0x80, sizeof view.monitor_scan.scope);
+		sim_scope_ms = 0;
+	}
+#endif
 	changed();
 	return true;
 }
@@ -2015,6 +2025,9 @@ void radio_req_monitor_scan(uint8_t command)
 	switch (command) {
 	case RADIO_MONITOR_STOP:
 		m->state = MC_OFF;
+#if UI_SCOPE
+		sim_scope_lo = 0;
+#endif
 		if (m->auto_digital) {	// AUTO: the radio core restores its VFO, on AUTO, the search suspended
 			m->auto_digital = false;
 			view.ch.mode = RADIO_MODE_AUTO;
@@ -3435,7 +3448,7 @@ static void step(void)
 		view.tx_elapsed_ms += TICK_MS;
 	if (ptt_up_at && now_ms >= ptt_up_at) {
 		ptt_up_at = 0;
-		input_event_t ev = { ACT_PTT, GESTURE_UP, 0, false };
+		input_event_t ev = { ACT_PTT, GESTURE_UP, 0, false, 0 };
 		ui_app_key(&ev);
 		ptt(false);
 	}
@@ -3500,9 +3513,52 @@ static void sim_audio(void)
 }
 #endif
 
+#if UI_SCOPE
+// The bandscope (MC_SCOPE): a sweep a second over a few signals where the codeplug's repeaters and simplex calls are,
+// some of them on and off, on a noise floor near -122 dBm
+static void sim_scope_tick(void)
+{
+	static const struct { uint32_t hz; int8_t dbm; uint8_t on, of; } sig[] = {
+		{ 145500000, -72, 1, 1 }, { 145637500, -84, 3, 5 }, { 144800000, -90, 1, 4 }, { 145225000, -96, 2, 3 },
+		{ 145775000, -101, 1, 1 }, { 438950000, -74, 1, 1 }, { 439000000, -88, 2, 3 }, { 438775000, -93, 1, 2 },
+		{ 453625000, -70, 1, 1 }, { 453700000, -86, 3, 4 }, { 453500000, -95, 1, 3 }, { 452950000, -91, 4, 7 },
+		{ 453275000, -99, 2, 5 }, { 453950000, -83, 1, 3 }, { 454225000, -97, 5, 6 },
+	};
+	static uint32_t seed = 12345u;
+	radio_monitor_view_t *m = &view.monitor_scan;
+	if (!sim_scope_lo || m->state == MC_OFF)
+		return;
+	sim_scope_ms += TICK_MS;
+	if (sim_scope_ms < 1000u && m->scope_sweep != 0)
+		return;
+	sim_scope_ms = 0;
+	uint16_t n = m->scope_sweep;
+	for (unsigned i = 0; i < RADIO_SCOPE_BINS; i++) {
+		uint32_t hz = sim_scope_lo + i * sim_monitor_step;
+		seed = seed * 1103515245u + 12345u;
+		int d = -123 + (int)(seed >> 16) % 6;
+		for (size_t k = 0; k < sizeof sig / sizeof sig[0]; k++) {
+			uint32_t off = hz > sig[k].hz ? hz - sig[k].hz : sig[k].hz - hz;
+			if (n % sig[k].of >= sig[k].on || off > 2u * sim_monitor_step)
+				continue;
+			int lvl = sig[k].dbm - (int)(off / (sim_monitor_step / 2u + 1u)) * 12 + (int)(seed >> 20) % 3;
+			if (lvl > d)
+				d = lvl;
+		}
+		m->scope[i] = (int8_t)d;
+	}
+	m->scope_sweep = (uint16_t)(n + 1u);
+	m->hz = sim_scope_lo;
+	changed();
+}
+#endif
+
 static void advance(uint32_t ms)
 {
 	for (uint32_t t = 0; t < ms; t += TICK_MS) {
+#if UI_SCOPE
+		sim_scope_tick();
+#endif
 #if CONFIG_SIDE_MENU && AUDIO_FALL
 		if (audio_fall_wanted())
 			sim_audio();
@@ -3515,6 +3571,9 @@ static void advance(uint32_t ms)
 
 void sim_reset(const sim_geom_t *g, sim_map_t map)
 {
+#if UI_SCOPE
+	sim_scope_lo = 0;
+#endif
 	emergency_on = false;
 	sim_foreign = sim_held = false;
 	sim_ysf_rx_dt = 0xFF;
@@ -3806,7 +3865,7 @@ static bool press(const char *name, bool lng, char *err, size_t len)
 			snprintf(err, len, "no encoder on this key map");
 			return false;
 		}
-		input_event_t ev = { ACT_ENC_STEP, GESTURE_DOWN, (int8_t)(name[3] == '+' ? 1 : -1), false };
+		input_event_t ev = { ACT_ENC_STEP, GESTURE_DOWN, (int8_t)(name[3] == '+' ? 1 : -1), false, 0 };
 		presses++;
 		ui_app_key(&ev);
 		advance(PRESS_MS);
@@ -3819,7 +3878,7 @@ static bool press(const char *name, bool lng, char *err, size_t len)
 			if (k->bit != K_SK2)
 				continue;
 			input_event_t ev = { lng ? k->long_action : k->short_action,
-					     (uint8_t)(lng ? GESTURE_LONG : GESTURE_PRESS), 0, false };
+					     (uint8_t)(lng ? GESTURE_LONG : GESTURE_PRESS), 0, false, 0 };
 			presses++;
 			advance(lng ? LONG_MS : PRESS_MS / 2);
 			ui_app_key(&ev);
@@ -3828,6 +3887,20 @@ static bool press(const char *name, bool lng, char *err, size_t len)
 		}
 		snprintf(err, len, "no SK2 on this key map");
 		return false;
+	}
+	// "micp4".."micp7": the DB25-D hand mic's P4-P7 as boards/db25d/board.c maps them, with their dtmf characters A-D
+	// (input_event_t.key)
+	if (strncmp(name, "micp", 4) == 0 && name[4] >= '4' && name[4] <= '7' && name[5] == 0) {
+		static const uint8_t mic[4][2] = { { ACT_MENU_UP, ACT_MONITOR_TOGGLE }, { ACT_MENU_DOWN, ACT_SCAN },
+						   { ACT_USER_2, ACT_USER_4 }, { ACT_VOLUME, ACT_SCAN } };
+		int n = name[4] - '4';
+		input_event_t ev = { mic[n][lng ? 1 : 0], (uint8_t)(lng ? GESTURE_LONG : GESTURE_PRESS), 0, false,
+				     (char)('A' + n) };
+		presses++;
+		advance(lng ? LONG_MS : PRESS_MS / 2);
+		ui_app_key(&ev);
+		advance(PRESS_MS / 2);
+		return true;
 	}
 	for (size_t i = 0; i < sizeof keys / sizeof keys[0]; i++) {
 		if (strcmp(name, keys[i].name) != 0)
@@ -3839,7 +3912,7 @@ static bool press(const char *name, bool lng, char *err, size_t len)
 		}
 		presses++;
 		if (a == ACT_MONITOR) {
-			input_event_t ev = { ACT_MONITOR, GESTURE_DOWN, 0, false };
+			input_event_t ev = { ACT_MONITOR, GESTURE_DOWN, 0, false, 0 };
 			// Keep the firmware's radio -> UI event order; reversing it hides the toast's view inversion.
 			radio_req_monitor(true);
 			ui_app_key(&ev);
@@ -3849,7 +3922,7 @@ static bool press(const char *name, bool lng, char *err, size_t len)
 			ui_app_key(&ev);
 			return true;
 		}
-		input_event_t ev = { a, (uint8_t)(lng ? GESTURE_LONG : GESTURE_PRESS), 0, false };
+		input_event_t ev = { a, (uint8_t)(lng ? GESTURE_LONG : GESTURE_PRESS), 0, false, 0 };
 		advance(lng ? LONG_MS : PRESS_MS / 2);
 		ui_app_key(&ev);
 		advance(PRESS_MS / 2);
@@ -4228,7 +4301,7 @@ static bool run_token(char *t, char *err, size_t len)
 			return false;
 		}
 		presses++;
-		input_event_t ev = { ACT_PTT, GESTURE_DOWN, 0, false };
+		input_event_t ev = { ACT_PTT, GESTURE_DOWN, 0, false, 0 };
 		ui_app_key(&ev);
 		if (!ptt_blocked)
 			ptt(true);
@@ -4308,7 +4381,7 @@ static bool run_token(char *t, char *err, size_t len)
 #endif
 	if (strcmp(t, "pttdown") == 0) {	// PTT held until pttup (for a look at the TX screen)
 		presses++;
-		input_event_t ev = { ACT_PTT, GESTURE_DOWN, 0, false };
+		input_event_t ev = { ACT_PTT, GESTURE_DOWN, 0, false, 0 };
 		ui_app_key(&ev);
 		if (!ptt_blocked)
 			ptt(true);
@@ -4369,7 +4442,7 @@ static bool run_token(char *t, char *err, size_t len)
 	}
 #endif
 	if (strcmp(t, "pttup") == 0) {
-		input_event_t ev = { ACT_PTT, GESTURE_UP, 0, false };
+		input_event_t ev = { ACT_PTT, GESTURE_UP, 0, false, 0 };
 		ui_app_key(&ev);
 		ptt(false);
 		advance(200);
@@ -4428,7 +4501,7 @@ static bool run_token(char *t, char *err, size_t len)
 		bool down = t[3] == 'd';
 		if (down)
 			presses++;
-		input_event_t ev = { ACT_MONITOR, down ? GESTURE_DOWN : GESTURE_UP, 0, false };
+		input_event_t ev = { ACT_MONITOR, down ? GESTURE_DOWN : GESTURE_UP, 0, false, 0 };
 		radio_req_monitor(down);
 		ui_app_key(&ev);
 		advance(200);
@@ -4706,6 +4779,25 @@ static bool run_token(char *t, char *err, size_t len)
 		view.ch.mode = RADIO_MODE_AUTO;
 		view.ch.kind = CODEPLUG_KIND_NONE;
 		view.state = RS_IDLE;
+		changed();
+		advance(100);
+		return true;
+	}
+#endif
+	if (strcmp(t, "callname") == 0 && arg != NULL) {	// EasyDV: the radio core's name for the call heard, _ a space
+		str_copy(view.air_src_name, sizeof view.air_src_name, arg);
+		for (char *p = view.air_src_name; *p; ++p)
+			if (*p == '_') *p = ' ';
+		changed();
+		return true;
+	}
+#if CONFIG_DSTAR
+	if (strcmp(t, "dstarrx") == 0 && arg != NULL) {	// EasyDV: a D-STAR call from arg, _ a space
+		str_copy(view.dstar.source, sizeof view.dstar.source, arg);
+		for (char *p = view.dstar.source; *p; ++p)
+			if (*p == '_') *p = ' ';
+		view.dstar.rx = view.dstar.played = true;
+		view.state = RS_RX;
 		changed();
 		advance(100);
 		return true;

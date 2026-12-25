@@ -15146,6 +15146,35 @@ static void test_frequency_copy(void)
 	CHECK(!copy_searching && !copy_tones_on && !scan_hw_rx_only && hw.rx_hz == saved && !hw.audio);
 }
 
+#if CONFIG_SIDE_MENU
+// EasyDV: the bandscope (MC_SCOPE) takes the receiver, steps from lo to hi reading the level of each, counts the
+// sweeps, keeps the speaker off and leaves the radio as it was
+static void test_bandscope(void)
+{
+	const uint32_t lo = 438000000u, step = 25000u;
+	const struct mc_cfg cfg = { .lo = lo, .hi = lo + (RADIO_SCOPE_BINS - 1u) * step, .step = step, .threshold = -150,
+		.filter = MC_SCOPE };
+	setup_codeplug();
+	start();
+	uint32_t saved = hw.rx_hz;
+	hw.st.rssi_dbm = -97;
+	CHECK(radio_sm_monitor_start(&sm, &cfg, now));
+	CHECK(sm.monitor_session.owns_rx && scan_hw_rx_only && hw.rx_hz == lo && !hw.audio);
+	run(30u * RADIO_SCOPE_BINS + 200u);
+	CHECK(sm.view.monitor_scan.scope_sweep >= 1u);
+	CHECK(sm.view.monitor_scan.scope[0] == -97 && sm.view.monitor_scan.scope[RADIO_SCOPE_BINS - 1u] == -97);
+	CHECK(hw.rx_hz >= lo && hw.rx_hz <= cfg.hi && !hw.audio && sm.view.monitor_scan.state != MC_OFF);
+	uint16_t sweeps = sm.view.monitor_scan.scope_sweep;
+	run(30u * RADIO_SCOPE_BINS);
+	CHECK(sm.view.monitor_scan.scope_sweep > sweeps);
+	req(RREQ_MONITOR_SCAN, RADIO_MONITOR_STOP);
+	CHECK(!sm.monitor_session.owns_rx && !scan_hw_rx_only && hw.rx_hz == saved && !hw.audio);
+	struct mc_cfg bad = cfg;	// wider than the scope's steps
+	bad.hi = lo + RADIO_SCOPE_BINS * step;
+	CHECK(!radio_sm_monitor_start(&sm, &bad, now));
+}
+#endif
+
 static void test_auto_leaves_unsynchronized_dmr(void)
 {
 	setup_codeplug();
@@ -15975,6 +16004,7 @@ int main(int argc, char **argv)
 	test_side_reverse();
 #if CONFIG_MONITOR_SCAN
 	test_side_auto_fm();
+	test_bandscope();
 #endif
 #if CONFIG_SATELLITE_TLE
 	test_side_satellite();

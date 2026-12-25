@@ -8124,21 +8124,57 @@ static bool air_running(void)
 	return on;
 }
 
+#define CALL_NAMES	(CONFIG_DMR && (CONFIG_DSTAR || CONFIG_M17 || CONFIG_YSF))
+#if CALL_NAMES
+// EasyDV: the name of a call sign heard (D-STAR, M17, YSF send no ID): the ID database's call sign index gives its ID,
+// and the ID its text, as DMR names its caller (air_src_name: "CALL Name", or a contact's name). The call sign as sent:
+// nothing is taken off. The index is read once a call sign; when the call ends the name stays for LAST HEARD
+static void call_name(radio_sm_t *sm, const char *call, bool rx)
+{
+	static char last[12];
+	static uint32_t last_id;
+	if (!rx || call[0] == '\0')
+		return;
+	if (strncmp(last, call, sizeof last - 1u) != 0) {
+		strncpy(last, call, sizeof last - 1u);
+		last[sizeof last - 1u] = '\0';
+		last_id = dmr_iddb_call_id(call);
+	}
+	find_name(sm, last_id, false, sm->view.air_src_name);
+}
+#endif
+
 // The engine's view into the radio view. True when it changed
 static bool air_poll(radio_sm_t *sm)
 {
 #if CONFIG_DSTAR
-	if (dstar_now(sm))
-		return radio_dstar_poll(&sm->view.dstar);
+	if (dstar_now(sm)) {
+		bool updated = radio_dstar_poll(&sm->view.dstar);
+#if CALL_NAMES
+		if (updated)
+			call_name(sm, sm->view.dstar.source, sm->view.dstar.rx);
+#endif
+		return updated;
+	}
 #endif
 #if CONFIG_M17
 	if (m17_now(sm)) {
-		return radio_m17_poll(&sm->view.m17);
+		bool updated = radio_m17_poll(&sm->view.m17);
+#if CALL_NAMES
+		if (updated)
+			call_name(sm, sm->view.m17.src, (sm->view.m17.flags & RADIO_M17_RX) != 0);
+#endif
+		return updated;
 	}
 #endif
 #if CONFIG_YSF
 	if (ysf_now(sm)) {
-		return radio_ysf_poll(&sm->view.ysf);
+		bool updated = radio_ysf_poll(&sm->view.ysf);
+#if CALL_NAMES
+		if (updated)
+			call_name(sm, sm->view.ysf.src, (sm->view.ysf.flags & RADIO_YSF_RX) != 0);
+#endif
+		return updated;
 	}
 #endif
 #if CONFIG_NXDN
@@ -11227,6 +11263,14 @@ bool radio_sm_monitor_start(radio_sm_t *sm, const struct mc_cfg *requested, uint
 		    cfg.lo != cfg.hi || radio_listen_band(cfg.lo))
 			return false;
 		cfg.verify = 1; // the hardware capture has its own deadlines
+#if CONFIG_SIDE_MENU
+	} else if (cfg.filter == MC_SCOPE) {
+		if (cfg.lo >= cfg.hi || (cfg.hi - cfg.lo) / cfg.step >= RADIO_SCOPE_BINS)
+			return false;
+		cfg.verify = 1;	// the scope keeps its own time (monitor_scope_tick)
+		memset(sm->view.monitor_scan.scope, 0x80, sizeof sm->view.monitor_scan.scope);
+		sm->view.monitor_scan.scope_sweep = 0;
+#endif
 	} else if ((cfg.auto_digital && !cfg.enabled) || (!(cfg.filter & MC_BOTH) && !(cfg.enabled & (1u << MC_CW))))
 		return false;
 	sm->monitor_clock = now_ms;
@@ -11323,7 +11367,8 @@ static void monitor_listen_key(radio_sm_t *sm, bool down, uint32_t now_ms)
 {
 	struct mc_session *s = &sm->monitor_session;
 	struct mc_scan *scan = &s->scan;
-	if (s->restore_fault || scan->cfg.auto_digital || scan->cfg.filter == MC_FREQ_COPY)
+	if (s->restore_fault || scan->cfg.auto_digital || scan->cfg.filter == MC_FREQ_COPY ||
+	    scan->cfg.filter == MC_SCOPE)
 		return;
 	bool listening = sm->view.monitor_scan.manual_audio;
 	if (down == listening)
@@ -11613,6 +11658,45 @@ static void monitor_copy_tick(radio_sm_t *sm, uint32_t now_ms)
 	monitor_view_update(sm);
 }
 
+#if CONFIG_SIDE_MENU
+// EasyDV: the bandscope. Each step: tuned, SCOPE_SETTLE_MS for the level to follow, read, the next step; after hi
+// back to lo, a sweep more. Nothing is decoded and the speaker stays off. A step the radio may not tune reads none
+#define SCOPE_SETTLE_MS	25u
+static void monitor_scope_tick(radio_sm_t *sm, uint32_t now_ms)
+{
+	struct mc_scan *scan = &sm->monitor_session.scan;
+	radio_monitor_view_t *v = &sm->view.monitor_scan;
+	if (now_ms - sm->monitor_probe_ms < SCOPE_SETTLE_MS)
+		return;
+	sm->monitor_clock = now_ms;
+	uint32_t i = (scan->hz - scan->cfg.lo) / scan->cfg.step;
+	if (i < RADIO_SCOPE_BINS) {
+		radio_status_t st = { 0 };
+		board.radio->status(&st);
+		int16_t dbm = st.rssi_dbm < 0 ? st.rssi_dbm : -128;
+		v->scope[i] = (int8_t)(dbm < -127 ? -127 : dbm > -1 ? -1 : dbm);
+	}
+	uint32_t hz = scan->hz;
+	do {
+		hz += scan->cfg.step;
+		if (hz > scan->cfg.hi) {
+			hz = scan->cfg.lo;
+			v->scope_sweep++;
+			changed(sm);
+		}
+		i = (hz - scan->cfg.lo) / scan->cfg.step;
+		if (!monitor_allowed(hz, NULL) && i < RADIO_SCOPE_BINS)
+			v->scope[i] = -128;
+	} while (!monitor_allowed(hz, NULL) && hz != scan->hz);
+	if (!monitor_tune_profile(sm, hz, NULL)) {
+		monitor_stop(sm, now_ms);
+		return;
+	}
+	scan->hz = hz;
+	v->hz = hz;
+}
+#endif
+
 static void monitor_tick(radio_sm_t *sm, uint32_t now_ms)
 {
 	struct mc_session *session = &sm->monitor_session;
@@ -11623,6 +11707,12 @@ static void monitor_tick(radio_sm_t *sm, uint32_t now_ms)
 		monitor_copy_tick(sm, now_ms);
 		return;
 	}
+#if CONFIG_SIDE_MENU
+	if (scan->cfg.filter == MC_SCOPE) {
+		monitor_scope_tick(sm, now_ms);
+		return;
+	}
+#endif
 #if CONFIG_DMR
 	if (sm->dmr_running)
 		dmr_call_poll(now_ms);

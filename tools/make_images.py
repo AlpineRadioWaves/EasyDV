@@ -49,6 +49,7 @@ SHOTS = {
     "freq-scan-zone": "wait:900 long:3 wait:200 ok wait:300 monhit:108000000 wait:200 down down ok wait:200",
     "settings": "quick 0 wait:300",
     "tools": "wait:900 long:9 up wait:100",
+    "bandscope": "wait:900 long:9 down ok wait:45000 down down down",
     "vox": "long:back wait:900 menu+ menu+ wait:900 down down down down down down down ok wait:200",
     "talk-to": "long:ctx wait:300",
     "recent": "call:2320001,232,g call:9991234,91,g call:9995678,3100,g long:0 wait:200",
