@@ -1,5 +1,16 @@
 # Changelog
 
+## Not released yet: DB25-D PRO, new controls (source only, not in the web flasher)
+
+- The same in every menu: the knob turns to walk, its press opens or takes, B/E goes back; PTT in a menu is BACK too
+  and does not transmit there.
+- P1: the menu of the modes, CHANNELS and ZONES (no SETUP); the knob turns it too. The knob's press or P1 held takes
+  the mode, or 3 s without a step (a bar shows the time left); B/E leaves it as it was.
+- P2: the settings of the mode in use as a list, the last row SAVE CHANNEL; in AUTO its menu.
+- P3: TOOLS; held: SETUP. The knob held: the zones, from anywhere.
+- Hand mic: P4-P6 as P1-P3 (also held), P7 the volume (P4 louder, P5 quieter), held the scan.
+- Manual: docs/DB25D.md.
+
 ## 0.14.0 (DM-32UV, DM-36, DB25-D PRO)
 
 - One version number for every radio: the DM-36 (was 0.2.12) and the DB25-D PRO (was 0.4.1) carry the DM-32UV's,
