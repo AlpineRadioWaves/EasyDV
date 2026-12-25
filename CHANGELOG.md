@@ -1,6 +1,33 @@
 # Changelog
 
-## Not released yet: DB25-D PRO, new controls (source only, not in the web flasher)
+## 0.14.1
+
+- File names: easydv-<radio>-<version>.bin for every radio (easydv-dm32uv-0.14.1.bin, easydv-dm36-0.14.1.bin,
+  easydv-db25d-0.14.1.bin); the DM-32UV's had the version first, the DB25-D PRO's ended in -install.
+EasyDV is for amateur radio only:
+
+- Taken out: encryption and scrambling (DMR privacy, AES, P25 DES, the NXDN scrambler) and the IP gateway (IP over
+  DMR), with the network on the programming cable that rides on it (PPP: KISS over TCP, TFTP, mDNS) and the DMR
+  control station. On the DM-32UV this frees 54 KB of flash and 9.8 KB of RAM (now 96 KB and 14 KB free).
+- Scan direction: during a channel or VFO scan the knob (or left / right) sets the way the scan runs
+  and moves on at once: right up, left down. Every scan starts upward; the status line says SCAN UP or SCAN DOWN.
+  An 8.33 kHz air band sweep keeps going up.
+- Holding 9 opens TOOLS (Satellite is among them) instead of the satellites.
+- TOOLS says what each tool does: the line at the bottom names it for the tool you are on (SCAN: STOPS ON A
+  SIGNAL). FREQUENCY SCAN is now SIGNAL FINDER (it lists signals and their mode), FREQUENCY COPY is FREQ READER
+  (it reads a radio held close), so neither is taken for a second scan. The manual explains the three.
+- A mode change stays where you are: on a stored channel the new mode is its copy (CH3*) on the channel's
+  frequency, nothing stored is changed. It used to go to the VFO on the frequency that mode had last.
+- GPS (DM-32UV): the module now uses GPS, BeiDou and GLONASS together (it was GPS and BeiDou), so it sees more
+  satellites and finds its position sooner. The GPS page shows how many of each it hears.
+- TOOLS and ALL SETTINGS in alphabetical order. Roaming moved from TOOLS to ALL SETTINGS > Talk & listen, RX past
+  bands is only in ALL SETTINGS > Advanced, and the Privacy group is gone (there is no privacy any more).
+- VOX >: in SET (in place of the VOX switch) and in FM under SQUELCH, a page with VOX on / off, VOX DELAY
+  (0-5000 ms) and VOX GAIN (1-10, typed or P1/P2).
+- Start screen: "FOR AMATEUR RADIO" under the EasyDV name (DM-32UV, DM-36), at the bottom left on the DB25-D PRO,
+  so it is clear whom the firmware is for. The hint rows are a little tighter to make the room.
+
+DB25-D PRO, new controls:
 
 - The same in every menu: the knob turns to walk, its press opens or takes, B/E goes back; PTT in a menu is BACK too
   and does not transmit there.

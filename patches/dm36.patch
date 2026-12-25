@@ -1870,10 +1870,10 @@ index f7365fd..9f22af5 100644
  	[SCR_SATELLITE_PASSES] = &ui_satellite_passes_screen,
  	[SCR_SATELLITE] = &ui_satellite_screen,
 diff --git a/core/ui/ui_side.c b/core/ui/ui_side.c
-index 40ad740..141503d 100644
+index dcc5b27..2c702e5 100644
 --- a/core/ui/ui_side.c
 +++ b/core/ui/ui_side.c
-@@ -4312,7 +4312,13 @@ static void draw_stations_vol(int y)
+@@ -4356,7 +4356,13 @@ static void draw_stations_vol(int y)
  	text_right(s, w - 4, y + 4, t, C_GR);
  	y += s->h + 8;
  	if (station_count() == 0) {
@@ -1888,7 +1888,7 @@ index 40ad740..141503d 100644
  		for (int i = 0; i < 4; i++)
  			gfx_text(s, BOX_X + 4, y + 6 + i * (s->h + 6), how[i], C_GR);
  		return;
-@@ -4394,7 +4400,7 @@ static void draw_hint(const radio_view_t *v, int y, int h)
+@@ -4438,7 +4444,7 @@ static void draw_hint(const radio_view_t *v, int y, int h)
  	if (v->state == RS_TX) {
  		// FM: SK1 under the PTT is the 1750 Hz tone (input_engine.c)
  		l = v->tone_burst ? "1750 HZ" : v->ch.mode == RADIO_MODE_FM && !v->hotspot ? "SK1 1750" : "ON AIR";
@@ -1897,7 +1897,7 @@ index 40ad740..141503d 100644
  	} else if (ui_st.locked) {
  		l = "LOCKED";
  		r = "HOLD * OPENS";
-@@ -4419,13 +4425,13 @@ static void draw_hint(const radio_view_t *v, int y, int h)
+@@ -4463,16 +4469,16 @@ static void draw_hint(const radio_view_t *v, int y, int h)
  		l = "OK OPENS";
  		r = "BACK";
  	} else if (own_page()) {
@@ -1908,13 +1908,17 @@ index 40ad740..141503d 100644
 -		l = key_fixed(sd.cur) ? "FIXED" : "P1/P2 CHANGE";
 +		l = key_fixed(sd.cur) ? "FIXED" : SIDE_LR " CHANGE";
  		r = "BACK";
+ 	} else if (sd.page == PAGE_VOX && fl != F_FREQ) {
+-		l = fl == F_VOX ? "OK OR P1/P2" : fl == F_VOXGAIN ? "1-9 OR P1/P2" : "P1/P2";
++		l = fl == F_VOX ? "OK OR " SIDE_LR : fl == F_VOXGAIN ? "1-9 OR " SIDE_LR : SIDE_LR;
+ 		r = "BACK";
  	} else if (sd.nav == NAV_SETUP) {
--		l = fl == F_IDS || fl == F_KEYS || fl == F_MIC || fl == F_VOL || fl == F_MENU || fl == F_MORE ? "OK OPENS" : fl == F_HINTS || fl == F_MDC || fl == F_VOX ? "OK OR P1/P2" : "TYPE OR P1/P2";
-+		l = fl == F_IDS || fl == F_KEYS || fl == F_MIC || fl == F_VOL || fl == F_MENU || fl == F_MORE ? "OK OPENS" : fl == F_HINTS || fl == F_MDC || fl == F_VOX ? "OK OR " SIDE_LR : "TYPE OR " SIDE_LR;
+-		l = fl == F_IDS || fl == F_KEYS || fl == F_MIC || fl == F_VOL || fl == F_MENU || fl == F_MORE || fl == F_VOXM ? "OK OPENS" : fl == F_HINTS || fl == F_MDC || fl == F_VOX ? "OK OR P1/P2" : "TYPE OR P1/P2";
++		l = fl == F_IDS || fl == F_KEYS || fl == F_MIC || fl == F_VOL || fl == F_MENU || fl == F_MORE || fl == F_VOXM ? "OK OPENS" : fl == F_HINTS || fl == F_MDC || fl == F_VOX ? "OK OR " SIDE_LR : "TYPE OR " SIDE_LR;
  		r = "BACK";
  	} else if (fl == F_STATION) {
  		l = "OK TUNES";
-@@ -4434,13 +4440,13 @@ static void draw_hint(const radio_view_t *v, int y, int h)
+@@ -4481,13 +4487,13 @@ static void draw_hint(const radio_view_t *v, int y, int h)
  		l = "TYPE FREQ";
  		r = "HOLD: SAVE";
  	} else if (station_keys(v)) {

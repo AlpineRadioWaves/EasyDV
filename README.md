@@ -5,10 +5,10 @@ frequency, talk. By OE4JHW.
 
 **[Website with web flasher](https://alpineradiowaves.github.io/EasyDV/)**
 
-Also for the **Radioddity DB25-D PRO** (EasyDV 0.14.0, as on the DM-32UV): the same modes and the same idea on its 160x128
+Also for the **Radioddity DB25-D PRO** (EasyDV 0.14.1, as on the DM-32UV): the same modes and the same idea on its 160x128
 screen, worked with the knob. In the web flasher choose the radio at the left. See [docs/DB25D.md](docs/DB25D.md).
 
-And, as a test version, for the **Baofeng DM-36** (EasyDV 0.14.0, as on the DM-32UV): the DM-32UV's EasyDV, with the channel
+And, as a test version, for the **Baofeng DM-36** (EasyDV 0.14.1, as on the DM-32UV): the DM-32UV's EasyDV, with the channel
 knob where the DM-32UV has P1 / P2. It is installed with the web flasher (choose the DM-36 at the left) or with
 RadioFoundry's tools on the computer. See [docs/DM36.md](docs/DM36.md). **Testers wanted:** please try it on your DM-36 and report what works and what
 doesn't in the [issues](https://github.com/AlpineRadioWaves/EasyDV/issues).
@@ -20,6 +20,9 @@ doesn't in the [issues](https://github.com/AlpineRadioWaves/EasyDV/issues).
 
 ## What is different
 
+EasyDV is made for amateur radio. It has no encryption (not allowed on the amateur bands) and no DMR over IP; the
+room they took goes to new features.
+
 EasyDV is [DM32-nxdn-p25](https://github.com/donttellmeimcute/DM32-nxdn-p25) (built on RadioFoundry) with a new Home
 screen. The radio part, the modems and all the other menus are theirs.
 
@@ -30,6 +33,8 @@ screen. The radio part, the modems and all the other menus are theirs.
   CAN, call signs, routes. In the VFO the frequency (and its shift) stays when
   you change the mode.
 - A stored channel is never changed by accident. You edit a copy (shown as `CH3*`), and it is saved only when you ask.
+- Changing the mode never changes the frequency, nor goes between VFO and channel. On a channel the new mode is its
+  copy (`CH3*`) on the channel's frequency; holding Back goes to the VFO, holding it again back to the channel as stored.
 
 ## Keys
 
@@ -47,9 +52,9 @@ screen. The radio part, the modems and all the other menus are theirs.
 | Menu | open a list, confirm |
 | Menu held | save |
 | 2 held | FM RADIO (broadcast), again: AIR BAND, again: FM RADIO. Back ends them |
-| 3 held | FREQUENCY SCAN: sweep a band, see the mode, color code, timeslot and talkgroup found, save it as an RX-only channel |
+| 3 held | SIGNAL FINDER: sweep a band, see the mode, color code, timeslot and talkgroup found, save it as an RX-only channel |
 | 5 held | list of what every key does when it is held |
-| 9 held | FM satellites: next passes, tracking with Doppler correction, position and UTC |
+| 9 held | TOOLS: satellites, SIGNAL FINDER, APRS, Morse and more |
 | 6 held | S meter with a needle, again: audio waterfall (FM), again: off |
 | 7 held | next power level: L-, L, M, M+, H |
 | 8 held | A / B. Each is on its VFO or on a stored channel, with its own mode, frequencies and values |
@@ -108,23 +113,31 @@ Whether and how fast it works depends on reception and signal strength. FM is no
 
 ![AUTO: listening, YSF heard, its settings, CONFIRM FIRST](docs/auto.png)
 
-## DMR: what is heard, and FREQUENCY SCAN
+## DMR: what is heard, and SIGNAL FINDER
 
 ![HEARING with color code and timeslot, a signal found, the zone it is saved in](docs/scan.png)
 
 With LISTEN on ALL TGS the radio hears every talkgroup, every color code and both timeslots. The line under the zone
 then says which ones the call came with: HEARING CC 3 TS 2, after the call HEARD CC 3 TS 2.
 
-Hold 3 for FREQUENCY SCAN. Set SCAN LOW and SCAN HIGH around the frequencies you want, MODE to DIGITAL if you like, then
+Hold 3 for SIGNAL FINDER. Set SCAN LOW and SCAN HIGH around the frequencies you want, MODE to DIGITAL if you like, then
 START SWEEP. On a signal it stops and shows the mode, and in DMR the color code, timeslot, talkgroup and ID as soon as they
 are received. SAVE RX ONLY asks for the zone and stores a receive-only channel with them. Back ends the sweep and
 gives the radio back as it was.
+
+Three tools in TOOLS sound alike. The line at the bottom of TOOLS says what the one you are on does:
+
+| Tool | What it does |
+|---|---|
+| SCAN | the usual scan: goes through the zone's channels, or the VFO between SCAN LOW and SCAN HIGH, in the mode set, and stops on a signal so you hear it. The knob turns the direction |
+| SIGNAL FINDER | sweeps a band, finds out the mode of every signal and lists them, with color code, timeslot and talkgroup in DMR. A finding can be saved as an RX-only channel. It is for finding out what is on a band |
+| FREQ READER | reads another radio held close: press its PTT a few centimetres away and the frequency and the CTCSS/DCS tone are shown, to be taken over. FM, in the band the radio is on |
 
 ## FM satellites
 
 ![The next passes, a satellite tracked, the position and the time](docs/sat.png)
 
-Load the orbits with the [Satellites tab](https://alpineradiowaves.github.io/EasyDV/#satellites) and hold 9. The radio
+Load the orbits with the [Satellites tab](https://alpineradiowaves.github.io/EasyDV/#satellites) and hold 9, then choose SATELLITE. The radio
 predicts with its own orbit model, for FM satellites and half duplex. Renew the orbits every week or two.
 
 ## Audio waterfall

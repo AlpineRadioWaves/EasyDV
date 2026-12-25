@@ -729,7 +729,7 @@ index 2f9262c..4edd21e 100644
  }
  
 diff --git a/core/radio/radio.h b/core/radio/radio.h
-index 6f99eb2..6a86a80 100644
+index 6f99eb2..846afa2 100644
 --- a/core/radio/radio.h
 +++ b/core/radio/radio.h
 @@ -39,6 +39,9 @@ typedef struct {
@@ -760,7 +760,15 @@ index 6f99eb2..6a86a80 100644
  #if CONFIG_MONITOR_SCAN
  	radio_monitor_view_t monitor_scan;
  #endif
-@@ -643,9 +650,23 @@ typedef struct {
+@@ -540,6 +547,7 @@ typedef struct {
+ #endif
+ 	// Scan (CONFIG_SCAN; all 0 otherwise)
+ 	uint8_t scan;		// scan_kind_t: 0 off, 1 zone, 2 VFO, 3 dual watch
++	bool scan_down;		// EasyDV: the scan runs down (RSCAN_DOWN)
+ 	uint8_t scan_phase;	// scan_phase_t: listen, probe, hold, resume, paused
+ 	uint8_t scan_skipped;	// nuisance-deleted stops
+ 	uint16_t scan_probes;	// this scan: stops probed (a carrier at the end of the dwell)
+@@ -643,9 +651,23 @@ typedef struct {
  // The frequency actually used for channel transmit. The VFO and codeplug keep their programmed split.
  static inline uint32_t radio_tx_frequency(const radio_view_t *v)
  {
@@ -784,7 +792,7 @@ index 6f99eb2..6a86a80 100644
  // view.temp bits
  #define RADIO_TEMP_POWER	0x01u
  #define RADIO_TEMP_SQUELCH	0x02u
-@@ -704,9 +725,17 @@ void radio_req_channel_step(int8_t dir);	// next / previous channel in the zone,
+@@ -704,9 +726,17 @@ void radio_req_channel_step(int8_t dir);	// next / previous channel in the zone,
  void radio_req_zone_pos(uint16_t pos);		// jump to a position in the zone
  void radio_req_zone(uint16_t index);
  void radio_req_vfo(bool on);
@@ -802,7 +810,7 @@ index 6f99eb2..6a86a80 100644
  void radio_req_bcast_toggle(void);		// listen to broadcast FM, then return to the channel or VFO
  #endif
  void radio_req_vfo_set(uint32_t hz);		// RX frequency; TX keeps a split's offset where it can transmit, else = RX
-@@ -749,6 +778,9 @@ void radio_req_monitor_scan(uint8_t cmd);
+@@ -749,6 +779,9 @@ void radio_req_monitor_scan(uint8_t cmd);
  void radio_req_monitor_held_up(void);
  void radio_req_power(int8_t dir);		// temporary change of power level, wraps
  void radio_req_squelch(int8_t dir);
@@ -812,7 +820,7 @@ index 6f99eb2..6a86a80 100644
  void radio_req_talkaround(bool on);		// temporary simplex on a split FM or DMR channel
  void radio_req_clear_temporary(void);		// BACK on Home: revert temporary changes
  void radio_req_retune(void);			// tune again now, or after the transmission (the reference trim changed)
-@@ -805,6 +837,10 @@ void radio_req_nxdn_settings(const radio_nxdn_settings_t *s);
+@@ -805,6 +838,10 @@ void radio_req_nxdn_settings(const radio_nxdn_settings_t *s);
  // A stored channel's RAN and/or talk group for now (mask RADIO_NXDN_QUICK_*): the same
  void radio_req_nxdn_quick(const radio_nxdn_settings_t *s, uint8_t mask);
  #endif
@@ -823,6 +831,16 @@ index 6f99eb2..6a86a80 100644
  #if CONFIG_YSF
  // The YSF settings (RAM only, radio_ysf.h): the same
  void radio_get_ysf_wx(radio_ysf_wx_view_t *out);
+@@ -851,7 +888,8 @@ void radio_req_dmr_privacy(uint8_t type, uint16_t key);
+ // and zone position pos. Stop stays where the scan is, cancel goes back to where it started. Nuisance leaves the
+ // current stop out until the scan ends and moves on. Any channel, zone or VFO change, PTT, or hotspot mode stops it
+ // (dual watch: PTT doesn't, and a change starts from the selected channel; radio_req_dual)
+-typedef enum { RSCAN_STOP, RSCAN_ZONE, RSCAN_VFO, RSCAN_DUAL, RSCAN_CANCEL, RSCAN_NUISANCE, RSCAN_TOGGLE, RSCAN_NUISANCE_AT, RSCAN_NEXT } radio_scan_cmd_t;
++typedef enum { RSCAN_STOP, RSCAN_ZONE, RSCAN_VFO, RSCAN_DUAL, RSCAN_CANCEL, RSCAN_NUISANCE, RSCAN_TOGGLE, RSCAN_NUISANCE_AT, RSCAN_NEXT,
++	       RSCAN_UP, RSCAN_DOWN } radio_scan_cmd_t;	// EasyDV: UP / DOWN turn the scan that way and move on, as NEXT
+ #define RADIO_SCAN_ZONE_STOP UINT32_C(0x80000000)
+ #if CONFIG_DMR_REPLAY
+ typedef enum { RADIO_DMR_REPLAY_OFF, RADIO_DMR_REPLAY_ON, RADIO_DMR_REPLAY_PLAY } radio_dmr_replay_cmd_t;
 diff --git a/core/radio/radio_task.c b/core/radio/radio_task.c
 index a34eea6..e963da4 100644
 --- a/core/radio/radio_task.c
@@ -913,6 +931,96 @@ index a34eea6..e963da4 100644
  #if CONFIG_YSF
  bool radio_get_ysf_room(uint8_t sequence, unsigned index, ysf_wx_room_t *out)
  {
+diff --git a/core/radio/scan.c b/core/radio/scan.c
+index f5f6be7..d1463b8 100644
+--- a/core/radio/scan.c
++++ b/core/radio/scan.c
+@@ -249,7 +249,8 @@ int scan_next_slice(scan_t *s, uint16_t count, scan_usable_fn usable, void *ctx,
+ 			*offset = (uint8_t)(i - 1u);
+ 			return SCAN_PENDING;
+ 		}
+-		uint16_t p = (uint16_t)((s->sweep_pos + i) % count);
++		// EasyDV: turned round, the positions below first
++		uint16_t p = (uint16_t)(s->down ? (s->sweep_pos + count - i % count) % count : (s->sweep_pos + i) % count);
+ 		if (s->cfg.priority && p == s->priority_pos && count > 1) {
+ 			continue;	// visited by the priority revisits
+ 		}
+@@ -406,3 +407,52 @@ uint32_t scan_next_hz_in_bands(const scan_t *s, uint32_t hz, uint32_t step, cons
+ }
+ 
+ #endif
++
++// EasyDV: the scan direction. Only on the integer raster: the 8.33 kHz air band grid is counted in 25 kHz blocks
++bool scan_down_ok(const scan_t *s, uint32_t step)
++{
++#if CONFIG_AM_RX
++	if (step == RADIO_AM_STEP_833 || s->airband_833)
++		return false;
++#endif
++	(void)s;
++	return step != 0;
++}
++
++uint32_t scan_prev_hz_in_bands(const scan_t *s, uint32_t hz, uint32_t step, const band_t *bands, uint8_t count)
++{
++	if (step == 0 || s->hi_hz < s->lo_hz)
++		return 0;
++	uint32_t below = hz;	// the next point is strictly below this
++	for (int pass = 0; pass < 2; pass++) {
++		// a nuisance frequency excludes at most two raster points: this many tries always get past them
++		for (unsigned tries = 0; tries <= 2u * SCAN_VFO_NUISANCE_MAX + 1u; tries++) {
++			uint32_t best = 0;
++			bool found = false;
++			for (uint8_t i = 0; i < count; i++) {
++				uint32_t lo = bands[i].lo_hz > s->lo_hz ? bands[i].lo_hz : s->lo_hz;
++				uint32_t hi = bands[i].hi_hz < s->hi_hz ? bands[i].hi_hz : s->hi_hz;
++				if (below <= lo)
++					continue;
++				if (hi >= below)
++					hi = below - 1u;
++				if (lo > hi)
++					continue;
++				uint32_t p = s->lo_hz + (hi - s->lo_hz) / step * step;	// the top raster point of the band
++				if (p >= lo && (!found || p > best)) {
++					best = p;
++					found = true;
++				}
++			}
++			if (!found)
++				break;
++			if (!hz_skipped(s, best, step))
++				return best;
++			below = best;
++		}
++		if (s->hi_hz == UINT32_MAX)
++			break;
++		below = s->hi_hz + 1u;	// round to the top
++	}
++	return 0;
++}
+diff --git a/core/radio/scan.h b/core/radio/scan.h
+index d1845c6..5d58836 100644
+--- a/core/radio/scan.h
++++ b/core/radio/scan.h
+@@ -42,6 +42,7 @@ typedef struct {
+ 
+ typedef struct {
+ 	uint8_t kind;		// scan_kind_t
++	bool down;		// EasyDV: the knob turned the scan round, to lower frequencies or channel positions
+ 	uint8_t phase;		// scan_phase_t
+ 	uint32_t phase_ms;	// when the phase began
+ 	uint32_t tuned_ms;	// when the current stop was tuned
+@@ -124,6 +125,10 @@ uint32_t scan_next_hz(const scan_t *s, uint32_t hz, uint32_t step);
+ // or be unordered; their TX flags do not limit reception. Skips gaps and nuisance frequencies without walking
+ // the gap. 0 when no point remains. The caller supplies only the board's currently enabled receive bands.
+ uint32_t scan_next_hz_in_bands(const scan_t *s, uint32_t hz, uint32_t step, const band_t *bands, uint8_t count);
++// EasyDV: the same downward, strictly below hz, then wrapping to the top. Integer raster only: an 8.33 kHz air band
++// sweep keeps going up (scan_down_ok)
++uint32_t scan_prev_hz_in_bands(const scan_t *s, uint32_t hz, uint32_t step, const band_t *bands, uint8_t count);
++bool scan_down_ok(const scan_t *s, uint32_t step);
+ 
+ // Leave this stop out until the scan ends. False if it was already left out or the list is full
+ bool scan_nuisance_pos(scan_t *s, uint16_t pos);
 diff --git a/core/satellite/pass.h b/core/satellite/pass.h
 index 55168d4..893d62e 100644
 --- a/core/satellite/pass.h
@@ -1692,7 +1800,7 @@ index 46c667c..fd494ee 100644
  	sb_freq(&b, ch.rx_hz);
  	sb_str(&b, TEXT_ALT_CLOSE);
 diff --git a/core/ui/ui_menus.c b/core/ui/ui_menus.c
-index d1f630b..f7365fd 100644
+index d1f630b..d29d1b2 100644
 --- a/core/ui/ui_menus.c
 +++ b/core/ui/ui_menus.c
 @@ -111,6 +111,12 @@ extern const ui_scr_def_t ui_satellite_screen;	// ui_satellite.c
@@ -2023,7 +2131,122 @@ index d1f630b..f7365fd 100644
  	for (unsigned i = 0; i < RFOUNDRY_ABOUT_THIRD_PARTY_COUNT; i++) {
  		sb_chr(&b, '\n');
  		sb_str(&b, about_third[i][0]);
-@@ -8556,6 +8726,13 @@ static bool monitor_skip_unknown;
+@@ -8246,6 +8416,10 @@ static bool tool_shown(uint16_t i)
+ 	}
+ 	if (i == T_SATELLITE)
+ 		return CONFIG_SATELLITE_TLE;
++#if CONFIG_SIDE_MENU
++	if (i == T_ROAM || i == T_RX_EXT)
++		return false;	// EasyDV: settings, in ALL SETTINGS (Talk & listen > Roaming, Advanced > RX past bands)
++#endif
+ 	if (i == T_HOTSPOT || i == T_USB_NET || i == T_SFR)
+ 		return false;
+ 	if (i == T_RSSI_GRAPH)
+@@ -8286,9 +8460,47 @@ static uint16_t tools_count(void)
+ 	return n;
+ }
+ 
++#if CONFIG_SIDE_MENU
++static uint16_t tools_row(uint16_t row);
++#if CONFIG_MONITOR_SCAN
++static bool monitor_copy;	// EasyDV: the sweep screen was opened as Freq Reader (its title)
++#endif
++// EasyDV: the footer says what the focused tool does
++static const char *tool_about(uint16_t i)
++{
++	switch (i) {
++	case T_SCAN: return "Stops on a signal";
++	case T_MONITOR_SCAN: return "Lists signals + mode";
++	case T_FREQ_COPY: return "Reads a nearby radio";
++	case T_AIS: return "Ships nearby";
++	case T_APRS: return "Positions + messages";
++	case T_BATTERY: return "Charge + voltage";
++	case T_DIAG: return "Radio test values";
++	case T_DTMF: return "Stored DTMF codes";
++	case T_CW: return "Send + read Morse";
++	case T_POSITION: return "GPS position";
++	case T_RSSI_GRAPH: return "Signal over time";
++	case T_SATELLITE: return "FM satellite passes";
++	case T_TONE_SCAN: return "Finds CTCSS/DCS tone";
++	case T_NXDN_CHMAP: return "NXDN channel table";
++	default: return NULL;
++	}
++}
++#endif
++
+ static const char *tools_hint(void)
+ {
+-	static char hint[24];
++	static char hint[32];
++#if CONFIG_SIDE_MENU
++	const char *about = tool_about(tools_row(ui_frame()->focus));
++	if (about != NULL) {
++		sbuf_t a;
++		sb_init(&a, hint, sizeof hint);
++		sb_str(&a, about);
++		sb_str(&a, "  Back");
++		return hint;
++	}
++#endif
+ 	uint16_t n = tools_count();
+ 	sbuf_t b;
+ 	sb_init(&b, hint, sizeof hint);
+@@ -8302,10 +8514,24 @@ static const char *tools_hint(void)
+ 	return hint;
+ }
+ 
++#if CONFIG_SIDE_MENU
++// EasyDV: the list in alphabetical order (of the English names in tools_item; Battery's Supply stays in its place)
++static const uint8_t tools_order[T_COUNT] = {
++	T_AIS, T_APRS, T_BATTERY, T_DIAG, T_DTMF, T_FREQ_COPY, T_HOTSPOT, T_CW, T_POSITION, T_ROAM,
++	T_RSSI_GRAPH, T_RX_EXT, T_SATELLITE, T_SCAN, T_VFO_SCAN_HIGH, T_VFO_SCAN_LOW, T_MONITOR_SCAN, T_SFR, T_TONE_SCAN,
++	T_NXDN_CHMAP,
++	T_USB_NET, T_ZONE_SCAN, T_ZONE_OFFER,
++};
++#define TOOL_AT(k)	tools_order[k]
++#else
++#define TOOL_AT(k)	(k)
++#endif
++
+ // The tool on list row `row`
+ static uint16_t tools_row(uint16_t row)
+ {
+-	for (uint16_t i = 0; i < T_COUNT; i++) {
++	for (uint16_t k = 0; k < T_COUNT; k++) {
++		uint16_t i = TOOL_AT(k);
+ 		if (tool_shown(i) && row-- == 0)
+ 			return i;
+ 	}
+@@ -8324,9 +8550,14 @@ static void tools_item(uint16_t row, ui_item_t *it)
+ 		TRN(TOOLS_ROW_SCAN_LOW, "Scan low"), TRN(TOOLS_ROW_SCAN_HIGH, "Scan high"),
+ 		TRN(TONE_SCAN_TITLE, "Tone search"), TRN(RSSI_GRAPH_TITLE, "RSSI graph"),
+ #if CONFIG_MONITOR_SCAN
++		#if CONFIG_SIDE_MENU
++		[T_MONITOR_SCAN] = TRN(EASY_FINDER, "Signal Finder"),
++		[T_FREQ_COPY] = TRN(EASY_READER, "Freq Reader"),
++#else
+ 		[T_MONITOR_SCAN] = TRN(MSCAN_TITLE, "Frequency Scan"),
+ 		[T_FREQ_COPY] = TRN(MSCAN_COPY, "Frequency Copy"),
+ #endif
++#endif
+ #if CONFIG_DTMF_MEMORY && CONFIG_DTMF
+ 		[T_DTMF] = TRX(TOOLS_DTMF, "DTMF"),
+ #endif
+@@ -8478,8 +8709,12 @@ static void tools_select(uint16_t row, bool hold)
+ 		const radio_view_t *v = ui_view();
+ 		uint32_t hz = v->ch.rx_hz < 300000000u ? 145000000u : 435000000u;
+ 		if (v->monitor_scan.state == MC_OFF && v->state == RS_IDLE && !v->scan && !v->hotspot &&
+-		    radio_req_monitor_scan_start(hz, hz, 6250, -100, MC_FREQ_COPY))
++		    radio_req_monitor_scan_start(hz, hz, 6250, -100, MC_FREQ_COPY)) {
++#if CONFIG_SIDE_MENU
++			monitor_copy = true;
++#endif
+ 			ui_push(SCR_MONITOR_SCAN, 0);
++		}
+ 		else
+ 			ui_toast(TR(MSCAN_START_FAILED, "Sweep couldn't start"));
+ 		break;
+@@ -8556,6 +8791,13 @@ static bool monitor_skip_unknown;
  static int16_t monitor_threshold = -75;
  static char monitor_digits[UI_ENTRY_MAX + 1u];
  
@@ -2037,7 +2260,7 @@ index d1f630b..f7365fd 100644
  static bool monitor_supported_band(uint8_t i)
  {
  	if (i >= board_band_count())
-@@ -8597,6 +8774,9 @@ static void monitor_set_band(uint8_t band)
+@@ -8597,6 +8839,9 @@ static void monitor_set_band(uint8_t band)
  
  static void monitor_enter(void)
  {
@@ -2047,7 +2270,7 @@ index d1f630b..f7365fd 100644
  	monitor_edit = 0;
  	uint32_t lo, hi;
  	if (!monitor_band_limits(monitor_band, &lo, &hi))
-@@ -8635,7 +8815,7 @@ static const char *monitor_mode(const radio_monitor_view_t *m)
+@@ -8635,7 +8880,7 @@ static const char *monitor_mode(const radio_monitor_view_t *m)
  	case MC_NXDN96: return m->control ? "NXDN96 trunk" : "NXDN96";
  	case MC_YSF: return "YSF";
  	case MC_M17: return "M17";
@@ -2056,7 +2279,7 @@ index d1f630b..f7365fd 100644
  	case MC_CW: return "CW RSSI";
  	default: return TR(MSCAN_UNKNOWN, "Unidentified");
  	}
-@@ -8662,6 +8842,10 @@ static const char *monitor_filter_name(void)
+@@ -8662,6 +8907,10 @@ static const char *monitor_filter_name(void)
  
  static const char *monitor_body(void)
  {
@@ -2067,7 +2290,7 @@ index d1f630b..f7365fd 100644
  	const radio_monitor_view_t *m = &ui_view()->monitor_scan;
  	if (m->restore_fault)
  		return TR(MSCAN_RESTORE_FAULT, "Restore failed. TX locked.");
-@@ -8679,6 +8863,10 @@ static const char *monitor_body(void)
+@@ -8679,6 +8928,10 @@ static const char *monitor_body(void)
  
  static uint16_t monitor_count(void)
  {
@@ -2078,7 +2301,7 @@ index d1f630b..f7365fd 100644
  	return monitor_active() ? (ui_view()->monitor_scan.auto_digital ? MS_ACTIVE_COUNT : MS_VOICE) : MS_CONFIG_COUNT;
  }
  
-@@ -8732,6 +8920,12 @@ static void monitor_config_item(uint16_t i, ui_item_t *it)
+@@ -8732,6 +8985,12 @@ static void monitor_config_item(uint16_t i, ui_item_t *it)
  
  static void monitor_item(uint16_t i, ui_item_t *it)
  {
@@ -2091,7 +2314,7 @@ index d1f630b..f7365fd 100644
  	if (!monitor_active()) {
  		monitor_config_item(i, it);
  		return;
-@@ -8877,15 +9071,13 @@ static bool monitor_post_saved(uint16_t slot, const radio_monitor_view_t *m, cha
+@@ -8877,15 +9136,13 @@ static bool monitor_post_saved(uint16_t slot, const radio_monitor_view_t *m, cha
  	return ui_svc_write_channel(slot, ch, 0);
  }
  
@@ -2110,7 +2333,7 @@ index d1f630b..f7365fd 100644
  	}
  	channel_t ch = { .rx_hz = m->hz, .tx_hz = m->hz, .rx_only = true, .bw = RADIO_BW_12K5,
  			 .power = CODEPLUG_POWER_DEFAULT, .system = CODEPLUG_SYSTEM_NONE, .rx_tone = m->copied_tone };
-@@ -8896,12 +9088,42 @@ static void monitor_save(void)
+@@ -8896,12 +9153,42 @@ static void monitor_save(void)
  	if (m->tg != UINT32_MAX)
  		ch.contact = codeplug_contact_find_index(m->tg, true, NULL);
  #endif
@@ -2123,16 +2346,16 @@ index d1f630b..f7365fd 100644
 +	}
 +	ui_toast(TR(TOAST_SAVE_FAILED, "Couldn't save: try again"));
 +	return 0;
-+}
-+
+ }
+ 
 +#if CONFIG_SIDE_MENU && CONFIG_ZONE_EDIT
 +static void monitor_zones_show(bool on)
 +{
 +	monitor_zones = on;
 +	ui_frame()->focus = on ? ui_view()->zone_index : MS_SAVE;
 +	ui_frame()->top = 0;
- }
- 
++}
++
 +static void monitor_save_in(uint16_t zone)
 +{
 +	static zone_t z;	// too big for the stack
@@ -2156,7 +2379,7 @@ index d1f630b..f7365fd 100644
  #if CONFIG_MONITOR_SCAN
  #define AUTO_MAP_RESELECT() radio_req_monitor_scan(RADIO_MONITOR_SKIP)
  #include "ui/auto_site.inc"
-@@ -8919,6 +9141,12 @@ static void monitor_select(uint16_t i, bool hold)
+@@ -8919,6 +9206,12 @@ static void monitor_select(uint16_t i, bool hold)
  {
  	(void)hold;
  	const radio_monitor_view_t *m = &ui_view()->monitor_scan;
@@ -2169,7 +2392,7 @@ index d1f630b..f7365fd 100644
  	if (monitor_active()) {
  		if (i == MS_STOP) {
  			radio_req_monitor_scan(RADIO_MONITOR_STOP);
-@@ -8927,7 +9155,16 @@ static void monitor_select(uint16_t i, bool hold)
+@@ -8927,7 +9220,16 @@ static void monitor_select(uint16_t i, bool hold)
  		} else if (!m->restore_fault && i == MS_UNMAPPED && m->auto_digital && m->missing != UINT16_MAX) {
  			auto_site_open(m);
  		} else if (!m->restore_fault && i == MS_SAVE) {
@@ -2187,7 +2410,7 @@ index d1f630b..f7365fd 100644
  		} else if (!m->restore_fault && i == MS_SKIP) {
  			radio_req_monitor_scan(RADIO_MONITOR_SKIP);
  		} else if (!m->restore_fault && i == MS_PAUSE) {
-@@ -8998,6 +9235,12 @@ static void monitor_adjust(int direction)
+@@ -8998,6 +9300,12 @@ static void monitor_adjust(int direction)
  
  static bool monitor_key(const input_event_t *ev)
  {
@@ -2200,7 +2423,58 @@ index d1f630b..f7365fd 100644
  	if (monitor_edit == 0 || monitor_active())
  		return false;
  	bool frequency = monitor_edit == MS_LO || monitor_edit == MS_HI;
-@@ -9710,6 +9953,11 @@ static const tr_id_t n_style[] = {
+@@ -9037,12 +9345,19 @@ static bool monitor_key(const input_event_t *ev)
+ 
+ static const char *monitor_title(void)
+ {
+-	static char title[25];
++	static char title[40];
+ 	const radio_monitor_view_t *m = &ui_view()->monitor_scan;
+-	if (!monitor_active() || m->hz == 0)
+-		return NULL;
+ 	sbuf_t b;
+ 	sb_init(&b, title, sizeof title);
++#if CONFIG_SIDE_MENU
++	sb_str(&b, monitor_copy ? TR(EASY_READER, "Freq Reader") : TR(EASY_FINDER, "Signal Finder"));
++	if (!monitor_active() || m->hz == 0)
++		return title;
++	sb_chr(&b, ' ');
++#else
++	if (!monitor_active() || m->hz == 0)
++		return NULL;
++#endif
+ 	sb_freq(&b, m->hz);
+ 	if (m->state == MC_HELD && m->mode != MC_UNKNOWN) {
+ 		sb_chr(&b, ' ');
+@@ -9056,10 +9371,18 @@ static void monitor_leave(void)
+ 	if (!ui_view()->monitor_scan.auto_digital)
+ 		radio_req_monitor_scan(RADIO_MONITOR_STOP);
+ 	monitor_edit = 0;
++#if CONFIG_SIDE_MENU
++	monitor_copy = false;
++#endif
+ }
+ 
+ static const ui_scr_def_t monitor_scan_screen = {
++#if CONFIG_SIDE_MENU
++	// EasyDV: one screen for both tools, titled (monitor_title) by the one that opened it
++	.name = "monitor-scan", .flags = SF_LIST | SF_FIELD, .prefix = TR_NONE,
++#else
+ 	.name = "monitor-scan", .flags = SF_LIST | SF_FIELD, .prefix = TRN(MSCAN_TITLE, "Frequency Scan"),
++#endif
+ 	.hint = TRN(HINT_BACK, "Back"), .enter = monitor_enter, .leave = monitor_leave, .count = monitor_count,
+ 	.item = monitor_item, .title = monitor_title, .body = monitor_body, .select = monitor_select, .key = monitor_key,
+ };
+@@ -9641,7 +9964,7 @@ static const ui_scr_def_t tone_scan_screen = {
+ #if CONFIG_UI_SETTINGS
+ 
+ typedef enum { ST_TOGGLE, ST_LIST, ST_NUMBER, ST_ACTION } set_type_t;
+-enum { SA_DIAG, SA_FIRMWARE, SA_CODEPLUG, SA_RESET, SA_MY_RADIO, SA_CRASH, SA_LANGUAGE, SA_HARDWARE, SA_FIXED_POS, SA_DATA_SERVICES,
++enum { SA_ROAMING, SA_DIAG, SA_FIRMWARE, SA_CODEPLUG, SA_RESET, SA_MY_RADIO, SA_CRASH, SA_LANGUAGE, SA_HARDWARE, SA_FIXED_POS, SA_DATA_SERVICES,
+        SA_BL_TEST, SA_PIN_CHANGE, SA_PIN_REMOVE, SA_PIN_CPS_SETUP, SA_PIN_CPS_ACCESS, SA_READ_PIN_SET, SA_READ_PIN_REMOVE, SA_SAVE_GPS_POS, SA_DSTAR_MESSAGE,
+        SA_CHANNEL_KEY };
+ 
+@@ -9710,6 +10033,11 @@ static const tr_id_t n_style[] = {
  };
  _Static_assert(sizeof v_style / sizeof v_style[0] == sizeof n_style / sizeof n_style[0], "visual style labels");
  #endif
@@ -2212,7 +2486,7 @@ index d1f630b..f7365fd 100644
  static const int16_t v_theme[] = { UI_THEME_DARK, UI_THEME_LIGHT, UI_THEME_HIGH_CONTRAST, UI_THEME_NIGHT,
  	UI_THEME_BLACK_ORANGE, UI_THEME_NIGHT_GREEN };
  static const tr_id_t n_theme[] = {
-@@ -9729,6 +9977,7 @@ static const tr_id_t n_accent[] = { TRN(VALUE_DEFAULT, "Default"), TRN(SET_VALUE
+@@ -9729,6 +10057,7 @@ static const tr_id_t n_accent[] = { TRN(VALUE_DEFAULT, "Default"), TRN(SET_VALUE
  	TRN(SET_VALUE_ACCENT_TEAL, "Teal"), TRN(SET_VALUE_ACCENT_LIGHT_BLUE, "Light blue"),
  	TRN(SET_VALUE_ACCENT_PURPLE, "Purple"), TRN(SET_VALUE_ACCENT_PINK, "Pink") };
  #endif
@@ -2220,7 +2494,7 @@ index d1f630b..f7365fd 100644
  static const int16_t v_tot[] = { 0, 30, 60, 120, 180, 300, 600 };
  static const tr_id_t n_tot[] = { TRN(VALUE_OFF, "Off"), TRX(VALUE_30_S, "30 s"), TRN(VALUE_1_MIN, "1 min"),
  	TRN(VALUE_2_MIN, "2 min"), TRN(VALUE_3_MIN, "3 min"), TRN(VALUE_5_MIN, "5 min"), TRN(VALUE_10_MIN, "10 min") };
-@@ -10053,12 +10302,20 @@ static const set_item_t s_display[] = {
+@@ -10053,12 +10382,20 @@ static const set_item_t s_display[] = {
  	NUMBER(TRN(SET_LABEL_BRIGHTNESS, "Brightness"), "backlight", UI_SET_BRIGHTNESS, 10, 100, 10, "%"),
  	LIST(TRN(SET_LABEL_BACKLIGHT_DIM_OFF, "Backlight Dim/Off"), "timeout", UI_SET_BACKLIGHT_S, v_backlight,
  		n_backlight),
@@ -2242,7 +2516,7 @@ index d1f630b..f7365fd 100644
  	TOGGLE(TRN(SET_LABEL_HINT_ROW, "Hint row"), "help", UI_SET_HINTS),
  #if CONFIG_DMR
  	TOGGLE(TRN(SET_LABEL_TG_NAME_FIRST, "Talkgroup name first"), "talk line label TG number Home",
-@@ -10071,7 +10328,7 @@ static const set_item_t s_display[] = {
+@@ -10071,7 +10408,7 @@ static const set_item_t s_display[] = {
  #endif
  	LIST(TRN(SET_LABEL_STATUS_LEDS, "Status LEDs"), "light amber blink scan", UI_SET_RADIO_LED_MODE, v_led_mode, n_led_mode),
  	TOGGLE(TRN(SET_LABEL_HOME_ZONE, "Zone name on Home"), "display current zone name", UI_SET_HOME_ZONE),
@@ -2251,7 +2525,7 @@ index d1f630b..f7365fd 100644
  	LIST(TRN(SET_LABEL_HOME_TEXT_COLOR, "Home text color"), "home foreground", UI_SET_HOME_TEXT_COLOR, v_accent, n_accent),
  #endif
  #if CONFIG_DUAL_WATCH
-@@ -10083,7 +10340,9 @@ static const set_item_t s_display[] = {
+@@ -10083,7 +10420,9 @@ static const set_item_t s_display[] = {
  #endif
  	// Last, so the rows above keep their places; its search words are "language" in other languages, for a user who
  	// can't read the English
@@ -2261,7 +2535,53 @@ index d1f630b..f7365fd 100644
  };
  #if CONFIG_DSTAR_TX_EQ
  static const int16_t v_dstar_tx_eq[] = { DSTAR_TX_EQ_NORMAL, DSTAR_TX_EQ_LOW_CUT, DSTAR_TX_EQ_BRIGHT,
-@@ -10398,6 +10657,11 @@ static bool set_hidden(const set_item_t *s)
+@@ -10159,8 +10498,12 @@ static const set_item_t s_talk[] = {
+ 	TOGGLE(TRN(SET_LABEL_RDS_AF, "Follow station (AF)"), "RDS alternative frequency weak signal broadcast FM", UI_SET_RDS_AF),
+ 	LIST(TRN(SET_LABEL_RDS_PTY, "Program type"), "RDS PTY RBDS broadcast FM genre America", UI_SET_RDS_PTY, v_rds_pty, n_rds_pty),
+ #endif
++#if CONFIG_SIDE_MENU
++	// EasyDV: a setting rather than a tool; last, so the rows above keep their places
++	ACTION(TRN(TITLE_ROAMING, "Roaming"), "repeater roam DMR site", SA_ROAMING),
++#endif
+ };
+-static const set_item_t s_privacy[] = {
++static const set_item_t s_privacy[] __attribute__((unused)) = {	// EasyDV's groups[] leave it out
+ #if CONFIG_DMR_PRIVACY && CONFIG_CHANNEL_EDIT
+ 	// The key of the channel or VFO in use, in its own editor (the channel's key rows, the VFO's key tile)
+ 	ACTION(TRN(SET_LABEL_CHANNEL_KEY, "This channel's key"), "encryption AES scrambler privacy", SA_CHANNEL_KEY),
+@@ -10345,6 +10688,23 @@ static const set_item_t s_advanced[] = {
+ 
+ #define GROUP(nm, a)		{ nm, nm, a, sizeof a / sizeof a[0] }
+ #define GROUP_T(nm, t, a)	{ nm, t, a, sizeof a / sizeof a[0] }
++#if CONFIG_SIDE_MENU
++// EasyDV: in alphabetical order, Privacy left out (an amateur radio has none); Zone scan speed stays last, where Tools
++// opens it (zone_scan_open)
++static const set_group_t groups[] = {
++	GROUP(TRN(SET_ROW_ADVANCED, "Advanced"), s_advanced),
++	GROUP(TRN(SET_ROW_CONNECTIONS, "Connections"), s_connections),
++	GROUP(TRN(SET_ROW_DISPLAY, "Display"), s_display),
++	GROUP(TRN(WORD_KEY_LOCK, "Key lock"), s_lock),
++	GROUP(TRN(SET_ROW_KEYS, "Keys"), s_keys),
++	GROUP(TRN(SET_ROW_LOCATION, "Location"), s_location),
++	GROUP_T(TRN(SET_ROW_MY_RADIO, "My radio"), TRN(SET_TITLE_MY_RADIO, "My Radio"), s_my_radio),
++	GROUP_T(TRN(SET_ROW_POWER_SAVING, "Power saving"), TRN(SET_TITLE_POWER_SAVING, "Power Saving"), s_power),
++	GROUP(TRN(SET_ROW_SOUND, "Sound"), s_sound),
++	GROUP_T(TRN(SET_ROW_TALK_LISTEN, "Talk & listen"), TRN(SET_TITLE_TALK_LISTEN, "Talk & Listen"), s_talk),
++	GROUP(TRN(TOOLS_ROW_ZONE_SCAN_SPEED, "Zone scan speed"), s_zone_scan),
++};
++#else
+ static const set_group_t groups[] = {
+ 	GROUP(TRN(SET_ROW_SOUND, "Sound"), s_sound), GROUP(TRN(SET_ROW_DISPLAY, "Display"), s_display),
+ 	GROUP_T(TRN(SET_ROW_TALK_LISTEN, "Talk & listen"), TRN(SET_TITLE_TALK_LISTEN, "Talk & Listen"), s_talk),
+@@ -10357,6 +10717,7 @@ static const set_group_t groups[] = {
+ 		GROUP(TRN(SET_ROW_ADVANCED, "Advanced"), s_advanced),
+ 	GROUP(TRN(TOOLS_ROW_ZONE_SCAN_SPEED, "Zone scan speed"), s_zone_scan),
+ };
++#endif
+ #define GROUPS	(sizeof groups / sizeof groups[0])
+ 
+ static void zone_scan_open(void)
+@@ -10398,6 +10759,11 @@ static bool set_hidden(const set_item_t *s)
  #if CONFIG_KEY_ASSIGN
  	if (s->type != ST_ACTION && s->id >= UI_SET_KEY_FIRST && s->id <= UI_SET_KEY_LAST) {
  		key_labels();
@@ -2273,7 +2593,7 @@ index d1f630b..f7365fd 100644
  		// a key this radio doesn't have (side keys, then the keys programmable on Home)
  		return (s->id - UI_SET_KEY_FIRST) / 2 >= board.side_key_count + board.home_key_count;
  	}
-@@ -10780,6 +11044,9 @@ static const char *set_why_not(const set_item_t *s)
+@@ -10780,6 +11146,9 @@ static const char *set_why_not(const set_item_t *s)
  	case UI_SET_VOX_TAIL_MS:
  		return feats() & UI_FEAT_VOX ? NULL : TR(WHY_VOX_NOT_ON_RADIO_YET, "VOX: not on this radio yet");
  	case UI_SET_MIC_GAIN:
@@ -2283,7 +2603,15 @@ index d1f630b..f7365fd 100644
  		if (!mic_gain_available())
  			return TR(WHY_MIC_GAIN_NOT_IN_BUILD, "Mic gain: not in this build");
  		return mic_agc_on() ? TR(SET_WHY_MIC_AGC_SETS_LEVEL, "Mic AGC sets the level") : NULL;
-@@ -12076,6 +12343,12 @@ const ui_scr_def_t *const ui_scr[SCR_COUNT] = {
+@@ -10927,6 +11296,7 @@ static void group_select(uint16_t i, bool hold)
+ 		case SA_DIAG: ui_push(SCR_DIAG, 0); break;
+ #endif
+ 		case SA_FIRMWARE: ui_push(SCR_ABOUT, 0); break;
++		case SA_ROAMING: ui_push(SCR_ROAM, 0); break;
+ 		case SA_CODEPLUG: ui_push(SCR_INFO, INFO_CODEPLUG); break;
+ 		case SA_MY_RADIO: ui_push(SCR_DMR_ID, 0); break;
+ #if CONFIG_DSTAR && CONFIG_CHANNEL_EDIT
+@@ -12076,6 +12446,12 @@ const ui_scr_def_t *const ui_scr[SCR_COUNT] = {
  	[SCR_ACTIONS] = &actions_screen, [SCR_CONTACTS] = &contacts_screen,
  	[SCR_MESSAGES] = &messages_screen, [SCR_MESSAGE] = &message_screen, [SCR_COMPOSE] = &compose_screen,
  	[SCR_MESSAGE_READ] = &message_read_screen,
@@ -3278,6 +3606,22 @@ index 63e326b..698fdbe 100644
  	// Optional D-STAR PCM preamp, Q8: zero keeps the captured microphone level.
  	uint16_t dstar_mic_preamp_q8;
  	// Board input trim for the optional M17 and D-STAR software AGC. Zero keeps manual gain.
+diff --git a/platform/hrc7000/gps_hrc.c b/platform/hrc7000/gps_hrc.c
+index d55f5ed..e519a8d 100644
+--- a/platform/hrc7000/gps_hrc.c
++++ b/platform/hrc7000/gps_hrc.c
+@@ -32,8 +32,9 @@ static const hrc_gps_cfg_t *cfg;
+ static volatile bool present;
+ static gps_power_t power;		// the probe, then the setting (gps_enable)
+ static TaskHandle_t task;
+-// CASIC Multimode Satellite Navigation Receiver Protocol 1.6.5, GPS + BeiDou. Volatile configuration only.
+-static const char gps_bds_cmd[] = "$PCAS04,3*1A\r\n";
++// CASIC Multimode Satellite Navigation Receiver Protocol 1.6.5. EasyDV: GPS + BeiDou + GLONASS (1 | 2 | 4), more
++// satellites for a quicker fix. Volatile configuration only.
++static const char gps_bds_cmd[] = "$PCAS04,7*1E\r\n";
+ static const char *gps_cmd_next;
+ static bool gps_session_heard;
+ 
 diff --git a/tests/host/Makefile b/tests/host/Makefile
 index 74cb8a3..0a945bd 100644
 --- a/tests/host/Makefile

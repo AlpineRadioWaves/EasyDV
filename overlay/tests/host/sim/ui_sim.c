@@ -813,6 +813,10 @@ bool radio_req_dmr_replay(radio_dmr_replay_cmd_t cmd)
 }
 #endif
 
+#if CONFIG_VOX
+static int32_t sim_vox_level = 5, sim_vox_tail = 1500;	// the radio core's defaults (radio_settings_t)
+#endif
+
 int32_t ui_svc_setting_get(uint8_t id)
 {
 #if CONFIG_SIDE_MENU
@@ -822,6 +826,13 @@ int32_t ui_svc_setting_get(uint8_t id)
 #if CONFIG_DMR_REPLAY
 	if (id == UI_SET_DMR_REPLAY)
 		return view.dmr.replay_enabled;
+#endif
+#if CONFIG_VOX
+	// The radio core keeps VOX's gain and delay, as on the radio (ui_svc_storage.c): only ui_svc_apply changes them
+	if (id == UI_SET_VOX_LEVEL)
+		return sim_vox_level;
+	if (id == UI_SET_VOX_TAIL_MS)
+		return sim_vox_tail;
 #endif
 	return id >= UI_SET_RAM_COUNT && id < UI_SET_COUNT ? sim_late[id - UI_SET_RAM_COUNT] : ui_svc_ram_get(id);
 }
@@ -840,6 +851,10 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 #endif
 	if (id == UI_SET_VFO_SCAN_LOW || id == UI_SET_VFO_SCAN_HIGH)
 		return true;	// ui_svc_apply updates the radio-owned value
+#if CONFIG_VOX
+	if (id == UI_SET_VOX_LEVEL || id == UI_SET_VOX_TAIL_MS)
+		return true;	// the same
+#endif
 	if (id < UI_SET_RAM_COUNT || id >= UI_SET_COUNT)
 		return ui_svc_ram_set(id, value);
 	sim_late[id - UI_SET_RAM_COUNT] = value;
@@ -2902,6 +2917,7 @@ bool ui_svc_scan(bool on)
 {
 	view.scan = on ? (view.vfo ? 2 : 1) : 0;	// scan_kind_t: zone, VFO
 	view.scan_last_stop = 0;
+	view.scan_down = false;	// every scan starts upward
 	changed();
 	return true;
 }
@@ -2954,6 +2970,12 @@ void ui_svc_ptt_block(bool blocked) { ptt_blocked = blocked; }
 void ui_svc_volume_hold(bool hold) { vol_held = hold; }
 void ui_svc_apply(uint8_t id, int32_t value)
 {
+#if CONFIG_VOX
+	if (id == UI_SET_VOX_LEVEL)
+		sim_vox_level = value;
+	if (id == UI_SET_VOX_TAIL_MS)
+		sim_vox_tail = value;
+#endif
 	if (id == UI_SET_LONG_PRESS_MS)
 		sim_rec.long_press_ms = (uint32_t)value;
 	else if (id == UI_SET_TOT_S)
@@ -2971,6 +2993,15 @@ void ui_svc_apply(uint8_t id, int32_t value)
 		sim_late[id - UI_SET_RAM_COUNT] = value;
 }
 void ui_svc_scan_next(void) { view.scan_last_stop = 0; changed(); }
+// EasyDV's knob in a scan: its way is the scan's from now on (the radio core's RSCAN_UP / RSCAN_DOWN), and on at once
+void radio_req_scan(uint8_t cmd)
+{
+	if ((cmd == RSCAN_UP || cmd == RSCAN_DOWN) && (view.scan == 1 || view.scan == 2)) {
+		view.scan_down = cmd == RSCAN_DOWN;
+		view.scan_last_stop = 0;
+		changed();
+	}
+}
 bool ui_svc_scan_skip(uint32_t target)
 {
 	if (!target)

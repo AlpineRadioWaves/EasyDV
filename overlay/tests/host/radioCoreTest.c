@@ -6835,6 +6835,69 @@ static void test_scan_all_receive_bands(void)
 	req(RREQ_SCAN, RSCAN_CANCEL);
 	CHECK(sm.view.ch.rx_hz == 1120000000);
 
+	// EasyDV: a zone scan turned round goes to the positions below, and round to the end of the zone
+	setup_codeplug();
+	start();
+	req(RREQ_SCAN, RSCAN_ZONE);
+	for (unsigned i = 0; i < 16 && sm.scan_seeking; i++)
+		run(RADIO_POLL_MS);
+	CHECK(sm.view.zone_pos == 1 && !sm.view.scan_down);
+	req(RREQ_SCAN, RSCAN_DOWN);
+	for (unsigned i = 0; i < 16 && sm.scan_seeking; i++)
+		run(RADIO_POLL_MS);
+	CHECK(sm.view.zone_pos == 0 && sm.view.scan_down);
+	req(RREQ_SCAN, RSCAN_DOWN);
+	for (unsigned i = 0; i < 16 && sm.scan_seeking; i++)
+		run(RADIO_POLL_MS);
+	CHECK(sm.view.zone_pos == 4);
+	req(RREQ_SCAN, RSCAN_CANCEL);
+#if CODEPLUG_DM32_ZONE_SCAN
+	// ... and across the selected zones: below zone 0's first channel comes the other zone's last stop
+	linked = 3;
+	start();
+	req(RREQ_SCAN, RSCAN_ZONE);
+	for (unsigned i = 0; i < 32 && sm.scan_seeking; i++)
+		run(RADIO_POLL_MS);
+	CHECK(sm.view.zone_index == 0 && sm.view.channel_number == 2);
+	req(RREQ_SCAN, RSCAN_DOWN);
+	for (unsigned i = 0; i < 32 && sm.scan_seeking; i++)
+		run(RADIO_POLL_MS);
+	CHECK(sm.view.zone_index == 0 && sm.view.channel_number == 1);
+	req(RREQ_SCAN, RSCAN_DOWN);
+	for (unsigned i = 0; i < 32 && sm.scan_seeking; i++)
+		run(RADIO_POLL_MS);
+	CHECK(sm.view.zone_index == 1 && sm.view.channel_number == 6);	// zone 0's other selected zone, from its end
+	req(RREQ_SCAN, RSCAN_CANCEL);
+	linked = 0;
+#endif
+	setup_codeplug();
+	start();
+	board_rx_ext_set(true);
+	req(RREQ_VFO, 1);
+	req(RREQ_VFO_SET, 1120000000);
+	req(RREQ_VFO_STEP_SIZE, 12500);
+
+	// EasyDV: the knob turns the scan round. Down from the bottom goes round to the top, then down across the gap;
+	// up again goes the usual way, and the view says which way it runs
+	radio_sm_request(&sm, &(radio_req_t){ RREQ_SCAN_VFO, 174000000, 400025000 }, now);
+	CHECK(sm.view.ch.rx_hz == 174000000 && !sm.view.scan_down);
+	req(RREQ_SCAN, RSCAN_DOWN);
+	CHECK(sm.view.scan == SCAN_VFO && sm.view.scan_down && sm.view.ch.rx_hz == 400025000);
+	req(RREQ_SCAN, RSCAN_DOWN);
+	CHECK(sm.view.ch.rx_hz == 400012500);
+	req(RREQ_SCAN, RSCAN_DOWN);
+	CHECK(sm.view.ch.rx_hz == 400000000);
+	req(RREQ_SCAN, RSCAN_DOWN);
+	CHECK(sm.view.ch.rx_hz == 174000000);
+	req(RREQ_SCAN, RSCAN_UP);
+	CHECK(!sm.view.scan_down && sm.view.ch.rx_hz == 400000000);
+	req(RREQ_SCAN, RSCAN_DOWN);
+	req(RREQ_SCAN, RSCAN_CANCEL);
+	req(RREQ_SCAN, RSCAN_VFO);
+	CHECK(sm.view.scan == SCAN_VFO && !sm.view.scan_down);	// a new scan starts upward
+	req(RREQ_SCAN, RSCAN_CANCEL);
+	CHECK(sm.view.ch.rx_hz == 1120000000);
+
 	// Saved bounds are independent of the frequency at which the user starts the sweep.
 	sm.set.scan_lo_hz = 174000000;
 	sm.set.scan_hi_hz = 400025000;

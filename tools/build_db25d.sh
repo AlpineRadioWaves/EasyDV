@@ -41,8 +41,10 @@ fi
 CROSS=${CROSS:-$root/.work/base/toolchain/bin/csky-elf-}
 time=$(git log -1 --format=%ct 2>/dev/null || date +%s)
 make -C "$tree" -j"$jobs" BOARD=db25d "CROSS=$CROSS" "GITVERSION=easydv-$version" GITDIRTY= "RFOUNDRY_GIT_TIME=$time" \
-	RFOUNDRY_PRESET=custom LTO=1 CONFIG_LANG_ES=n CONFIG_LANG_IT=n CONFIG_LANG_FR=n CONFIG_LANG_ZH=n all stack-check
+	RFOUNDRY_PRESET=custom LTO=1 CONFIG_LANG_ES=n CONFIG_LANG_IT=n CONFIG_LANG_FR=n CONFIG_LANG_ZH=n CONFIG_DMR_PRIVACY=n CONFIG_P25_DES=n CONFIG_NXDN_SCRAMBLER=n CONFIG_AIR_AES=n \
+	CONFIG_DMR_IP_GATEWAY=n CONFIG_NET_PPP=n CONFIG_NET_TCP=n CONFIG_NET_KISS=n CONFIG_MDNS=n CONFIG_TFTP=n CONFIG_TFTP_IDDB=n \
+	CONFIG_DMR_CONTROL_STATION=n CONFIG_SNMP=n all stack-check
 mkdir -p dist
-cp "$tree/build/db25d/rfoundry_db25d_install.bin" "dist/easydv-db25d-$version-install.bin"
-(cd dist && sha256sum "easydv-db25d-$version-install.bin" > "SHA256SUMS.db25d")
-echo "dist/easydv-db25d-$version-install.bin: first stage and application, without the AMBE codec"
+cp "$tree/build/db25d/rfoundry_db25d_install.bin" "dist/easydv-db25d-$version.bin"
+(cd dist && sha256sum "easydv-db25d-$version.bin" > "SHA256SUMS.db25d")
+echo "dist/easydv-db25d-$version.bin: first stage and application, without the AMBE codec"

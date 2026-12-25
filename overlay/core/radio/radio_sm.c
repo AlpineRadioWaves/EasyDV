@@ -5640,6 +5640,65 @@ static bool __attribute__((noinline)) scan_across_next(radio_sm_t *sm)
 	}
 	return false;
 }
+
+// EasyDV: scan_across_next turned round (the knob): the rest of this zone below the stop, the selected zones
+// downward from their last channel, last the top of this zone. scan_offset is the position to go on from plus one
+static bool __attribute__((noinline)) scan_across_prev(radio_sm_t *sm)
+{
+	uint16_t count = codeplug_zone_count();
+	uint16_t current = sm->view.zone_index;
+	if (!count || count > CODEPLUG_ZONES_MAX || current >= count)
+		return false;
+	unsigned budget = 8;
+	unsigned first = sm->scan_seeking ? sm->scan_pass : 0;
+	unsigned resume = sm->scan_seeking ? sm->scan_offset : 0;
+	sm->scan_seeking = false;
+	channel_t ch;
+	for (uint16_t pass = first; pass <= count; pass++) {
+		uint16_t zi = (uint16_t)((current + count - pass % count) % count);
+		if (!scan_selected_zone(sm, zi))
+			continue;
+		if (!budget) {
+			sm->scan_seeking = true;
+			sm->scan_pass = (uint8_t)pass;
+			sm->scan_offset = 0;
+			return false;
+		}
+		const zone_t *z = &sm->zone;
+		if (zi != current) {
+			budget--;
+			if (!read_zone(zi, &scan_zone_scratch))
+				continue;
+			z = &scan_zone_scratch;
+		}
+		int top = pass == 0 ? (int)sm->view.zone_pos - 1 : (int)z->count - 1;
+		int bottom = pass == count ? (int)sm->view.zone_pos + 1 : 0;
+		if (pass == first && resume != 0 && (int)resume - 1 < top)
+			top = (int)resume - 1;
+		for (int pos = top; pos >= bottom; pos--) {
+			if (!budget) {
+				sm->scan_seeking = true;
+				sm->scan_pass = (uint8_t)pass;
+				sm->scan_offset = (uint8_t)(pos + 1);
+				return false;
+			}
+			budget--;
+			uint16_t number = z->channels[pos];
+			if (number == sm->view.channel_number || !channel_read(number, &ch) ||
+			    ch.scan_skip || !scan_zone_listens(&ch, number))
+				continue;
+			bool skip = false;
+			for (unsigned i = 0; i < sm->scan.skipped; i++)
+				skip |= sm->scan.skip_hz[i] == number;
+			if (skip)
+				continue;
+			set_zone(sm, zi, z);
+			set_channel(sm, (uint16_t)pos, &ch);
+			return true;
+		}
+	}
+	return false;
+}
 #endif
 
 static uint32_t scan_zone_stop(const radio_sm_t *sm)
@@ -5750,7 +5809,9 @@ static bool scan_step(radio_sm_t *sm, uint32_t now_ms)
 		if (sm->view.bcast && step != 0 && from >= sc->lo_hz && from <= sc->hi_hz)
 			from -= (from - sc->lo_hz) % step;
 #endif
-		uint32_t hz = scan_next_hz_in_bands(sc, from, step, board.bands, board_band_count());
+		uint32_t hz = sc->down && scan_down_ok(sc, step) ?
+			scan_prev_hz_in_bands(sc, from, step, board.bands, board_band_count()) :
+			scan_next_hz_in_bands(sc, from, step, board.bands, board_band_count());
 		if (hz == 0) {
 			scan_stop(sm, false, now_ms);
 			return false;
@@ -5761,7 +5822,7 @@ static bool scan_step(radio_sm_t *sm, uint32_t now_ms)
 		tune(sm, now_ms);
 #if CODEPLUG_DM32_ZONE_SCAN
 	} else if (sm->scan_across_zones) {
-		if (!scan_across_next(sm)) {
+		if (!(sm->scan.down ? scan_across_prev(sm) : scan_across_next(sm))) {
 			if (sm->scan_seeking)
 				scan_publish(sm);
 			else
@@ -5912,6 +5973,7 @@ static void scan_start(radio_sm_t *sm, uint8_t kind, uint32_t lo_hz, uint32_t hi
 	sc->lo_hz = lo_hz;
 	sc->hi_hz = hi_hz;
 	scan_begin(sc, kind, &cfg, now_ms);
+	sm->view.scan_down = false;	// EasyDV: every scan starts upward
 	sc->step_hz = step_hz;
 #if CONFIG_AM_RX
 	sc->airband_833 = air833;
@@ -6576,6 +6638,20 @@ static void scan_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now_ms
 			scan_start(sm, sm->view.vfo ? SCAN_VFO : SCAN_ZONE, 0, 0, now_ms);
 		}
 		break;
+	case RSCAN_UP:
+	case RSCAN_DOWN:
+		// EasyDV: the knob's way is the scan's from now on, and it moves on at once as NEXT
+		if (sm->scan.kind == SCAN_VFO || sm->scan.kind == SCAN_ZONE) {
+			sm->scan.down = req->arg == RSCAN_DOWN;
+			if (sm->view.scan_down != sm->scan.down) {
+				sm->view.scan_down = sm->scan.down;
+#if CODEPLUG_DM32_ZONE_SCAN
+				sm->scan_seeking = false;	// a search under way counted the other way
+#endif
+				changed(sm);
+			}
+		}
+		/* fall through */
 	case RSCAN_NEXT:
 		if (sm->scan.kind == SCAN_VFO || sm->scan.kind == SCAN_ZONE) {
 			sm->view.scan_last_stop = 0;

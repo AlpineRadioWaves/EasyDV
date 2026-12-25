@@ -67,12 +67,16 @@ fi
 
 id=$(git rev-parse HEAD 2>/dev/null || echo 0000000000000000000000000000000000000000)
 time=$(git log -1 --format=%ct 2>/dev/null || date +%s)
+# Amateur radio only (0.14.1): no encryption or scrambling, and no IP gateway (IP over DMR) with the network on the
+# programming cable it carries (PPP, TCP, KISS, mDNS, TFTP, control station, SNMP)
 set -- -C "$tree" BOARD=dm32 "CROSS=$CROSS" "GITVERSION=easydv-$version" GITDIRTY= "RFOUNDRY_GIT_TIME=$time" \
 	RFOUNDRY_PRESET=custom LTO=1 CONFIG_SIDE_MENU=y CONFIG_M17=y CONFIG_DSTAR=y CONFIG_MDC1200=y CONFIG_MONITOR_SCAN=y \
 	CONFIG_CW=y CONFIG_SCREEN_MIRROR=y CONFIG_SATELLITE_TLE=y CONFIG_NET_HTTP=n CONFIG_SFR=n CONFIG_LANG_ES=n CONFIG_LANG_IT=n \
-	CONFIG_LANG_FR=n CONFIG_LANG_ZH=n
+	CONFIG_LANG_FR=n CONFIG_LANG_ZH=n CONFIG_DMR_PRIVACY=n CONFIG_P25_DES=n CONFIG_NXDN_SCRAMBLER=n CONFIG_AIR_AES=n \
+	CONFIG_DMR_IP_GATEWAY=n CONFIG_NET_PPP=n CONFIG_NET_TCP=n CONFIG_NET_KISS=n CONFIG_MDNS=n CONFIG_TFTP=n CONFIG_TFTP_IDDB=n \
+	CONFIG_DMR_CONTROL_STATION=n CONFIG_SNMP=n
 make -j"$jobs" "$@" all stack-check
 mkdir -p dist
-cp "$tree/build/dm32/rfoundry_dm32.bin" "dist/easydv-$version-dm32uv.bin"
-(cd dist && sha256sum "easydv-$version-dm32uv.bin" > SHA256SUMS)
-echo "dist/easydv-$version-dm32uv.bin (commit $id), without the AMBE codec"
+cp "$tree/build/dm32/rfoundry_dm32.bin" "dist/easydv-dm32uv-$version.bin"
+(cd dist && sha256sum "easydv-dm32uv-$version.bin" > SHA256SUMS)
+echo "dist/easydv-dm32uv-$version.bin (commit $id), without the AMBE codec"

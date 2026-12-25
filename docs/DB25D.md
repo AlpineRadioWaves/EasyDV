@@ -1,6 +1,6 @@
 # EasyDV for the Radioddity DB25-D PRO
 
-EasyDV 0.14.0 for the DB25-D PRO: DMR, D-STAR, FM, M17, NXDN, P25 and YSF without programming, laid out for the radio's
+EasyDV 0.14.1 for the DB25-D PRO: DMR, D-STAR, FM, M17, NXDN, P25 and YSF without programming, laid out for the radio's
 160 × 128 screen and worked with the knob. AUTO finds the digital mode on a frequency by itself. The firmware is
 the DM-32UV's EasyDV, with the same version number, built with `patches/db25d.patch`. Some of the DM-32UV's
 features are not on this radio (VOX, satellites, the FM radio and air band).
@@ -21,7 +21,7 @@ features are not on this radio (VOX, satellites, the FM radio and air band).
 3. Enter your call sign and DMR ID in SETUP.
 
 Later versions always come through **Update**. A file of your own (an older EasyDV): **Firmware from a file**.
-Without the web flasher: `stubtool.py PORT --rfoundry-enter --board db25d --write-app easydv-db25d-0.14.0.bin` from
+Without the web flasher: `stubtool.py PORT --rfoundry-enter --board db25d --write-app easydv-db25d-0.14.1.bin` from
 RadioFoundry's `stub/`.
 
 ## Home and the menu
@@ -35,7 +35,7 @@ The same in every menu: **turn the knob** to walk, **press the knob** to open or
   DG-ID, ...). Turn the knob to one, press to open it, turn to change it, press again to take it. You can also type
   a value on the hand mic. The last row is **SAVE CHANNEL**. P2 again or B/E goes back to Home. In AUTO, P2 opens
   AUTO's menu.
-- **P3:** TOOLS. **P3 held:** SETUP (call sign, IDs, light, mic gain, station volume, ...); held again: Home.
+- **P3:** TOOLS (9 held on the hand mic too). Each tool says on the bottom line what it does. **P3 held:** SETUP (call sign, IDs, light, mic gain, station volume, ...); held again: Home.
 - **Knob, turning:** on Home the next channel or frequency. While a digital station is heard: its volume (below).
 - **Knob, held:** the zones, from anywhere. Turn to one, press to go there; B/E leaves them as they were.
 - **Typing:** the hand mic's digits. `4 3 8 9 5` and OK is 438.950 MHz.
@@ -61,7 +61,7 @@ The same in every menu: **turn the knob** to walk, **press the knob** to open or
 
 | Hand mic | press | hold |
 |---|---|---|
-| 0–9 | type a value | 0 RECENT, 5 the held keys, 6 S meter, 7 power, 8 A / B |
+| 0–9 | type a value | 0 RECENT, 5 the held keys, 6 S meter, 7 power, 8 A / B, 9 TOOLS |
 | `*` / `#` | next / previous row | QUICK / as TONE held |
 | P4 / P5 / P6 | as P1 / P2 / P3 | as P1 / P2 / P3 held |
 | P7 | the volume: P4 louder, P5 quieter | scan |
@@ -117,7 +117,7 @@ channel asks for its zone.
 
 ## Not there yet
 
-Broadcast FM, satellites, the frequency scan, the audio waterfall, APRS and MDC-1200 on FM, the hand mic's speaker,
+Broadcast FM, satellites, the signal finder, the audio waterfall, APRS and MDC-1200 on FM, the hand mic's speaker,
 the microphone test. Deviation and spectrum of P25, NXDN, M17 and D-STAR have not been measured on this radio.
 
 ## For developers

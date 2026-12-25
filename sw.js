@@ -3,7 +3,7 @@
 // The site's service worker, written by tools/make_sw.py from tools/sw.template.js: do not edit sw.js itself.
 // Online: the network first, so the site is never older than on GitHub. Offline: the copy made at installation.
 "use strict";
-const VERSION = "c769168ee145";
+const VERSION = "6573caa06f80";
 const CACHE = "easydv-" + VERSION;
 const FILES = [
  "./",
@@ -163,6 +163,7 @@ const FILES = [
  "docs/images/db25d/m17.png",
  "docs/images/db25d/meter.png",
  "docs/images/db25d/micgain.png",
+ "docs/images/db25d/modeset.png",
  "docs/images/db25d/nxdn.png",
  "docs/images/db25d/p25.png",
  "docs/images/db25d/quick.png",
@@ -173,6 +174,7 @@ const FILES = [
  "docs/images/db25d/squelch.png",
  "docs/images/db25d/station.png",
  "docs/images/db25d/stations.png",
+ "docs/images/db25d/tools.png",
  "docs/images/db25d/txmic.png",
  "docs/images/db25d/typing.png",
  "docs/images/db25d/value.png",
@@ -226,9 +228,11 @@ const FILES = [
  "docs/images/theme-dark.png",
  "docs/images/theme-light.png",
  "docs/images/tone-1750.png",
+ "docs/images/tools.png",
  "docs/images/typing.png",
  "docs/images/vfo-step-list.png",
  "docs/images/vfo-step.png",
+ "docs/images/vox.png",
  "docs/images/ysf.png",
  "docs/images/zones.png",
  "docs/icons/icon-180.png",
