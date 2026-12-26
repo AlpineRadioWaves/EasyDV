@@ -487,6 +487,14 @@ int main(void)
 		fail("P1 on the air, stored after it", "not stored");
 	if (start("P1/P2 off the air: as before", "wait:900 right wait:100") && LV(DMR) != 5)
 		fail("P1/P2 off the air: as before", "mic gain changed");
+	// After power on each mode has its own gain again, as stored (a user heard of them lost)
+	if (start("mic gains after power on", SET_MIC "1 left left down 9 wait:1500 back back wait:300")) {
+		char err[200] = "";
+		for (int m = 0; m < RADIO_MODE_AUTO; m++)
+			mode_level_set((uint8_t)m, MODE_LEVEL_NORMAL);
+		if (!sim_run("sidereload wait:300", err, sizeof err) || LV(DMR) != 1 || LV(DSTAR) != 9 || LV(FM) != 5)
+			fail("mic gains after power on", "not as stored");
+	}
 	// STEP in every mode's VFO, beside the shift; a stored channel steps through its zone, it has none
 	if (start("STEP from the list", "menu+ menu+ wait:1500 down down ok down down ok wait:200 expect:shows=5_KHZ") &&
 	    (ui_view()->vfo_step_hz != 5000u || ui_view()->vfo_step_auto))

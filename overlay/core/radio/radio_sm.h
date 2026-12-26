@@ -12,6 +12,7 @@
 #include "radio/radio.h"
 #if CONFIG_MONITOR_SCAN
 #include "radio/monitor_session.h"
+#include "radio/freq_copy.h"
 #include "radio/auto_channels.h"
 #if CONFIG_CW
 #include "radio/cw_rx.h"
@@ -356,6 +357,7 @@ typedef struct {
 	radio_view_t view;
 #if CONFIG_MONITOR_SCAN
 	struct mc_session monitor_session;
+	freq_copy_t freq_copy;
 	channel_t monitor_saved_ch;
 	uint32_t monitor_probe_ms, monitor_clock;
 	uint32_t monitor_hold_clear_ms;
@@ -383,7 +385,7 @@ typedef struct {
 	uint32_t tone_scan_ms, tone_trial_ms;
 	uint16_t tone_trial;
 	uint8_t tone_matches;
-	bool tone_scan_dcs;
+	uint8_t tone_scan_kind;
 #endif
 	uint32_t serial;		// bumped on every visible change
 

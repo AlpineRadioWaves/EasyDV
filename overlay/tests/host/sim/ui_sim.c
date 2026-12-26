@@ -1168,6 +1168,11 @@ static bool dstar_radio;
 static ui_dstar_received_t dstar_received;
 bool radio_dstar_fits(void);
 bool radio_dstar_fits(void) { return dstar_radio; }
+void radio_dstar_shortcut(uint32_t rx, uint32_t tx, uint16_t number, const char *ur)
+{
+	// The simulator has no RF modem; exercise the menu without transmitting.
+	(void)rx; (void)tx; (void)number; (void)ur;
+}
 void ui_svc_dstar_received(ui_dstar_received_t *out)
 {
 	*out = dstar_received;

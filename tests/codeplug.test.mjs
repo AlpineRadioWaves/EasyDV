@@ -65,6 +65,32 @@ assert.ok(keys(img));
 	assert.deepEqual(sanitize(JSON.parse(JSON.stringify(toState(decode(out))))).rs.quick, ["QRV?", "73 de OE4JHW", "A text that is far too l"]);
 }
 
+// EasyDV: what the radio changed itself since it was read (stations, mic gains) stays when an older state is written; only
+// what was edited here goes over it, also after the browser's store, also when adding
+{
+	const t0 = toState(decode(img));
+	t0.rs.fm = [{ f: 99900, name: "OE3" }];
+	t0.rs.mic = [5, 5, 5, 5, 5, 5, 5];
+	const first = apply(t0, img), old = toState(decode(first));	// the editor's state after this write
+	const radioNow = first.clone();	// on the radio: other stations and gains since
+	const k = toState(decode(first)); k.rs.fm = [{ f: 88600, name: "KRONEHIT" }];
+	putArea(radioNow.bytes, setValue(decodeArea(radioNow.bytes).entries, 0x7E03, getValue(decodeArea(apply(k, first).bytes).entries, 0x7E03)));
+	putArea(radioNow.bytes, setValue(decodeArea(radioNow.bytes).entries, 0x7E05, Uint8Array.from([1, 7, 7, 7, 7, 7, 7, 7])));
+	const now = decode(radioNow);
+	for (const s of [old, sanitize(JSON.parse(JSON.stringify(old)))]) {
+		const out = apply(s, radioNow);
+		assert.deepEqual(toState(decode(out)).rs.fm, [{ f: 88600, name: "KRONEHIT" }]);
+		assert.deepEqual(toState(decode(out)).rs.mic, [7, 7, 7, 7, 7, 7, 7]);
+		assert.deepEqual(toState(decode(apply(addTo(toState(now), s), radioNow))).rs.fm, [{ f: 88600, name: "KRONEHIT" }]);
+	}
+	const ed = clone(old);
+	ed.rs.mic = [3, 3, 3, 3, 3, 3, 3];
+	const out = apply(ed, radioNow);
+	assert.deepEqual(toState(decode(out)).rs.mic, [3, 3, 3, 3, 3, 3, 3]);
+	assert.deepEqual(toState(decode(out)).rs.fm, [{ f: 88600, name: "KRONEHIT" }]);
+	assert.deepEqual(toState(decode(apply(addTo(toState(now), ed), radioNow))).rs.mic, [3, 3, 3, 3, 3, 3, 3]);
+}
+
 // nothing edited: nothing changes, also after the browser's store
 st = toState(decode(img));
 assert.deepEqual(apply(st, img).bytes, img.bytes);
@@ -99,7 +125,7 @@ const blocks = await radio(flash, async l => { const have = await readImage(l); 
 img = await radio(flash, l => readImage(l));
 let got = toState(decode(img));
 // the Radio tab's settings came back as written; batteryTone (null) as it was: not set
-assert.deepEqual(got.rs, st.rs);
+for (const k of Object.keys(st.rs)) assert.deepEqual(got.rs[k], st.rs[k], k);
 assert.ok(blocks > 0 && keys(img, 0x7E05));	// the mic gains are the Radio tab's now
 assert.deepEqual([...getValue(decodeArea(img.bytes).entries, 0x7E05)], [1, ...st.rs.mic]);
 const same = (a, b) => { assert.deepEqual(flat(a).zones.filter(x => !x.loose), flat(b).zones.filter(x => !x.loose)); assert.deepEqual(a.lists, b.lists); };

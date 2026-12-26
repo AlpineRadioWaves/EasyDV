@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.14.4
+
+- Up to date with lyra's DM32-nxdn-p25 (ddd4f2f):
+  - FREQ READER finds a nearby radio's frequency with the FD6818's own search, then its CTCSS or DCS, and puts it on
+    the channel grid (DM-32UV, DM-36).
+  - The HRC7000's clock keeps the time without GPS (DM-32UV, DM-36).
+  - FM reverse goes by lyra's talkaround.
+  - YSF and WIRES-X fixes, a D-STAR shortcut for URCALL, and GPS prefers positions with a date.
+- The codeplug editor writes the mic gains, radio and air band stations, theme colors, quick texts and tones only when
+  they were changed in the editor. Before, a write put back what the editor had read earlier, and stations or gains
+  set on the radio since were lost.
+- The radio says NOT SAVED: MEMORY FULL when it can't keep a mic gain, a station, a station's volume or the VFOs (the
+  settings area is full, mostly a codeplug with very many digital channels). Before, nothing was said and the value
+  was gone after power off.
+
 ## 0.14.3
 
 - The side menu's selection is back (0.14.2 drew no row selected on the radio, in SET and on every mode's page; the

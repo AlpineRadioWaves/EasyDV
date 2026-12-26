@@ -9,6 +9,7 @@
 // interrupts off (the bus's crit_enter); a frame takes about 50 us.
 #include "dm32.h"
 #include "config.h"
+#include <string.h>
 #include "pins.h"
 #include "platform.h"
 #include "hal_time.h"
@@ -400,6 +401,9 @@ static void dmr_disarm(void)
 }
 
 #if CONFIG_MONITOR_SCAN
+static fd6818_freq_copy_snap_t copy_snapshot;
+static void css_words(bool dcs);
+
 static bool monitor_rx_only(bool on)
 {
 	if (on && (transmitting || dmr_keyed))
@@ -412,52 +416,185 @@ static bool monitor_rx_only(bool on)
 	return true;
 }
 
+static bool vhf_counter_active, counter_busy;
+static uint16_t counter_saved;
+static uint32_t counter_baseline, counter_previous, counter_started;
+
+static uint32_t counter_word(uint16_t high)
+{
+	return ((uint32_t)(high & 0x07ffu) << 16) | fd6818_read(&fd, 0x0E);
+}
+
+static void counter_begin(void)
+{
+	// Stock NRFB 01.050 starts the frequency counter with this pair.
+	fd6818_write(&fd, 0x32, 0x0244u);
+	fd6818_write(&fd, 0x32, 0x0245u);
+	counter_busy = (fd6818_read(&fd, 0x0D) & 0x8000u) != 0;
+	counter_started = hal_millis();
+}
+
+static bool vhf_frequency_copy(bool seek)
+{
+	if (!seek) {
+		if (vhf_counter_active)
+			fd6818_write(&fd, 0x32, counter_saved & ~1u);
+		vhf_counter_active = false;
+		return true;
+	}
+	if (!rf_b || !monitor_tx_blocked() || mode != RADIO_MODE_FM || !have_rx || rf_unlocked)
+		return false;
+	counter_saved = fd6818_read(&fd, 0x32);
+	counter_baseline = counter_word(fd6818_read(&fd, 0x0D));
+	counter_previous = 0;
+	vhf_counter_active = true;
+	counter_begin();
+	return true;
+}
+
+static uint32_t vhf_frequency_copy_hz(void)
+{
+	if (!vhf_counter_active)
+		return 0;
+	uint16_t hi = fd6818_read(&fd, 0x0D);
+	counter_busy |= (hi & 0x8000u) != 0;
+	if ((hi & 0x8000u) || hal_millis() - counter_started < 200u)
+		return 0;
+	uint32_t word = counter_word(hi);
+	if (hi != fd6818_read(&fd, 0x0D))
+		return 0;
+	if (!counter_busy && word == counter_baseline)
+		return 0;
+	uint32_t diff = word > counter_previous ? word - counter_previous : counter_previous - word;
+	if (counter_previous && diff < 500u)
+		return (word + 62u) * 10u; // Stock NRFB 01.050 VHF correction.
+	counter_previous = word;
+	counter_baseline = word;
+	counter_begin();
+	return 0;
+}
+
 static bool frequency_copy(bool seek)
 {
-	if (seek && (!monitor_tx_blocked() || mode != RADIO_MODE_FM || !have_rx || rf_unlocked))
+	if (seek && (!monitor_tx_blocked() || mode != RADIO_MODE_FM || !have_rx || rf_unlocked || asleep))
 		return false;
-	// FD6818 REG_32 controls its frequency search. Keep the board's configured search interval.
-	uint16_t control = fd6818_read(&fd, 0x32);
-	fd6818_write(&fd, 0x32, (control & ~1u) | seek);
-	return true;
+	if (!seek)
+		fd6818_freq_copy_end(&fd, &copy_snapshot);
+	if (vhf_counter_active || (rf_b && have_rx && rx_hz < 200000000u))
+		return vhf_frequency_copy(seek);
+	return !seek || fd6818_freq_copy_begin(&fd, &copy_snapshot);
 }
 
 static uint32_t frequency_copy_hz(void)
 {
-	uint16_t high = fd6818_read(&fd, 0x0D);
-	if (high & 0x8000u)
-		return 0;
-	return (((uint32_t)(high & 0x07FFu) << 16) | fd6818_read(&fd, 0x0E)) * 10u;
+	if (vhf_counter_active)
+		return vhf_frequency_copy_hz();
+	return fd6818_freq_copy_poll_hz(&fd);
 }
+
+#if CONFIG_SUBTONE
+static uint16_t copy_ctcss_window[5];
+static uint8_t copy_ctcss_count, copy_ctcss_pos;
+static uint16_t copy_ctcss_previous, copy_ctcss_candidate;
+static uint32_t copy_subaudio_ms;
+static bool copy_subaudio_armed;
+
+static void copy_subaudio_arm(void)
+{
+	css_words(true);
+	(void)fd6818_freq_copy_tone_begin(&fd, &copy_snapshot);
+	copy_subaudio_ms = hal_millis();
+	copy_subaudio_armed = true;
+}
+
+static uint16_t copy_ctcss_match(int hz_x10, int tolerance)
+{
+	for (unsigned i = 0; i < TONES_CTCSS_COUNT; ++i) {
+		int diff = hz_x10 - tones_ctcss[i];
+		if (diff >= -tolerance && diff <= tolerance)
+			return tones_ctcss[i];
+	}
+	return 0;
+}
+
+static uint16_t copy_ctcss_median(uint16_t count)
+{
+	copy_ctcss_window[copy_ctcss_pos] = count;
+	copy_ctcss_pos = (copy_ctcss_pos + 1u) % 5u;
+	if (copy_ctcss_count < 5u && ++copy_ctcss_count < 5u)
+		return 0;
+	uint16_t sorted[5];
+	memcpy(sorted, copy_ctcss_window, sizeof sorted);
+	for (unsigned i = 1; i < 5u; ++i) {
+		uint16_t sample = sorted[i];
+		unsigned j = i;
+		while (j && sorted[j - 1u] > sample) {
+			sorted[j] = sorted[j - 1u];
+			--j;
+		}
+		sorted[j] = sample;
+	}
+	return sorted[2];
+}
+#endif
 
 static subtone_t frequency_copy_tone(bool start)
 {
 #if CONFIG_SUBTONE
 	if (start) {
-		// Start broadband sub-audio detection on the newly tuned FM channel.
-		fd6818_set_state(&fd, FD6818_STATE_IDLE);
-		fd6818_write(&fd, FD6818_REG_SUBAUDIO, 0x0300);
-		fd6818_set_state(&fd, FD6818_STATE_RX);
+		copy_ctcss_count = copy_ctcss_pos = 0;
+		copy_ctcss_candidate = 0;
+		copy_subaudio_ms = hal_millis();
+		copy_subaudio_armed = false;
+		if (!rf_b)
+			copy_subaudio_arm();
 		return (subtone_t){0};
+	}
+	if (rf_b) {
+		uint32_t age = hal_millis() - copy_subaudio_ms;
+		if (!copy_subaudio_armed) {
+			if (age >= 100u)
+				copy_subaudio_arm();
+			return (subtone_t){0};
+		}
+		if (age < 500u)
+			return (subtone_t){0};
 	}
 	uint16_t dcs_value;
 	fd6818_tone_t dcs = fd6818_scan_dcs(&fd, tones_dcs, TONES_DCS_COUNT, &dcs_value);
 	if (dcs != FD6818_TONE_NONE)
 		return (subtone_t){ dcs == FD6818_TONE_DCS ? TONE_DCS : TONE_DCS_INV, dcs_value };
 	uint16_t code = fd6818_read(&fd, 0x68);
-	if (!(code & 0x8000u)) {
-		int value = ((code & 0x1FFFu) * 125000u + 129055u) / 258111u;
-		for (unsigned i = 0; i < TONES_CTCSS_COUNT; ++i) {
-			int diff = value - tones_ctcss[i];
-			if (diff >= -8 && diff <= 8)
-				return (subtone_t){ TONE_CTCSS, tones_ctcss[i] };
-		}
+	if (code & 0x8000u) {
+		copy_ctcss_candidate = 0;
+		copy_ctcss_count = copy_ctcss_pos = 0;
+		return (subtone_t){0};
 	}
+	uint16_t count = code & 0x1fffu;
+	if (!rf_b) {
+		uint16_t tone = copy_ctcss_match((count * 125000u + 129055u) / 258111u, 8);
+		return tone ? (subtone_t){ TONE_CTCSS, tone } : (subtone_t){0};
+	}
+	// The factory truncates the frequency in tenths of a Hz before matching.
+	int value = count * 125000u / 258111u;
+	uint16_t median = copy_ctcss_median(count);
+	uint16_t tone = copy_ctcss_match(value, 6);
+	if (!tone && median) {
+		// RF-B calibration from the 192.8, 199.5 and 203.5 Hz bench readings.
+		tone = copy_ctcss_match((median * 125000u + 129460u) / 258920u, 6);
+	}
+	int diff = value - copy_ctcss_previous;
+	bool confirmed = tone && tone == copy_ctcss_candidate && diff > -50 && diff < 50;
+	copy_ctcss_previous = value;
+	copy_ctcss_candidate = tone;
+	if (confirmed)
+		return (subtone_t){ TONE_CTCSS, tone };
 #else
 	(void)start;
 #endif
 	return (subtone_t){0};
 }
+
 #endif
 
 #if CONFIG_APRS_AFSK
@@ -1228,6 +1365,10 @@ static bool rx_tone_test(const subtone_t *tone)
 {
 	if (mode != RADIO_MODE_FM || !have_rx || asleep || transmitting)
 		return false;
+#if CONFIG_MONITOR_SCAN
+	if (copy_snapshot.tone_active)
+		fd6818_freq_copy_end(&fd, &copy_snapshot);
+#endif
 	fd6818_write(&fd, FD6818_REG_SUBAUDIO, 0);	// clear the old detector before changing its candidate
 	fd6818_set_rx_tone(&fd, fd_tone(tone->type), tone->value);
 	css_words(tone->type == TONE_DCS || tone->type == TONE_DCS_INV);

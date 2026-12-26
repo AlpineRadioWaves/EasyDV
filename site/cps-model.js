@@ -284,6 +284,7 @@ export function toState(m) {
 	st.rs = { gh: g.groupHang ?? null, ph: g.privateHang ?? null, mic: micOf(m.base?.bytes),
 		fm: stationsOf(m.base?.bytes, "fm"), air: stationsOf(m.base?.bytes, "air"), theme: themeOf(m.base?.bytes), quick: quickOf(m.base?.bytes) };
 	for (const k of TONES) st.rs[k] = typeof g[k] === "boolean" ? g[k] : null;
+	st.rs0 = clone(st.rs);	// as the radio had them: only what is edited here goes back (rsEdited)
 	return st;
 }
 
@@ -350,6 +351,22 @@ const OWN_NAME = { 0x7E01: () => tr("VFO-Werte", "the VFOs' values"), 0x7E02: ()
 	0x7E04: () => tr("Flugfunk-Stationen", "the air band stations"), 0x7E05: () => tr("Mic-Gain je Betriebsart", "each mode's mic gain"), 0x7E06: () => tr("Lautstärke je Station", "each station's volume"),
 	[THEME_KEY]: () => tr("Farben des Themes CUSTOM", "the CUSTOM theme's colors"), [QUICK.key]: () => tr("Kurztexte des Messengers", "the messenger's quick texts") };	// EasyDV: the side menu's VFOs, the FM and the air band stations, the modes' mic gains, the stations' volumes
 
+// The radio-wide settings of a stored state or a file, checked
+function sanRs(r) {
+	const hang = v => Number.isInteger(v) && v >= 0 && v <= 40 ? v : null;
+	const rs = { ...RS, gh: hang(r?.gh), ph: hang(r?.ph) };
+	for (const k of TONES) rs[k] = typeof r?.[k] === "boolean" ? r[k] : null;
+	if (themeOk(r?.theme)) rs.theme = r.theme.map(c => c.toLowerCase());
+	if (Array.isArray(r?.quick)) rs.quick = r.quick.filter(x => typeof x === "string").map(x => ascii(x, QUICK.text).trim()).filter(Boolean).slice(0, QUICK.max);
+	if (Array.isArray(r?.mic) && r.mic.length === 7 && r.mic.every(x => Number.isInteger(x) && x >= 1 && x <= 9)) rs.mic = [...r.mic];
+	for (const kind of ["fm", "air"]) if (Array.isArray(r?.[kind]))
+		rs[kind] = r[kind].filter(x => stationOk(kind, +x?.f)).slice(0, STATIONS[kind].max)
+			.map(x => ({ f: Math.round(+x.f / STATIONS[kind].unit) * STATIONS[kind].unit, name: ascii(x?.name, STATIONS[kind].name).toUpperCase() }));
+	return rs;
+}
+// Edited here since the radio was read: else the radio's own value stays (it may have changed there since)
+const rsEdited = (st, k) => !st.rs0 || JSON.stringify(st.rs?.[k] ?? null) !== JSON.stringify(st.rs0[k] ?? null);
+
 export function apply(st, image) {
 	const m = decode(image);
 	const { list, of } = unite(st);
@@ -364,9 +381,9 @@ export function apply(st, image) {
 	if (+me.p25) set(m.modeSettings[2], "unitId", +me.p25);
 	set(m.modeSettings[7], "src", me.m17); set(m.modeSettings[6], "src", me.ysf);
 	const rs = st.rs ?? RS;
-	if (rs.gh != null) g.groupHang = rs.gh;
-	if (rs.ph != null) g.privateHang = rs.ph;
-	for (const k of TONES) if (rs[k] != null) g[k] = rs[k];
+	if (rs.gh != null && rsEdited(st, "gh")) g.groupHang = rs.gh;
+	if (rs.ph != null && rsEdited(st, "ph")) g.privateHang = rs.ph;
+	for (const k of TONES) if (rs[k] != null && rsEdited(st, k)) g[k] = rs[k];
 
 	// talk groups and other contacts
 	const key = (id, call) => call === "A" ? "A" : `${call}${id}`, byId = new Map(), byNo = new Map();
@@ -435,7 +452,7 @@ export function apply(st, image) {
 		else left.push(OWN_NAME[k]());
 	}
 	const out = encode(m);
-	if (rs.mic && rs.mic.length === 7) {	// EasyDV's own key: the radio reads it at the next start
+	if (rs.mic && rs.mic.length === 7 && rsEdited(st, "mic")) {	// EasyDV's own key: the radio reads it at the next start
 		const now = micOf(out.bytes);
 		if (!now || now.some((x, i) => x !== rs.mic[i])) {
 			try {
@@ -446,7 +463,7 @@ export function apply(st, image) {
 		}
 	}
 	for (const kind of ["fm", "air"]) {	// EasyDV's own keys too: read at the next start
-		if (!rs[kind]) continue;
+		if (!rs[kind] || !rsEdited(st, kind)) continue;
 		const s = STATIONS[kind], old = getValue(decodeArea(out.bytes).entries, s.key), want = stationsValue(kind, rs[kind], old);
 		if (old && old.length === want.length && old.every((x, i) => x === want[i])) continue;
 		try {
@@ -455,7 +472,7 @@ export function apply(st, image) {
 			left.push(OWN_NAME[s.key]());
 		}
 	}
-	if (themeOk(rs.theme)) {	// EasyDV's own key: read at the next start, and when the theme is chosen
+	if (themeOk(rs.theme) && rsEdited(st, "theme")) {	// EasyDV's own key: read at the next start, and when the theme is chosen
 		const old = getValue(decodeArea(out.bytes).entries, THEME_KEY), want = themeValue(rs.theme);
 		if (!old || old.length !== want.length || old.some((x, i) => x !== want[i])) {
 			try {
@@ -465,7 +482,7 @@ export function apply(st, image) {
 			}
 		}
 	}
-	if (Array.isArray(rs.quick)) {	// EasyDV's own key: the messenger reads it when its quick texts open
+	if (Array.isArray(rs.quick) && rsEdited(st, "quick")) {	// EasyDV's own key: the messenger reads it when its quick texts open
 		const old = getValue(decodeArea(out.bytes).entries, QUICK.key), want = quickValue(rs.quick);
 		if (!old || old.length !== want.length || old.some((x, i) => x !== want[i])) {
 			try {
@@ -510,6 +527,7 @@ export function addTo(radio, st) {
 		else out.zones.splice(-1, 0, z);
 	}
 	for (const [k, v] of Object.entries(src.me)) if (v !== "") out.me[k] = v;
+	for (const k of Object.keys(RS)) if (src.rs && rsEdited(src, k)) out.rs[k] = clone(src.rs[k] ?? null);	// what was edited here
 	return out;
 }
 
@@ -550,15 +568,8 @@ export function sanitize(j) {
 	});
 	st.tgs = arr(j.tgs).slice(0, LIMITS.contacts).map(t => newTg({ name: ascii(t?.name, LIMITS.name), id: clamp(Math.round(+t?.id || 0), 0, ALL_ID), call: CALL_OK.has(t?.call) ? t.call : "G", ts: [1, 2].includes(t?.ts) ? t.ts : 0, n: clamp(t?.n | 0, 0, LIMITS.contacts) }));
 	for (const k of Object.keys(ME)) if (typeof j.me?.[k] === "string") st.me[k] = ascii(j.me[k], k === "name" ? LIMITS.radioName : 16);
-	const hang = v => Number.isInteger(v) && v >= 0 && v <= 40 ? v : null;
-	st.rs = { ...RS, gh: hang(j.rs?.gh), ph: hang(j.rs?.ph) };
-	for (const k of TONES) st.rs[k] = typeof j.rs?.[k] === "boolean" ? j.rs[k] : null;
-	if (themeOk(j.rs?.theme)) st.rs.theme = j.rs.theme.map(c => c.toLowerCase());
-	if (Array.isArray(j.rs?.quick)) st.rs.quick = j.rs.quick.filter(x => typeof x === "string").map(x => ascii(x, QUICK.text).trim()).filter(Boolean).slice(0, QUICK.max);
-	if (Array.isArray(j.rs?.mic) && j.rs.mic.length === 7 && j.rs.mic.every(x => Number.isInteger(x) && x >= 1 && x <= 9)) st.rs.mic = [...j.rs.mic];
-	for (const kind of ["fm", "air"]) if (Array.isArray(j.rs?.[kind]))
-		st.rs[kind] = j.rs[kind].filter(x => stationOk(kind, +x?.f)).slice(0, STATIONS[kind].max)
-			.map(x => ({ f: Math.round(+x.f / STATIONS[kind].unit) * STATIONS[kind].unit, name: ascii(x?.name, STATIONS[kind].name).toUpperCase() }));
+	st.rs = sanRs(j.rs);
+	if (j.rs0 && typeof j.rs0 === "object") st.rs0 = sanRs(j.rs0);	// none: an older store or a file, all of it counts
 	return st;
 }
 // a project of the WaveX editor: the mode names it has and this one has not

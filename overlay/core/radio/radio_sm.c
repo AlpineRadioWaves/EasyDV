@@ -662,7 +662,7 @@ static bool tone_needed(const radio_sm_t *sm)
 	if (sm->view.reverse)
 		return false;	// the repeater's input: anyone there is heard, whatever tone they send
 #endif
-	return sm->view.ch.rx_tone.type != TONE_NONE && sm->view.ch.mode == RADIO_MODE_FM;
+	return radio_rx_tone(&sm->view)->type != TONE_NONE && sm->view.ch.mode == RADIO_MODE_FM;
 }
 
 static void follow_tone(radio_sm_t *sm, bool raw, bool dcs_turnoff)
@@ -1142,7 +1142,7 @@ static bool tone_scan_active(const radio_sm_t *sm)
 static void tone_scan_end(radio_sm_t *sm, uint8_t phase)
 {
 	if (tone_scan_active(sm)) {
-		board.radio->rx_tone_test(&sm->view.ch.rx_tone);
+		board.radio->rx_tone_test(radio_rx_tone(&sm->view));
 		reset_tone(sm);
 	}
 	if (sm->view.tone_scan_phase != phase) {
@@ -1319,7 +1319,7 @@ static bool tune(radio_sm_t *sm, uint32_t now_ms)
 #if CONFIG_SIDE_MENU
 				sm->view.reverse ||
 #endif
-				mode != RADIO_MODE_FM ? &no_tone : &sm->view.ch.rx_tone);
+				mode != RADIO_MODE_FM ? &no_tone : radio_rx_tone(&sm->view));
 	if (mode == RADIO_MODE_DMR) {
 		dmr_begin(sm);		// after set_mode(DMR): the modem only starts in DMR mode
 	}
@@ -2008,17 +2008,41 @@ static void tone_scan_poll(radio_sm_t *sm, const radio_status_t *st, uint32_t no
 	}
 	if (!carrier_heard(sm, st->noise)) {
 		if (sm->view.tone_scan_phase != RADIO_TSCAN_WAIT) {
+#if CONFIG_MONITOR_SCAN
+			if (board.radio->frequency_copy_tone)
+				board.radio->rx_tone_test(radio_rx_tone(&sm->view));
+#endif
 			sm->view.tone_scan_phase = RADIO_TSCAN_WAIT;
 			changed(sm);
 		}
 		return;
 	}
+#if CONFIG_MONITOR_SCAN
+	if (board.radio->frequency_copy_tone) {
+		if (sm->view.tone_scan_phase == RADIO_TSCAN_WAIT) {
+			board.radio->frequency_copy_tone(true);
+			sm->view.tone_scan_phase = RADIO_TSCAN_CHECK;
+			changed(sm);
+			return;
+		}
+		subtone_t tone = board.radio->frequency_copy_tone(false);
+		bool dcs = tone.type == TONE_DCS || tone.type == TONE_DCS_INV;
+		bool ctcss = tone.type == TONE_CTCSS;
+		if ((dcs && sm->tone_scan_kind != RADIO_TSCAN_CTCSS) ||
+		    (ctcss && sm->tone_scan_kind != RADIO_TSCAN_DCS)) {
+			sm->view.tone_scan_tone = tone;
+			tone_scan_end(sm, RADIO_TSCAN_FOUND);
+		}
+		return;
+	}
+#endif
 	if (sm->view.tone_scan_phase == RADIO_TSCAN_WAIT) {
 		tone_scan_trial(sm, now_ms);
 		return;
 	}
 	uint32_t age = now_ms - sm->tone_trial_ms;
-	uint32_t settle_ms = sm->tone_scan_dcs ? 250u : 150u;
+	bool dcs_trial = sm->tone_trial > TONES_CTCSS_COUNT;
+	uint32_t settle_ms = dcs_trial ? 250u : 150u;
 	if (age >= settle_ms) {
 		sm->tone_matches = st->tone_ok ? (uint8_t)(sm->tone_matches + 1u) : 0;
 		if (sm->tone_matches == 3) {
@@ -2027,8 +2051,8 @@ static void tone_scan_poll(radio_sm_t *sm, const radio_status_t *st, uint32_t no
 			return;
 		}
 	}
-	if (age >= (sm->tone_scan_dcs ? TONE_SCAN_DCS_MS : TONE_SCAN_CTCSS_MS)) {
-		uint16_t end = sm->tone_scan_dcs ? TONES_PICKER_COUNT : 1u + TONES_CTCSS_COUNT;
+	if (age >= (dcs_trial ? TONE_SCAN_DCS_MS : TONE_SCAN_CTCSS_MS)) {
+		uint16_t end = sm->tone_scan_kind == RADIO_TSCAN_CTCSS ? 1u + TONES_CTCSS_COUNT : TONES_PICKER_COUNT;
 		if (++sm->tone_trial == end) {
 			tone_scan_end(sm, RADIO_TSCAN_NONE);
 		} else {
@@ -7455,7 +7479,7 @@ static void dtmf_poll(radio_sm_t *sm, uint32_t now_ms)
 	}
 	// Let a repeater acquire the carrier and any sub-audio before the first
 	// digit. Queue taps during this interval, without extending PTT.
-	bool split = radio_tx_frequency(&sm->view) != sm->view.ch.rx_hz;
+	bool split = radio_tx_frequency(&sm->view) != radio_rx_frequency(&sm->view);
 	if (split && now_ms - sm->tx_start_ms < RADIO_DTMF_LEAD_MS)
 		return;
 	uint32_t tone_ms = split ? RADIO_DTMF_RPT_MS : RADIO_DTMF_MIN_MS;
@@ -10559,9 +10583,9 @@ static void set_subtone(radio_sm_t *sm, uint32_t arg, bool busy, uint32_t now_ms
 		sm->vfo_ch.rx_tone = sm->view.ch.rx_tone;
 	}
 	set_temporary(sm);
-	if (rx_changed) {
+	if (radio_fm_reverse(&sm->view) ? tx_changed : rx_changed) {
 		tune(sm, now_ms);	// the receiver's tone detector
-	} else if (tx_changed) {
+	} else if (rx_changed || tx_changed) {
 		changed(sm);		// used on the next PTT
 	}
 }
@@ -10580,20 +10604,22 @@ static void tone_scan_request(radio_sm_t *sm, int32_t cmd, bool busy, uint32_t n
 	if (scan_on(&sm->scan))
 		return;
 #endif
-	if (cmd == RADIO_TSCAN_APPLY) {
+	if (cmd == RADIO_TSCAN_APPLY || cmd == RADIO_TSCAN_APPLY_TX || cmd == RADIO_TSCAN_APPLY_BOTH) {
 		if (sm->view.tone_scan_phase == RADIO_TSCAN_FOUND) {
-			uint32_t arg = (uint32_t)radio_tone_arg(RADIO_TONE_RX, sm->view.tone_scan_tone);
+			uint8_t which = cmd == RADIO_TSCAN_APPLY_TX ? RADIO_TONE_TX :
+				cmd == RADIO_TSCAN_APPLY_BOTH ? RADIO_TONE_BOTH : RADIO_TONE_RX;
+			uint32_t arg = (uint32_t)radio_tone_arg(which, sm->view.tone_scan_tone);
 			tone_scan_end(sm, RADIO_TSCAN_IDLE);
 			set_subtone(sm, arg, false, now_ms);
 		}
 		return;
 	}
-	if (cmd != RADIO_TSCAN_CTCSS && cmd != RADIO_TSCAN_DCS)
+	if (cmd != RADIO_TSCAN_CTCSS && cmd != RADIO_TSCAN_DCS && cmd != RADIO_TSCAN_AUTO)
 		return;
 	tone_scan_end(sm, RADIO_TSCAN_IDLE);
 	end_reception(sm, now_ms);
-	sm->tone_scan_dcs = cmd == RADIO_TSCAN_DCS;
-	sm->tone_trial = sm->tone_scan_dcs ? TONES_CTCSS_COUNT + 1u : 1u;
+	sm->tone_scan_kind = (uint8_t)cmd;
+	sm->tone_trial = cmd == RADIO_TSCAN_DCS ? TONES_CTCSS_COUNT + 1u : 1u;
 	sm->tone_scan_ms = now_ms;
 	sm->tone_matches = 0;
 	sm->view.tone_scan_phase = RADIO_TSCAN_WAIT;
@@ -10851,6 +10877,10 @@ static void monitor_view_update(radio_sm_t *sm)
 	v->hz = s->owns_rx && (scan->cfg.filter != MC_FREQ_COPY || scan->state != MC_SETTLE) ? scan->hz : 0;
 	v->restore_fault = s->restore_fault;
 	v->auto_digital = s->owns_rx && scan->cfg.auto_digital;
+	v->freq_copy = s->owns_rx && scan->cfg.filter == MC_FREQ_COPY;
+	v->copy_uhf = v->freq_copy && sm->freq_copy.band == FREQ_COPY_BAND_UHF;
+	v->copy_snapped = v->freq_copy && sm->freq_copy.locked && sm->freq_copy.snapped;
+	v->copy_delta_hz = v->freq_copy && sm->freq_copy.locked ? sm->freq_copy.delta_hz : 0;
 	if (scan->peak > -160)
 		v->rssi_dbm = scan->peak;
 	changed(sm);
@@ -11185,8 +11215,10 @@ static bool monitor_tune_rx(void *ctx, uint32_t hz, uint32_t generation)
 		sm->monitor_session.scan.state = MC_VERIFY;
 		return monitor_pick_probe(sm);
 	}
-	if (sm->monitor_session.scan.cfg.filter == MC_FREQ_COPY)
+	if (sm->monitor_session.scan.cfg.filter == MC_FREQ_COPY) {
+		freq_copy_init(&sm->freq_copy, freq_copy_band_for_hz(hz));
 		board.radio->frequency_copy(false);
+	}
 	if (!monitor_tune_profile(sm, hz, NULL))
 		return false;
 	sm->monitor_session.scan.since = sm->monitor_probe_ms;
@@ -11359,6 +11391,44 @@ static void monitor_command(radio_sm_t *sm, int32_t cmd, uint32_t now_ms)
 			mc_session_pause(s);
 		monitor_close_audio(sm);
 		(void)mc_session_resume(s, now_ms, &monitor_ops, sm);
+	} else if (cmd == RADIO_MONITOR_BAND_TOGGLE && s->scan.cfg.filter == MC_FREQ_COPY) {
+		freq_copy_band_t next = sm->freq_copy.band == FREQ_COPY_BAND_UHF ?
+			FREQ_COPY_BAND_VHF : FREQ_COPY_BAND_UHF;
+		uint32_t anchor = freq_copy_anchor_hz(next);
+		s->scan.cfg.lo = anchor;
+		s->scan.cfg.hi = anchor;
+		monitor_close_audio(sm);
+		monitor_audio(sm, false);
+		mc_session_pause(s);
+		(void)mc_session_resume(s, now_ms, &monitor_ops, sm);
+	} else if (cmd == RADIO_MONITOR_TO_VFO && s->scan.cfg.filter == MC_FREQ_COPY &&
+		   (s->scan.state == MC_HELD || s->scan.state == MC_VERIFY) && freq_copy_in_any_band(s->scan.hz)) {
+		uint32_t hz = s->scan.hz;
+		subtone_t tone = sm->view.monitor_scan.copied_tone;
+		if (!monitor_stop(sm, now_ms))
+			return;
+#if CONFIG_VFO
+		channel_t *v = &sm->vfo_ch;
+		v->rx_hz = hz;
+		v->tx_hz = hz;
+		v->mode = RADIO_MODE_FM;
+		v->bw = RADIO_BW_12K5;
+		v->power = board.power_default < board.power_count ? board.power_default : 0u;
+		v->rx_only = !board_in_band(hz, true);
+		v->rx_tone = tone;
+		v->tx_tone = tone;
+		v->kind = CODEPLUG_KIND_NONE;
+#if CONFIG_AM_RX
+		sm->vfo_am_mask &= (uint8_t)~(1u << sm->view.vfo_index);
+#endif
+		vfo_sfr_set(v, 0);
+		sm->vfo_seeded = true;
+		enter_vfo(sm, now_ms);
+#else
+		(void)hz;
+		(void)tone;
+#endif
+		return;
 	}
 	monitor_view_update(sm);
 }
@@ -11610,18 +11680,23 @@ static uint8_t monitor_evidence(radio_sm_t *sm, const radio_status_t *st, uint32
 static void monitor_copy_tick(radio_sm_t *sm, uint32_t now_ms)
 {
 	struct mc_scan *scan = &sm->monitor_session.scan;
-	if (scan->state == MC_HELD || now_ms - sm->monitor_clock < 50u)
+	if (now_ms - sm->monitor_clock < 50u)
 		return;
 	sm->monitor_clock = now_ms;
 	uint32_t age = now_ms - scan->since;
 	if (scan->state == MC_SETTLE) {
 		if (age < 200u)
 			return;
-		uint32_t hz = board.radio->frequency_copy_hz();
-		bool matching_band = scan->cfg.lo < 300000000u ? hz >= 136000000u && hz <= 174000000u :
-								hz >= 400000000u && hz <= 480000000u;
-		if (!matching_band || !monitor_allowed(hz, NULL)) {
-			if (age >= 1000u)
+		uint32_t raw = board.radio->frequency_copy_hz();
+		if (!freq_copy_push(&sm->freq_copy, raw, now_ms)) {
+			if (age >= 1500u)
+				monitor_command(sm, RADIO_MONITOR_SKIP, now_ms);
+			return;
+		}
+		uint32_t hz = sm->freq_copy.snapped_hz;
+		if (!monitor_allowed(hz, NULL)) {
+			freq_copy_reset(&sm->freq_copy);
+			if (age >= 1500u)
 				monitor_command(sm, RADIO_MONITOR_SKIP, now_ms);
 			return;
 		}
@@ -11637,24 +11712,36 @@ static void monitor_copy_tick(radio_sm_t *sm, uint32_t now_ms)
 		monitor_view_update(sm);
 		return;
 	}
+	radio_status_t st = { .rssi_dbm = -160 };
+	board.radio->status(&st);
+	bool present = st.rssi_dbm > -160 && st.rssi_dbm >= scan->cfg.threshold;
+	if (st.rssi_dbm > scan->peak)
+		scan->peak = st.rssi_dbm;
+	if (scan->state == MC_HELD) {
+		monitor_audio(sm, present);
+		if (present && sm->view.monitor_scan.copied_tone.type == TONE_NONE) {
+			subtone_t tone = board.radio->frequency_copy_tone(false);
+			if (tone.type != TONE_NONE) {
+				sm->view.monitor_scan.copied_tone = tone;
+				monitor_view_update(sm);
+			}
+		}
+		return;
+	}
 	if (age < 250u)
 		return;
-	radio_status_t st;
-	board.radio->status(&st);
-	if (st.rssi_dbm < 0 && st.rssi_dbm > scan->peak)
-		scan->peak = st.rssi_dbm;
 	if (scan->peak < scan->cfg.threshold) {
 		if (age >= 1000u)
 			monitor_command(sm, RADIO_MONITOR_SKIP, now_ms);
 		return;
 	}
-	subtone_t tone = board.radio->frequency_copy_tone(false);
-	if (tone.type == TONE_NONE && age < 1000u)
+	subtone_t tone = present ? board.radio->frequency_copy_tone(false) : (subtone_t){0};
+	if (tone.type == TONE_NONE && present && age < 1500u)
 		return;
 	sm->view.monitor_scan.copied_tone = tone;
 	scan->mode = MC_FM;
 	scan->state = MC_HELD;
-	monitor_audio(sm, true);
+	monitor_audio(sm, present);
 	monitor_view_update(sm);
 }
 
@@ -12684,7 +12771,12 @@ void radio_sm_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now_ms)
 		}
 		sm->vfo_ch.tx_hz = tx;
 		sm->view.ch.tx_hz = tx;
+		bool reverse_was_on = radio_fm_reverse(&sm->view);
 		sm->view.talkaround = false;
+		if (reverse_was_on) {
+			tune(sm, now_ms);
+			break;
+		}
 #if CONFIG_DMR
 		dmr_reconfigure_sfr(sm);
 #else
@@ -12862,6 +12954,9 @@ void radio_sm_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now_ms)
 		    (ch->mode != RADIO_MODE_FM && ch->mode != RADIO_MODE_DMR) || ch->tx_hz == 0 ||
 		    ch->tx_hz == ch->rx_hz || !board_in_band(ch->rx_hz, true) || board_manual_fm_tx_only(ch->rx_hz)))
 			break;
+		if (on && ch->mode == RADIO_MODE_FM &&
+		    (!board_in_band(ch->tx_hz, false) || radio_listen_band(ch->tx_hz)))
+			break;
 #if CONFIG_DMR
 		if (sm->dmr_keyed || (sm->dmr_running && dmr_call_view()->state != DMR_CALL_STATE_IDLE))
 			break;
@@ -12875,6 +12970,13 @@ void radio_sm_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now_ms)
 			break;
 #endif
 		sm->view.talkaround = on;
+		if (ch->mode == RADIO_MODE_FM) {
+			if (!tune(sm, now_ms) && on) {
+				sm->view.talkaround = false;
+				(void)tune(sm, now_ms);
+			}
+			break;
+		}
 #if CONFIG_DMR_ROAMING
 		sm->roam_dirty = true;
 #endif
@@ -13267,6 +13369,23 @@ void radio_sm_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now_ms)
 		break;
 #endif
 	case RREQ_BEEP:
+#if CONFIG_SIG_TONES
+		// Only the UI posts this after the splash. Never route it to a TX encoder.
+		if (req->arg == BEEP_CUSTOM) {
+			if (sm->view.state == RS_IDLE && !sm->view.ch.no_beep && !sm->host_audio) {
+				uint8_t data[SIG_REC_LEN];
+				sig_rec_t rec;
+				int len = codeplug_kv_get(CODEPLUG_KEY_SIG_STARTUP, data, sizeof data);
+				if (len == SIG_REC_LEN && sig_rec_decode(data, len, SIG_EV_IDLE, &rec) &&
+				    rec.dmr == SIG_OUT_LOCAL && rec.fm == SIG_OUT_LOCAL && rec.ms10[0]) {
+					beep_seg_t chain[SIG_STEPS];
+					uint8_t n = sig_chain(rec.hz, rec.ms10, SIG_EV_IDLE, chain);
+					beep_play_custom(chain, n, beep_level_now(sm), beep_shared_now());
+				}
+			}
+			break;
+		}
+#endif
 		if (req->arg == BEEP_KEY && !sm->set.key_beep) {
 			break;
 		}
@@ -13401,7 +13520,7 @@ void radio_sm_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now_ms)
 #endif
 	case RREQ_YSF_SET:
 		// The same for YSF; a new data type or deviation starts the engine over (radio_ysf_apply)
-		if (sm->view.vfo && sm->view.ch.mode == RADIO_MODE_YSF && (req->arg & RADIO_YSF_QUICK_DT)) {
+		if (sm->view.vfo && sm->view.ch.mode == RADIO_MODE_YSF && (req->arg & RADIO_YSF_QUICK_NARROW)) {
 			sm->vfo_ch.vfo_digital &= (uint8_t)~VFO_DIG_YSF_MASK;
 			sm->view.ch.vfo_digital = sm->vfo_ch.vfo_digital;
 		}

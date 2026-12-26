@@ -13564,21 +13564,25 @@ static void test_ysf_vfo_tx(void)
 		CHECK(!hw.keyed && !fair[0].on);
 		ysf_engine_end(&receiver);
 	}
-	// The Quick selection applies the data type and its deviation together without retuning frequency.
+	// The Quick data type selection preserves the independent deviation choice.
 	uint32_t hz = sm.view.ch.rx_hz;
 	CHECK(ui_svc_ysf_dt(YSF_DT_VD_MODE1));
 	run(100);
 	CHECK(radio_ysf_running() && sm.view.ysf.tx_dt == YSF_DT_VD_MODE1 &&
-	      (sm.view.ysf.flags & RADIO_YSF_NARROW) == 0 && sm.view.ch.rx_hz == hz);
+	      (sm.view.ysf.flags & RADIO_YSF_NARROW) != 0 && sm.view.ch.rx_hz == hz);
 #if CONFIG_P25 && CONFIG_IMBE
 	CHECK(ui_svc_ysf_dt(YSF_DT_VOICE_FR));
 	run(100);
 	CHECK(radio_ysf_running() && sm.view.ysf.tx_dt == YSF_DT_VOICE_FR &&
-	      (sm.view.ysf.flags & RADIO_YSF_NARROW) == 0 && sm.view.ch.rx_hz == hz);
+	      (sm.view.ysf.flags & RADIO_YSF_NARROW) != 0 && sm.view.ch.rx_hz == hz);
 #else
 	CHECK(!ui_svc_ysf_dt(YSF_DT_VOICE_FR));
 #endif
 	CHECK(ui_svc_ysf_dt(YSF_DT_VD_MODE2));
+	run(100);
+	CHECK(radio_ysf_running() && sm.view.ysf.tx_dt == YSF_DT_VD_MODE2 &&
+	      sm.view.ch.rx_hz == hz && (sm.view.ysf.flags & RADIO_YSF_NARROW) != 0);
+	CHECK(ui_svc_setting_set(UI_SET_YSF_LOW_DEV, 0));
 	run(100);
 	CHECK(radio_ysf_running() && sm.view.ysf.tx_dt == YSF_DT_VD_MODE2 &&
 	      sm.view.ch.rx_hz == hz && (sm.view.ysf.flags & RADIO_YSF_NARROW) == 0);
@@ -13857,8 +13861,15 @@ static void test_ysf_wiresx(void)
 	uint8_t old = wx.sequence;
 	CHECK(ui_svc_ysf_rooms(1, "ROOM", hz));
 	run(1600);
-	wx_deliver_message(msg, len, 0x26, false);	// unrelated list, not search results
+	wx_deliver_message(msg, len, 0x26, true);	// corrupt directory reply
 	CHECK(sm.view.ysf.wx_state == RADIO_WX_WAITING);
+	run(5800);	// receive window is still open after the old six-second deadline
+	CHECK(sm.view.ysf.wx_state == RADIO_WX_WAITING);
+	wx_deliver_message(msg, len, 0x26, false);	// valid browse subtype during search
+	radio_get_ysf_wx(&wx);
+	CHECK(wx.state == RADIO_WX_ROOMS && wx.rooms == 20 && wx.room_total == 45);
+	CHECK(ui_svc_ysf_rooms(1, "ROOM", hz));
+	run(1600);
 	len = wx_node_list(msg, 1, 2, 2, true);
 	wx_deliver_message(msg, len, 0x30, false);
 	radio_get_ysf_wx(&wx);
@@ -13872,7 +13883,7 @@ static void test_ysf_wiresx(void)
 	CHECK(wx.state == RADIO_WX_ROOMS && !wx.rooms && !ui_svc_ysf_room(wx.sequence, 0, &entry));
 	CHECK(ui_svc_ysf_rooms(1, NULL, hz));
 	run(9500);
-	CHECK(sm.view.ysf.wx_state == RADIO_WX_TIMEOUT && hw.tx_calls == before + 4 && !hw.keyed);
+	CHECK(sm.view.ysf.wx_state == RADIO_WX_TIMEOUT && hw.tx_calls == before + 5 && !hw.keyed);
 
 	// A gateway can answer room changes with DX status, or send nothing until asked for status.
 	int sent = hw.tx_calls;
@@ -15130,7 +15141,7 @@ static void test_frequency_copy(void)
 	CHECK(copy_searching && scan_hw_rx_only);
 	copy_result_hz = captured;
 	hw.st.rssi_dbm = -62;
-	run(300);
+	run(450); // 200 ms settle, then five counter samples
 	CHECK(hw.rx_hz == captured && sm.view.monitor_scan.state == MC_VERIFY && copy_tones_on && !copy_searching);
 	req(RREQ_PTT, 1);
 	req(RREQ_PTT, 0);
@@ -15140,10 +15151,28 @@ static void test_frequency_copy(void)
 	CHECK(sm.view.monitor_scan.copied_tone.type == TONE_CTCSS && sm.view.monitor_scan.copied_tone.value == 885);
 	req(RREQ_MONITOR_SCAN, RADIO_MONITOR_RESUME);
 	copy_result_tone = (subtone_t){0};
-	run(1500);
+	run(2100);
 	CHECK(sm.view.monitor_scan.state == MC_HELD && sm.view.monitor_scan.copied_tone.type == TONE_NONE);
 	req(RREQ_MONITOR_SCAN, RADIO_MONITOR_STOP);
 	CHECK(!copy_searching && !copy_tones_on && !scan_hw_rx_only && hw.rx_hz == saved && !hw.audio);
+	CHECK(radio_sm_monitor_start(&sm, &cfg, now));
+	CHECK(sm.view.monitor_scan.freq_copy && sm.view.monitor_scan.copy_uhf);
+	req(RREQ_MONITOR_SCAN, RADIO_MONITOR_BAND_TOGGLE);
+	CHECK(sm.view.monitor_scan.freq_copy && !sm.view.monitor_scan.copy_uhf &&
+	      hw.rx_hz == 145000000u && scan_hw_rx_only);
+	req(RREQ_MONITOR_SCAN, RADIO_MONITOR_BAND_TOGGLE);
+	CHECK(sm.view.monitor_scan.freq_copy && sm.view.monitor_scan.copy_uhf &&
+	      hw.rx_hz == 435000000u && scan_hw_rx_only);
+	req(RREQ_MONITOR_SCAN, RADIO_MONITOR_BAND_TOGGLE);
+	CHECK(hw.rx_hz == 145000000u && !sm.view.monitor_scan.copy_uhf);
+	CHECK(!freq_copy_in_any_band(240000000u));
+	copy_result_hz = 146525000u;
+	copy_result_tone = (subtone_t){ TONE_CTCSS, 885 };
+	run(650);
+	CHECK(sm.view.monitor_scan.state == MC_HELD);
+	req(RREQ_MONITOR_SCAN, RADIO_MONITOR_TO_VFO);
+	CHECK(!scan_hw_rx_only && sm.view.vfo && sm.view.ch.rx_hz == 146525000u &&
+	      sm.view.ch.rx_tone.type == TONE_CTCSS && sm.view.ch.rx_tone.value == 885);
 }
 
 #if CONFIG_SIDE_MENU

@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 OE4JHW; from the DM-32UV WaveX Codeplug Editor, whose look comes from the RadioFoundry editor
 import { tr, clone, clamp, ascii, LIMITS, fmtMHz, toneTxt, newCh, newTg, emptyState, sanitize, fromWavex, toState, apply, addTo, unite,
-	isOther, isFM, isAM, isDMR, hasTG, hasList, hasCode, hasTo, CODE_NAME, TONES, MIC_MODES, STATIONS, stationOk, THEME_ROLES, THEME_PRESETS, QUICK, QUICK_OWN } from "./cps-model.js?v=10";
-import { $, $$, h, toast, download, Grid } from "./cps-grid.js?v=7";
-import { ctx, ZCOLS, LCOLS, TCOLS, countIssues, readCSV, exportCSV, exportChirp } from "./cps-cols.js?v=8";
+	isOther, isFM, isAM, isDMR, hasTG, hasList, hasCode, hasTo, CODE_NAME, TONES, MIC_MODES, STATIONS, stationOk, THEME_ROLES, THEME_PRESETS, QUICK, QUICK_OWN } from "./cps-model.js?v=11";
+import { $, $$, h, toast, download, Grid } from "./cps-grid.js?v=8";
+import { ctx, ZCOLS, LCOLS, TCOLS, countIssues, readCSV, exportCSV, exportChirp } from "./cps-cols.js?v=9";
 import { identify, readImage, writeImage } from "./cps-radio.js?v=4";
 import { decode, empty } from "../flasher/js/codeplug/model.js";
 import { CodeplugImage } from "../flasher/js/codeplug/image.js";
@@ -602,7 +602,7 @@ const App = {
 	},
 	saveProject() {
 		this.saveNow();
-		download(`easydv-codeplug-${today()}.json`, JSON.stringify({ app: "easydv-codeplug", version: 1, saved: new Date().toISOString(), ...this.state }, null, 1), "application/json");
+		download(`easydv-codeplug-${today()}.json`, JSON.stringify({ app: "easydv-codeplug", version: 1, saved: new Date().toISOString(), ...this.state, rs0: undefined }, null, 1), "application/json");
 	},
 
 	// ---- files ----
