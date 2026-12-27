@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.14.5
+
+- The SHIFT list has -9.4 MHz too, for hotspots (after -7.6 MHz). Any other shift can still be typed in kHz.
+
 ## 0.14.4
 
 - Up to date with lyra's DM32-nxdn-p25 (ddd4f2f):

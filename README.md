@@ -5,10 +5,10 @@ frequency, talk. By OE4JHW.
 
 **[Website with web flasher](https://alpineradiowaves.github.io/EasyDV/)**
 
-Also for the **Radioddity DB25-D PRO** (EasyDV 0.14.4, as on the DM-32UV): the same modes and the same idea on its 160x128
+Also for the **Radioddity DB25-D PRO** (EasyDV 0.14.5, as on the DM-32UV): the same modes and the same idea on its 160x128
 screen, worked with the knob. In the web flasher choose the radio at the left. See [docs/DB25D.md](docs/DB25D.md).
 
-And for the **Baofeng DM-36** (EasyDV 0.14.4, as on the DM-32UV): the DM-32UV's EasyDV, with the channel
+And for the **Baofeng DM-36** (EasyDV 0.14.5, as on the DM-32UV): the DM-32UV's EasyDV, with the channel
 knob where the DM-32UV has P1 / P2. It is installed with the web flasher (choose the DM-36 at the left) or with
 RadioFoundry's tools on the computer. See [docs/DM36.md](docs/DM36.md).
 
@@ -73,7 +73,7 @@ between VFO and MEMORY, and Back twice ends it.
 
 The shift is set for you on the usual repeater outputs in Austria and Germany: 145.575 to 145.79375 MHz gets
 -600 kHz, 438.650 to 439.425 MHz gets -7.6 MHz. Change it under SHIFT if your repeater differs.
-The SHIFT list has 0.6, 5 and 7.6 MHz, up and down. 5 MHz is the usual one on 70 cm in the USA. You can also type any other shift in kHz.
+The SHIFT list has 0.6, 5 and 7.6 MHz, up and down, and -9.4 MHz (for hotspots). 5 MHz is the usual one on 70 cm in the USA. You can also type any other shift in kHz.
 
 ## FM radio
 

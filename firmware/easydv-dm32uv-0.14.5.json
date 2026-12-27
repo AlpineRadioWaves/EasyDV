@@ -2,18 +2,18 @@
   "format": "rfoundry-release/1",
   "board": "dm32",
   "board_name": "Baofeng DM-32UV",
-  "version": "0.14.4",
-  "git": "easydv-0.14.4",
-  "git_full": "easydv-0.14.4",
+  "version": "0.14.5",
+  "git": "easydv-0.14.5",
+  "git_full": "easydv-0.14.5",
   "image": {
-    "file": "easydv-dm32uv-0.14.4.bin",
-    "size": 826572,
-    "sha256": "e706be9ef57ea56a4c5670b9c7be4e25448b761ca1091fafe74b44e0e3a6e9ce"
+    "file": "easydv-dm32uv-0.14.5.bin",
+    "size": 826556,
+    "sha256": "5e7f8b567c1b328ad41b9700b04726ec19a3b451599e2af3d3ed29ded008e2a4"
   },
   "ranges": [
     {
       "addr": "0x0300C000",
-      "size": 826572
+      "size": 826556
     }
   ],
   "sectors": [
@@ -37,5 +37,5 @@
   "toolchain": "csky-elf-gcc (GCC) 14.2.0",
   "variant": "full",
   "off": "AIR_RX_ADAPT,USB_SERIAL_REQUEST,DMR_PRIVACY,VOICE_CAPTURE,DMR_IP_GATEWAY,ZONE_SHARE,NET_TCP,NET_KISS,NET_HTTP,NET_HTTP_GZIP,NET_WEBCTL,NET_RIGCTL,NET_APRSIS,NET_USRP,MDNS,TFTP,TFTP_IDDB,DMR_CONTROL_STATION,SNMP,SFR,SFR_DUALPATH_RX,SFR_CWID,USB,USB_NETWORK,NET_PPP,HOTSPOT_SPLIT,DIAG,BACKLIGHT_TEST,LANG_ES,LANG_IT,LANG_FR,LANG_ZH,LANG_DEFAULT_ES,LANG_DEFAULT_IT,LANG_DEFAULT_FR,LANG_DEFAULT_ZH,AIR_AES,VIBRATE,AUDIO_PROBE,NAND_STORAGE,P25_DES,NXDN_SCRAMBLER,AIR_RAW,UI_KAWAII,P25_ADP,UI_BUBBLES,UI_BUBBLE_FONT",
-  "git_time": 1798242738
+  "git_time": 1798285371
 }
