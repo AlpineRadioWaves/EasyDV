@@ -162,6 +162,8 @@ static struct {
 	bool ysf_rx;		// a YSF call is heard; its data type + 1, on which frequency, 0 not received
 	uint8_t ysf_dt;
 	uint32_t ysf_hz;
+	uint16_t p25_nac;	// P25: the NAC heard + 1, on which frequency, 0 none (with NAC ANY it is shown, OK takes it)
+	uint32_t p25_hz;
 	bool test;		// the microphone test runs
 	int16_t test_level;	// its last reading, hal_radio_t.mic_test's
 	uint32_t test_ms, test_at, loud_ms;	// when it began, was read, was too loud
@@ -2769,6 +2771,30 @@ static void list_take(const radio_view_t *v)
 	}
 }
 
+#if CONFIG_P25
+static int p25_heard(const radio_view_t *v);
+
+// OK on NAC: the NAC heard with ANY, for receiving and sending
+static void take_nac(const radio_view_t *v)
+{
+	uint32_t nac = (uint32_t)p25_heard(v);
+	char t[16];
+	sbuf_t b;
+	if (!ui_svc_air_code(nac)) {
+		ui_toast("NOT POSSIBLE");
+		return;
+	}
+	changed();
+	static char toast[16];
+	sb_init(&b, t, sizeof t);
+	sb_str(&b, "NAC ");
+	sb_hex(&b, nac, 3);
+	sb_str(&b, " SET");
+	memcpy(toast, t, sizeof toast);
+	ui_toast(toast);
+}
+#endif
+
 // --- keys ---
 
 static void select_key(const radio_view_t *v)
@@ -2849,6 +2875,10 @@ static void select_key(const radio_view_t *v)
 #endif
 	} else if (f == F_STATION) {
 		fm_tune((uint8_t)(sd.cur - 1u));
+#if CONFIG_P25
+	} else if (f == F_NAC && p25_heard(v) >= 0) {
+		take_nac(v);
+#endif
 	} else if (list_count(v) != 0) {
 		list_open(v);
 	} else if (entry_max(v, f) != 0) {
@@ -3251,6 +3281,27 @@ static void dmr_note(const radio_view_t *v)
 	sd.dmr_ts = ts;
 }
 
+#if CONFIG_P25
+// The NAC of the call heard, kept after it
+static void p25_note(const radio_view_t *v)
+{
+	if (v->ch.mode != RADIO_MODE_P25 || v->state != RS_RX || (v->p25.flags & RADIO_P25_RX) == 0 || v->p25.nac >= P25_NAC_ANY)
+		return;
+	if (sd.p25_nac != v->p25.nac + 1u || sd.p25_hz != v->ch.rx_hz)
+		ui_dirty();
+	sd.p25_nac = (uint16_t)(v->p25.nac + 1u);
+	sd.p25_hz = v->ch.rx_hz;
+}
+
+// The NAC heard here while the radio takes every NAC, -1 none
+static int p25_heard(const radio_view_t *v)
+{
+	if (v->ch.mode != RADIO_MODE_P25 || v->p25.rx_nac != P25_NAC_ANY || sd.p25_nac == 0 || sd.p25_hz != v->ch.rx_hz)
+		return -1;
+	return sd.p25_nac - 1;
+}
+#endif
+
 #if CONFIG_YSF
 static const char *ysf_dt_name(uint8_t dt)
 {
@@ -3281,9 +3332,19 @@ static void ysf_note(const radio_view_t *v)
 }
 #endif
 
-// "CC 3 TS 2", or YSF's "VW"; false: not listening to all, or nothing received here
+// "CC 3 TS 2", YSF's "VW" or P25's "NAC 293"; false: not listening to all, or nothing received here
 static bool sb_dmr_note(sbuf_t *b, const radio_view_t *v)
 {
+#if CONFIG_P25
+	if (v->ch.mode == RADIO_MODE_P25) {
+		int nac = p25_heard(v);
+		if (nac < 0)
+			return false;
+		sb_str(b, "NAC ");
+		sb_hex(b, (uint32_t)nac, 3);
+		return true;
+	}
+#endif
 #if CONFIG_YSF
 	if (v->ch.mode == RADIO_MODE_YSF) {
 		if (sd.ysf_dt == 0 || sd.ysf_hz != v->ch.rx_hz)
@@ -3378,6 +3439,9 @@ void ui_side_tick(const radio_view_t *v, uint32_t now_ms)
 #endif
 #if CONFIG_YSF
 	ysf_note(v);
+#endif
+#if CONFIG_P25
+	p25_note(v);
 #endif
 #if SIDE_AUT
 	aut_tick(v, now_ms);
@@ -4605,6 +4669,15 @@ static void draw_hint(const radio_view_t *v, int y, int h)
 	} else if (fl == F_STATION) {
 		l = "OK TUNES";
 		r = "HOLD: MORE";
+#if CONFIG_P25
+	} else if (fl == F_NAC && p25_heard(v) >= 0) {
+		static char take[16];
+		sbuf_t b;
+		sb_init(&b, take, sizeof take);
+		sb_str(&b, "OK TAKES ");
+		sb_hex(&b, (uint32_t)p25_heard(v), 3);
+		l = take;
+#endif
 	} else if (radio_page(v)) {
 		l = "TYPE FREQ";
 		r = "HOLD: SAVE";

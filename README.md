@@ -5,10 +5,10 @@ frequency, talk. By OE4JHW.
 
 **[Website with web flasher](https://alpineradiowaves.github.io/EasyDV/)**
 
-Also for the **Radioddity DB25-D PRO** (EasyDV 0.14.5, as on the DM-32UV): the same modes and the same idea on its 160x128
+Also for the **Radioddity DB25-D PRO** (EasyDV 0.14.6, as on the DM-32UV): the same modes and the same idea on its 160x128
 screen, worked with the knob. In the web flasher choose the radio at the left. See [docs/DB25D.md](docs/DB25D.md).
 
-And for the **Baofeng DM-36** (EasyDV 0.14.5, as on the DM-32UV): the DM-32UV's EasyDV, with the channel
+And for the **Baofeng DM-36** (EasyDV 0.14.6, as on the DM-32UV): the DM-32UV's EasyDV, with the channel
 knob where the DM-32UV has P1 / P2. It is installed with the web flasher (choose the DM-36 at the left) or with
 RadioFoundry's tools on the computer. See [docs/DM36.md](docs/DM36.md).
 
@@ -118,6 +118,9 @@ Whether and how fast it works depends on reception and signal strength. FM is no
 
 With LISTEN on ALL TGS the radio hears every talkgroup, every color code and both timeslots. The line under the zone
 then says which ones the call came with: HEARING CC 3 TS 2, after the call HEARD CC 3 TS 2.
+
+In P25 with NAC on ANY the radio hears every NAC and shows the one heard: HEARING NAC 293. OK on NAC takes it for
+receiving and sending.
 
 Hold 3 for SIGNAL FINDER. Set SCAN LOW and SCAN HIGH around the frequencies you want, MODE to DIGITAL if you like, then
 START SWEEP. On a signal it stops and shows the mode, and in DMR the color code, timeslot, talkgroup and ID as soon as they

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.14.6
+
+- P25 with NAC on ANY shows the NAC heard (HEARING NAC 293, after the call HEARD NAC 293). OK on NAC takes it for
+  receiving and sending.
+
 ## 0.14.5
 
 - The SHIFT list has -9.4 MHz too, for hotspots (after -7.6 MHz). Any other shift can still be typed in kHz.

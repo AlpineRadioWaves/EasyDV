@@ -2,18 +2,18 @@
   "format": "rfoundry-release/1",
   "board": "dm36",
   "board_name": "Baofeng DM-36",
-  "version": "0.14.5",
-  "git": "easydv-0.14.5",
-  "git_full": "easydv-0.14.5",
+  "version": "0.14.6",
+  "git": "easydv-0.14.6",
+  "git_full": "easydv-0.14.6",
   "image": {
-    "file": "easydv-dm36-0.14.5.bin",
-    "size": 811172,
-    "sha256": "50970fd046f013e51ae76b21a0eb2cdfbfba1b999189216ee1c5c0634a14dac0"
+    "file": "easydv-dm36-0.14.6.bin",
+    "size": 811656,
+    "sha256": "0a7171af9720e5a685051b859e158cd4a784f7f5c789fc7c057f143487c358d1"
   },
   "ranges": [
     {
       "addr": "0x0300C000",
-      "size": 811172
+      "size": 811656
     }
   ],
   "sectors": [
@@ -37,5 +37,5 @@
   "toolchain": "csky-elf-gcc (GCC) 14.2.0",
   "variant": "full",
   "off": "AIR_RX_ADAPT,USB_SERIAL_REQUEST,DMR_PRIVACY,VOICE_CAPTURE,DMR_IP_GATEWAY,ZONE_SHARE,NET_TCP,NET_KISS,NET_HTTP,NET_HTTP_GZIP,NET_WEBCTL,NET_RIGCTL,NET_APRSIS,NET_USRP,MDNS,TFTP,TFTP_IDDB,DMR_CONTROL_STATION,SNMP,SFR,SFR_DUALPATH_RX,SFR_CWID,USB,USB_NETWORK,NET_PPP,HOTSPOT_SPLIT,DIAG,BACKLIGHT_TEST,LANG_ES,LANG_IT,LANG_FR,LANG_ZH,LANG_DEFAULT_ES,LANG_DEFAULT_IT,LANG_DEFAULT_FR,LANG_DEFAULT_ZH,AIR_AES,VIBRATE,GPS,AUDIO_PROBE,NAND_STORAGE,GPS_SKY,GPS_UTM,P25_DES,NXDN_SCRAMBLER,AIR_RAW,UI_KAWAII,P25_ADP,VOICE_MIC_AGC,UI_BUBBLES,UI_BUBBLE_FONT",
-  "git_time": 1798285371
+  "git_time": 1798389263
 }

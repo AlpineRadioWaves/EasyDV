@@ -329,6 +329,12 @@ static const struct { const char *name, *script; } flows[] = {
 	  "callname:Q0XX_Other m17rx:OE4JHW,ALL,0 expect:shows=OE4JHW expect:hides=OTHER expect:hides=JOHANN m17rxend" },
 	{ "P25 keeps the last station", "menu- menu- menu- menu- menu- menu- wait:900 p25rx:2320001,10 wait:300 p25rxend "
 	  "wait:300 expect:shows=2320001 expect:hides=2320001_10" },
+	{ "P25 with NAC ANY: the NAC heard is shown, OK on NAC takes it", "menu- menu- menu- menu- menu- menu- wait:900 right down "
+	  "down down quick quick quick quick quick quick 7 quick quick quick quick quick ok wait:300 expect:shows=ANY "
+	  "p25rx:2320001,10 wait:300 expect:shows=HEARING_NAC_2A7 p25rxend wait:300 expect:shows=OK_TAKES_2A7 ok wait:200 "
+	  "expect:shows=NAC_2A7_SET expect:hides=ANY expect:hides=OK_TAKES" },
+	{ "P25 with a NAC of its own: no NAC heard is shown", "menu- menu- menu- menu- menu- menu- wait:900 p25rx:2320001,10 "
+	  "wait:300 expect:hides=HEARING_NAC p25rxend" },
 	{ "three themes to choose from, no languages", "quick 0 3 wait:200 expect:shows=ORANGE expect:hides=LANGUAGE down down "
 	  "ok wait:200 expect:shows=CUSTOM ok wait:200 expect:shows=WHITE/BLACK ok wait:200 expect:shows=ORANGE" },
 	{ "battery charge in percent", "battery:57 expect:shows=57%" },
