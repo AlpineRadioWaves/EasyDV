@@ -7182,7 +7182,7 @@ index 0a945bd..71979dc 100644
 --- a/tests/host/Makefile
 +++ b/tests/host/Makefile
 @@ -949,6 +949,15 @@ uiSideTest: uiSideTest.c $(UIDEPS) $(CORE)/ui/ui_side.c $(CORE)/ui/ui_side_sat.c
- uiSideSim: uiSim.c $(UIDEPS) $(CORE)/ui/ui_side.c $(CORE)/ui/ui_side_sat.c $(CORE)/ui/ui_side_station.c $(CORE)/ui/ui_side.h
+ uiSideSim: uiSim.c $(UIDEPS) $(CORE)/ui/ui_side.c $(CORE)/ui/ui_side_sat.c $(CORE)/ui/ui_side_radar.c $(CORE)/ui/ui_side_sstv.c $(CORE)/aprs/sstv.c $(CORE)/ui/ui_side_station.c $(CORE)/ui/ui_side.h
  	$(CC) $(SIDE_FLAGS) -o $@ uiSim.c $(SIDE_SRC) -lz -lm
  
 +# The same on the DB25-D's 160x128 panel, with its fonts and keys

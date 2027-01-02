@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.14.8
+
+- SSTV (TOOLS, DM-32UV and DM-36): Robot 36, Martin M1, Scottie S1 and PD120 on FM. Receiving: AUTO by the VIS
+  code, or a mode chosen (then it also starts at a sync pulse); the picture comes in line by line in full colour,
+  straight onto the display, and stays until the next one. Sending: a test card with the call sign, locator and date
+  over colour bars; OK keys the radio and sends it.
+- APRS RADAR (TOOLS, DM-32UV and DM-36): the APRS stations heard around your position, north up, moving ones with an
+  arrow their way; left / right choose one (nearest first), * the range (2 to 100 km), OK its details, # a chat with
+  it by APRS.
+- TOOLS: APRS RADAR comes after APRS and SSTV at the end, so the numbers of the tools from BANDSCOPE on moved by one.
+
 ## 0.14.6
 
 - P25 with NAC on ANY shows the NAC heard (HEARING NAC 293, after the call HEARD NAC 293). OK on NAC takes it for

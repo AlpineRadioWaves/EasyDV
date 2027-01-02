@@ -28,6 +28,7 @@ void ui_chat_dmr_sent(bool ok, bool confirmed);
 void ui_chat_poll(void);
 uint16_t ui_chat_unread(void);
 void ui_chat_reset(void);	// every chat gone (the simulator between tests)
+void ui_chat_open_aprs(const char *call);	// APRS RADAR: a chat with this station by APRS
 // The ID database (ui_svc_data.c): an ID's "CALL Name ...", a call sign's ID (0 none)
 bool ui_svc_id_text(uint32_t id, char *out, size_t len);
 uint32_t ui_svc_call_id(const char *call);

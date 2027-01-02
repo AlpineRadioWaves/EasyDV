@@ -805,6 +805,20 @@ static void open_chat(const char *key)
 	ui_push(SCR_CHAT, 0);
 }
 
+// APRS RADAR's #: a chat with a station by APRS, to the call sign with its SSID
+void ui_chat_open_aprs(const char *call)
+{
+	char key[sizeof cur.key];
+	base_call(call, key, sizeof key);
+	cur_from_key(key);
+	cur.via = VIA_APRS;
+	str_copy(cur.call, sizeof cur.call, call);
+	upper(cur.call);
+	line_len = 0;
+	line[0] = 0;
+	ui_push(SCR_CHAT, 0);
+}
+
 static bool chats_key(const input_event_t *ev)
 {
 	bool press = ev->gesture == GESTURE_PRESS || ev->gesture == GESTURE_REPEAT;

@@ -56,9 +56,12 @@ if [ "${1:-}" = test ]; then
 	# the 1750 Hz key under the PTT (overlay/tests/host/inputBurstTest.c), with the side menu's switches
 	cc -std=gnu99 -Wall -Wextra -Werror -I../../core -I../../hal -I. -Iout/gen -DCONFIG_SIDE_MENU=1 -DCONFIG_FM=1 \
 		-o inputBurstTest inputBurstTest.c ../../core/input/input_engine.c
+	# SSTV's receiver against its own generator (overlay/tests/host/sstvTest.c)
+	cc -std=gnu99 -O2 -Wall -Wextra -Werror -I../../core -I../../hal -I. -Iout/gen -DCONFIG_SIDE_MENU=1 -DCONFIG_APRS=1 \
+		-DCONFIG_FM=1 -o sstvTest sstvTest.c ../../core/aprs/sstv.c
 	# the side menu's AUTO with FM (overlay/tests/host/radioCoreTest.c): radioCoreTestSide with the monitor scan
 	eval "$(make -s -B -n radioCoreTestSide | sed 's/-o radioCoreTestSide /-DCONFIG_MONITOR_SCAN=1 -o radioCoreTestSideAuto /')"
-	for t in inputBurstTest radioCoreTestSideAuto uiSideTest radioCoreTestSide radioListenBandsTestSide modeLevelTest fd6818Test audioFallTest aprsRadioFallTest satelliteSideTest radioCoreTestSat satelliteServiceTest radioCoreTest uiFlowTest keyassignTest zoneEditTest; do
+	for t in sstvTest inputBurstTest radioCoreTestSideAuto uiSideTest radioCoreTestSide radioListenBandsTestSide modeLevelTest fd6818Test audioFallTest aprsRadioFallTest satelliteSideTest radioCoreTestSat satelliteServiceTest radioCoreTest uiFlowTest keyassignTest zoneEditTest; do
 		./"$t" > "$root/.work/$t.log" 2>&1 || { cat "$root/.work/$t.log"; exit 1; }
 		tail -1 "$root/.work/$t.log"
 	done

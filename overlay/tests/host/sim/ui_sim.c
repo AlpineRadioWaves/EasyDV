@@ -107,6 +107,7 @@ static void sim_theme_put(unsigned i, uint8_t b);
 #endif
 #if CONFIG_DSTAR
 #include "aprs/aprs_fmt.h"
+#include "aprs/sstv.h"
 #endif
 #include "codeplug/codeplug_tag.h"
 #include "radio/radio_am.h"
@@ -444,17 +445,41 @@ static void d_flush_indexed(const void *fb, const uint16_t *pal, uint16_t y0, ui
 	(void)fb; (void)pal; (void)y0; (void)y1;
 }
 static void d_backlight(uint8_t p) { (void)p; }
+// EasyDV's SSTV: what goes on the panel straight, kept for the pictures (sim_lcd_pixel)
+static uint16_t lcd_copy[320][320];
+static void d_write_span(const uint16_t *px, uint16_t x, uint16_t y, uint16_t w)
+{
+	if (y < 320 && x + w <= 320)
+		memcpy(&lcd_copy[y][x], px, (size_t)w * sizeof *px);
+}
+#if UI_SSTV
+static uint16_t sim_sstv_rgb(uint16_t x, uint16_t y)	// sstvrx: bars above, a ramp below
+{
+	static const uint16_t bars[8] = { 0xFFFF, 0xFFE0, 0x07FF, 0x07E0, 0xF81F, 0xF800, 0x001F, 0x0000 };
+	if (y < 120)
+		return bars[x * 8u / SSTV_TX_W];
+	uint16_t g = (uint16_t)(x * 255u / (SSTV_TX_W - 1u));
+	return (uint16_t)(((g & 0xF8u) << 8) | ((g & 0xFCu) << 3) | (g >> 3));
+}
+#endif
 // The backlight tests' raw hooks (CONFIG_BACKLIGHT_TEST): a 4096-count period at 7324 Hz, three rates
 static uint16_t bl_raw;
 static void d_backlight_raw(uint16_t v) { bl_raw = v; }
 static uint16_t d_backlight_raw_get(void) { return bl_raw; }
 static uint32_t d_backlight_rate(uint8_t i) { return 29296u >> (i < 3 ? i * 2 : 2); }
 static hal_display_t disp = { .width = 160, .height = 120, .bpp = 16, .init = d_init, .flush = d_flush,
-			      .flush_indexed = d_flush_indexed,
+			      .flush_indexed = d_flush_indexed, .write_span = d_write_span,
 			      .set_backlight = d_backlight,
 			      .backlight_raw_max = 4096, .set_backlight_raw = d_backlight_raw,
 			      .backlight_raw = d_backlight_raw_get, .backlight_rates = 3, .backlight_rate_std = 1,
 			      .set_backlight_rate = d_backlight_rate };
+static bool lcd_pixel(int x, int y, uint16_t *c)
+{
+	if (!gfx_row_kept(y) || x < 0 || y < 0 || x >= 320 || y >= 320)
+		return false;
+	*c = lcd_copy[y + disp.inset_top][x + disp.inset_left];
+	return true;
+}
 static uint16_t p_supply(void) { return 13800; }	// the sim's view carries the reading (supply:<mv>)
 static hal_power_t power;
 
@@ -3614,6 +3639,7 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
 	sim_ysf_rx_dt = 0xFF;
 	disp.width = g->w;
 	disp.height = g->h;
+	sim_lcd_pixel = lcd_pixel;
 	disp.bpp = g->bpp;
 	disp.inset_left = disp.inset_right = g->inset;
 	disp.inset_top = disp.inset_bottom = g->inset_tb;
@@ -5038,6 +5064,35 @@ static bool run_token(char *t, char *err, size_t len)
 		advance(200);
 		return true;
 	}
+#if UI_SSTV
+	// EasyDV: an SSTV picture comes in, colour bars over a grey ramp: sstvrx:MODE,PERCENT (1 Robot 36 .. 4 PD120)
+	if (strcmp(t, "sstvrx") == 0 && arg != NULL) {
+		unsigned mode, pct;
+		if (sscanf(arg, "%u,%u", &mode, &pct) != 2 || mode < 1 || mode >= SSTV_MODE_COUNT || !sstv_tx_begin((uint8_t)mode)) {
+			snprintf(err, len, "bad sstvrx");
+			return false;
+		}
+		uint32_t stop = sstv_mode_ms((uint8_t)mode) * pct / 100u * 8u, done = 0;
+		int16_t pcm[160];
+		size_t n;
+		while (done < stop && (n = sstv_tx_pull(pcm, 160, 12000)) != 0) {
+			for (int u; (u = sstv_tx_need()) >= 0;)
+				sstv_tx_fill((uint16_t)u, sim_sstv_rgb);
+			sstv_rx_feed(pcm, n);
+			done += (uint32_t)n;
+			ui_sstv_tick();
+		}
+		sstv_tx_end();
+		if (pct >= 100) {
+			memset(pcm, 0, sizeof pcm);
+			for (int i = 0; i < 20; i++)
+				sstv_rx_feed(pcm, 160);
+			ui_sstv_tick();
+		}
+		advance(200);
+		return true;
+	}
+#endif
 	if (strcmp(t, "aprsmsg") == 0 && arg != NULL) {	// EasyDV: an APRS message arrives: aprsmsg:FROM,TEXT (_ = space)
 		char from[12], text[68];
 		if (sscanf(arg, "%11[^,],%67[^\n]", from, text) != 2) {

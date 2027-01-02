@@ -2407,10 +2407,10 @@ index d3e274a..9b766fb 100644
 +++ b/tests/host/Makefile
 @@ -954,6 +954,9 @@ uiSideTest: uiSideTest.c $(UIDEPS) $(CORE)/ui/ui_side.c $(CORE)/ui/ui_side_sat.c
  	$(CC) $(SIDE_FLAGS) -o $@ uiSideTest.c $(SIDE_SRC) -lz -lm
- uiSideSim: uiSim.c $(UIDEPS) $(CORE)/ui/ui_side.c $(CORE)/ui/ui_side_sat.c $(CORE)/ui/ui_side_station.c $(CORE)/ui/ui_side.h
+ uiSideSim: uiSim.c $(UIDEPS) $(CORE)/ui/ui_side.c $(CORE)/ui/ui_side_sat.c $(CORE)/ui/ui_side_radar.c $(CORE)/ui/ui_side_sstv.c $(CORE)/aprs/sstv.c $(CORE)/ui/ui_side_station.c $(CORE)/ui/ui_side.h
  	$(CC) $(SIDE_FLAGS) -o $@ uiSim.c $(SIDE_SRC) -lz -lm
 +# ... and a radio without P1 / P2 (the DM-36): the channel knob takes their part
-+uiSideSimDm36: uiSim.c $(UIDEPS) $(CORE)/ui/ui_side.c $(CORE)/ui/ui_side_sat.c $(CORE)/ui/ui_side_station.c $(CORE)/ui/ui_side.h
++uiSideSimDm36: uiSim.c $(UIDEPS) $(CORE)/ui/ui_side.c $(CORE)/ui/ui_side_sat.c $(CORE)/ui/ui_side_radar.c $(CORE)/ui/ui_side_sstv.c $(CORE)/aprs/sstv.c $(CORE)/ui/ui_side_station.c $(CORE)/ui/ui_side.h
 +	$(CC) $(SIDE_FLAGS) -DBOARD_NO_LR_KEYS -o $@ uiSim.c $(SIDE_SRC) -lz -lm
  
  uiFlowTest: uiFlowTest.c $(UIDEPS)

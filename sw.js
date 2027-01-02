@@ -3,7 +3,7 @@
 // The site's service worker, written by tools/make_sw.py from tools/sw.template.js: do not edit sw.js itself.
 // Online: the network first, so the site is never older than on GitHub. Offline: the copy made at installation.
 "use strict";
-const VERSION = "3e277dfe6679";
+const VERSION = "886501a952b8";
 const CACHE = "easydv-" + VERSION;
 const FILES = [
  "./",
@@ -144,6 +144,8 @@ const FILES = [
  "flasher/static/img/screens/240x320i10x5/stub_entry.png",
  "docs/images/air-meter.png",
  "docs/images/air.png",
+ "docs/images/aprs-radar-station.png",
+ "docs/images/aprs-radar.png",
  "docs/images/auto-ask.png",
  "docs/images/auto-heard.png",
  "docs/images/auto-menu.png",
@@ -224,6 +226,8 @@ const FILES = [
  "docs/images/save.png",
  "docs/images/settings.png",
  "docs/images/setup.png",
+ "docs/images/sstv-rx.png",
+ "docs/images/sstv-tx.png",
  "docs/images/start.png",
  "docs/images/station-list.png",
  "docs/images/station.png",

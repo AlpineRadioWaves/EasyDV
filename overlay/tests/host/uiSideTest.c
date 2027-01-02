@@ -143,7 +143,7 @@ static const struct { const char *name, *script; } flows[] = {
 	  "down expect:shows=OFF_> ok wait:200 expect:shows=VOX_GAIN expect:shows=VOX_DELAY ok wait:200 expect:shows=ON "
 	  "down right expect:shows=1600_MS down 8 expect:shows=8 back wait:200 expect:shows=ON_> expect:hides=VOX_GAIN" },
 	{ "holding 5: 9 is TOOLS", "wait:900 long:5 wait:200 expect:shows=TOOLS" },
-		{ "TOOLS > BANDSCOPE: the sweep, the cursor, OK goes there in the VFO", "wait:900 long:9 down ok wait:300 "
+		{ "TOOLS > BANDSCOPE: the sweep, the cursor, OK goes there in the VFO", "wait:900 long:9 down down ok wait:300 "
 	  "expect:screen=bandscope wait:2500 down down ok wait:600 expect:screen=home expect:vfo=1 expect:freq=453675000 "
 	  "expect:mode=dmr" },
 	{ "MESSENGER: a DMR message on Home sounds NM and says who wrote it; OK reads it, a reply goes to its ID",
@@ -165,48 +165,63 @@ static const struct { const char *name, *script; } flows[] = {
 	  "6 wait:1100 ok wait:200 expect:txid=2320002 expect:text=M back wait:200 expect:hides=Q0ABC-7 "
 	  "expect:shows=Q0ABC" },
 	{ "MESSENGER > *: a call sign in the ID database by DMR, one not there by APRS",
-	  "wait:900 long:9 5 wait:300 expect:screen=messenger expect:shows=NO_MESSAGES_YET quick wait:200 "
+	  "wait:900 long:9 6 wait:300 expect:screen=messenger expect:shows=NO_MESSAGES_YET quick wait:200 "
 	  "expect:screen=chat_to 7 7 wait:1100 long:0 wait:100 2 wait:1100 2 2 wait:1100 2 2 2 wait:1100 ok wait:200 "
 	  "expect:screen=chat expect:shows=Q0ABC_MAX 1 1 1 1 wait:1100 ok wait:200 expect:txid=2320002 "
 	  "back wait:200 expect:screen=messenger quick wait:200 7 7 wait:1100 long:0 wait:100 9 9 wait:1100 ok wait:200 "
 	  "expect:toast=NOT_IN_THE_ID expect:screen=chat_to quick wait:100 expect:shows=A_CALL_SIGN,_WITH_ITS ok wait:200 "
 	  "expect:screen=chat expect:shows=APRS ctx 1 ok wait:200 expect:aprs_to=Q0X" },
 	{ "MESSENGER: # twice deletes a chat", "wait:900 msg:2320001,One wait:300 back wait:200 msg:2320003,Two wait:300 "
-	  "back wait:200 long:9 5 wait:300 expect:shows=Q0XYZ expect:shows=Q0AAA ctx wait:100 expect:shows=AGAIN_DELETES "
+	  "back wait:200 long:9 6 wait:300 expect:shows=Q0XYZ expect:shows=Q0AAA ctx wait:100 expect:shows=AGAIN_DELETES "
 	  "ctx wait:200 expect:hides=Q0XYZ expect:shows=Q0AAA" },
 	{ "MESSENGER: a message in a menu is a toast, the list counts it", "wait:900 long:9 wait:200 msg:2320003,Hi wait:300 "
-	  "expect:screen=tools expect:toast=MESSAGE:_Q0XYZ expect:shows=1_NEW 5 wait:300 expect:shows=1_NEW" },
-	{ "BANDSCOPE: Back leaves the radio as it was", "wait:900 long:9 down ok wait:1500 back wait:300 expect:screen=tools "
+	  "expect:screen=tools expect:toast=MESSAGE:_Q0XYZ expect:shows=1_NEW 6 wait:300 expect:shows=1_NEW" },
+	{ "TOOLS > SSTV: waiting, a picture comes in row by row, then stays", "wait:900 long:9 up ok wait:300 expect:screen=sstv "
+	  "expect:shows=WAITING_FOR_A expect:shows=SCOTTIE sstvrx:2,50 wait:200 expect:shows=MARTIN_M1 expect:shows=LINE "
+	  "expect:shows=VIS_44 expect:hides=WAITING_FOR_A sstvrx:2,100 wait:300 expect:shows=DONE expect:shows=OK_CLEAR ok wait:200 "
+	  "expect:shows=WAITING_FOR_A expect:shows=LAST" },
+	{ "SSTV: * the mode, # sending: the test card, * its mode", "wait:900 long:9 up ok wait:300 quick wait:100 "
+	  "expect:shows=ROBOT_36 expect:hides=SCOTTIE ctx wait:300 expect:screen=sstv_send expect:shows=SEND:_ROBOT_36 "
+	  "expect:shows=TEST_CARD quick wait:100 expect:shows=SEND:_MARTIN_M1 expect:shows=1:55 back wait:300 expect:screen=sstv" },
+	{ "TOOLS > APRS RADAR: the station heard, * the range, OK its details", "wait:900 long:9 down ok wait:300 "
+	  "expect:screen=aprs_radar expect:shows=RANGE_25_KM expect:shows=Q4WABC expect:shows=14.4_KM_NE quick wait:200 "
+	  "expect:shows=RANGE_50_KM ok wait:300 expect:screen=aprs_radar_station expect:shows=DISTANCE expect:shows=VIA "
+	  "expect:shows=DIRECT ok wait:200 expect:screen=aprs_radar" },
+	{ "APRS RADAR: # a chat with the station by APRS", "wait:900 long:9 down ok wait:300 ok wait:300 ctx wait:300 "
+	  "expect:screen=chat expect:shows=Q4WABC expect:shows=APRS" },
+	{ "APRS RADAR: out of range it counts, not shows (the range kept: 50, 100, 2, 5 km)", "wait:900 long:9 down ok wait:300 quick quick quick wait:200 "
+	  "expect:shows=RANGE_5_KM expect:shows=0_OF_1 expect:shows=NONE_IN_RANGE" },
+	{ "BANDSCOPE: Back leaves the radio as it was", "wait:900 long:9 down down ok wait:1500 back wait:300 expect:screen=tools "
 	  "expect:vfo=0 expect:freq=453625000 back" },
-	{ "BANDSCOPE: 3 wider, 1 narrower, around the cursor's frequency (on the new step)", "wait:900 long:9 down ok wait:300 3 wait:200 "
+	{ "BANDSCOPE: 3 wider, 1 narrower, around the cursor's frequency (on the new step)", "wait:900 long:9 down down ok wait:300 3 wait:200 "
 	  "expect:shows=3.200_MHZ 1 1 wait:200 expect:shows=0.800_MHZ ok wait:600 expect:freq=453650000 " },
-	{ "TOOLS: Signal Finder after Scan, and the footer says what each does", "wait:900 long:9 up expect:shows=SIGNAL_FINDER expect:shows=LISTS_SIGNALS_+_MODE up expect:shows=STOPS_ON_A_SIGNAL ok wait:200 expect:screen=scan back back " },
-{ "holding 9: the tools, in alphabetical order (Satellite before Scan): nothing is there yet", "wait:900 long:9 up up up ok wait:200 expect:screen=satellite-passes expect:shows=NO_ORBITS_STORED back expect:screen=tools back "
+	{ "TOOLS: Signal Finder after Scan, and the footer says what each does", "wait:900 long:9 up up expect:shows=SIGNAL_FINDER expect:shows=LISTS_SIGNALS_+_MODE up expect:shows=STOPS_ON_A_SIGNAL ok wait:200 expect:screen=scan back back " },
+{ "holding 9: the tools, in alphabetical order (Satellite before Scan): nothing is there yet", "wait:900 long:9 up up up up ok wait:200 expect:screen=satellite-passes expect:shows=NO_ORBITS_STORED back expect:screen=tools back "
 	  "expect:screen=home expect:mode=dmr expect:writes=0" },
-	{ "satellites: the place and the time are asked for", "sats:3 wait:900 long:9 up up up ok wait:200 expect:shows=NO_GPS,_NO_POSITION ok "
+	{ "satellites: the place and the time are asked for", "sats:3 wait:900 long:9 up up up up ok wait:200 expect:shows=NO_GPS,_NO_POSITION ok "
 	  "expect:screen=satellite-position 5 6 6 wait:1200 6 7 2 wait:1100 2 2 2 back 2 2 ok expect:shows=JN67AB back wait:100 expect:shows=NO_GPS,_NO_TIME "
 	  "down ok expect:screen=satellite-utc down 1 2 0 0 ok expect:toast=THE_DATE_FIRST up 2 0 1 2 2 6 ok expect:shows=20.12.2026 "
 	  "expect:shows=HH:MM:SS 0 9 3 0 1 5 ok expect:shows=09:30:15 right expect:shows=09:30:16 back wait:1000 wait:1000 wait:1000 "
 	  "expect:shows=ISS_(ZARYA) expect:shows=NOW expect:shows=0:47" },
-	{ "a place in decimal degrees, and its other forms", "wait:900 long:9 up up up ok ok down 4 7 1 2 3 4 ok expect:shows=47.1234_N down "
+	{ "a place in decimal degrees, and its other forms", "wait:900 long:9 up up up up ok ok down 4 7 1 2 3 4 ok expect:shows=47.1234_N down "
 	  "0 1 3 5 6 7 8 ok expect:shows=13.5678_E expect:shows=47_07_24_N expect:shows=13_34_04_E expect:shows=JN67SC ctx "
 	  "expect:shows=13.5678_W expect:shows=IN37FC down down down 5 6 0 ok expect:shows=560_M" },
-	{ "a place in degrees, minutes and seconds", "wait:900 long:9 up up up ok ok down down down 3 3 5 2 1 0 ctx ok expect:shows=33_52_10_S "
+	{ "a place in degrees, minutes and seconds", "wait:900 long:9 up up up up ok ok down down down 3 3 5 2 1 0 ctx ok expect:shows=33_52_10_S "
 	  "expect:shows=33.8694_S down 1 5 1 1 2 3 0 ok expect:shows=151.2083_E expect:shows=QF56OD" },
-	{ "a place that isn't one", "wait:900 long:9 up up up ok ok 9 9 6 7 ok expect:toast=LOCATOR_LIKE_JN67_OR_JN67AB down 9 1 ok "
+	{ "a place that isn't one", "wait:900 long:9 up up up up ok ok 9 9 6 7 ok expect:toast=LOCATOR_LIKE_JN67_OR_JN67AB down 9 1 ok "
 	  "expect:toast=NOT_A_VALID_VALUE down down 4 7 6 1 ok expect:toast=NOT_A_VALID_VALUE expect:shows=--" },
-	{ "a time that isn't one", "wait:900 long:9 up up up ok down ok 3 0 0 2 2 6 ok expect:toast=NO_SUCH_DATE down 2 5 0 0 ok expect:toast=NO_SUCH_TIME" },
-	{ "a satellite is FM whatever the mode, and all comes back", "sats:3 satgps satpass wait:900 long:9 up up up ok wait:1000 expect:shows=GPS_JN67SC ok "
+	{ "a time that isn't one", "wait:900 long:9 up up up up ok down ok 3 0 0 2 2 6 ok expect:toast=NO_SUCH_DATE down 2 5 0 0 ok expect:toast=NO_SUCH_TIME" },
+	{ "a satellite is FM whatever the mode, and all comes back", "sats:3 satgps satpass wait:900 long:9 up up up up ok wait:1000 expect:shows=GPS_JN67SC ok "
 	  "expect:screen=satellite expect:mode=fm expect:shows=437.80723 expect:shows=145.988 expect:shows=67.0 expect:shows=SETS_5:47 "
 	  "expect:shows=NW_326 expect:shows=41 expect:shows=TURN_RIGHT expect:shows=RAISE expect:shows=SE_113 back expect:screen=satellite-passes expect:mode=dmr back wait:3000 expect:pos=3 expect:shows=DMR_CH3_A expect:writes=0" },
-	{ "a satellite before it rises, and past its highest point", "sats:3 satgps wait:900 long:9 up up up ok wait:1000 ok wait:200 expect:shows=START_HERE "
+	{ "a satellite before it rises, and past its highest point", "sats:3 satgps wait:900 long:9 up up up up ok wait:1000 ok wait:200 expect:shows=START_HERE "
 	  "expect:shows=0\x83_LEVEL expect:shows=HORIZON satpass:2 wait:1200 expect:shows=TURN_LEFT expect:shows=LOWER" },
-	{ "a satellite leaves FM's own frequency alone", "sats:3 satgps menu+ menu+ wait:900 4 3 3 5 ok wait:900 long:9 up up up ok wait:1000 down ok wait:3000 "
+	{ "a satellite leaves FM's own frequency alone", "sats:3 satgps menu+ menu+ wait:900 4 3 3 5 ok wait:900 long:9 up up up up ok wait:1000 down ok wait:3000 "
 	  "expect:freq=436802230 expect:shows=RISES_1:23:45 long:ok expect:toast=SENDING_THE_74.4_TONE back back wait:3000 expect:freq=433500000 "
 	  "menu+ wait:1500 menu- wait:1500 expect:freq=433500000" },
-	{ "a satellite leaves M17 alone, by holding Back too", "sats:3 satgps wait:900 long:back wait:900 menu+ menu+ menu+ wait:900 4 3 3 4 7 5 ok wait:900 long:9 up up up ok wait:1000 ok "
+	{ "a satellite leaves M17 alone, by holding Back too", "sats:3 satgps wait:900 long:back wait:900 menu+ menu+ menu+ wait:900 4 3 3 4 7 5 ok wait:900 long:9 up up up up ok wait:1000 ok "
 	  "expect:mode=fm wait:200 long:back wait:3000 expect:screen=home expect:shows=M17_VFO_A expect:freq=433475000" },
-	{ "satellites from the broadcast radio and in dual watch", "bcast sats:3 satgps wait:900 long:2 wait:900 long:9 up up up ok wait:1000 "
+	{ "satellites from the broadcast radio and in dual watch", "bcast sats:3 satgps wait:900 long:2 wait:900 long:9 up up up up ok wait:1000 "
 	  "expect:screen=satellite-passes back wait:1500 expect:shows=DMR_CH3 quick 7 wait:900 long:9 expect:toast=NOT_IN_DUAL_WATCH" },
 	{ "holding 2: the broadcast radio and back", "bcast wait:900 long:2 wait:200 expect:toast=FM_RADIO_ON wait:900 "
 	  "expect:shows=FM_RADIO expect:shows=RECEIVE_ONLY expect:freq=88100000 long:2 wait:900 expect:vfo=0 expect:pos=3 "

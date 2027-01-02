@@ -5,10 +5,10 @@ frequency, talk. By OE4JHW.
 
 **[Website with web flasher](https://alpineradiowaves.github.io/EasyDV/)**
 
-Also for the **Radioddity DB25-D PRO** (EasyDV 0.14.6, as on the DM-32UV): the same modes and the same idea on its 160x128
+Also for the **Radioddity DB25-D PRO** (EasyDV 0.14.8, as on the DM-32UV): the same modes and the same idea on its 160x128
 screen, worked with the knob. In the web flasher choose the radio at the left. See [docs/DB25D.md](docs/DB25D.md).
 
-And for the **Baofeng DM-36** (EasyDV 0.14.6, as on the DM-32UV): the DM-32UV's EasyDV, with the channel
+And for the **Baofeng DM-36** (EasyDV 0.14.8, as on the DM-32UV): the DM-32UV's EasyDV, with the channel
 knob where the DM-32UV has P1 / P2. It is installed with the web flasher (choose the DM-36 at the left) or with
 RadioFoundry's tools on the computer. See [docs/DM36.md](docs/DM36.md).
 
@@ -138,6 +138,10 @@ Three tools in TOOLS sound alike. The line at the bottom of TOOLS says what the 
 **BANDSCOPE** (TOOLS) shows 64 steps around the frequency in use: the bars are the last sweep, the waterfall the ones before it, the newest at the top. Turn the knob (or up / down) to put the cursor on a signal and press OK: the radio goes there, in the mode in use. 1 and 3 make the steps narrower or wider (12.5 to 100 kHz, 0.8 to 6.4 MHz across); past an edge the range moves along. It is not an SDR: the receiver goes from step to step, about 2 s a sweep, and you hear nothing while it sweeps.
 
 **MESSENGER** (TOOLS) is a chat with each station or talk group, as on a phone. A message goes by DMR (a text message to a DMR ID; type a call sign and the radio finds its ID in the ID database) or by APRS (a message to a call sign, acknowledged); ours are blue for DMR and green for APRS, the ones received gray. One check: sent; two: delivered. In a chat the keys type as on a phone (held: the digit), OK sends, Back deletes, # puts in a quick text, * changes between DMR and APRS; in the list * starts a new chat and # twice deletes one. A new message sounds NM in Morse and shows who wrote it. The quick texts (up to 10) are set in the codeplug editor's Radio tab. The chats are kept only until the radio is switched off.
+
+**APRS RADAR** (TOOLS, DM-32UV and DM-36) shows the APRS stations heard with a position around your own, north up: moving ones green with an arrow their way, the others blue, the chosen one orange with its distance, direction, speed and course. Left / right (or the knob) choose a station, nearest first; * changes the range (2, 5, 10, 25, 50, 100 km); OK shows its details, where # starts a chat with it by APRS. Your position comes from the GPS, or from the position set by hand (TOOLS > POSITION).
+
+**SSTV** (TOOLS, DM-32UV and DM-36) receives and sends pictures on the FM frequency you are on: Robot 36, Martin M1, Scottie S1 and PD120. Receiving, AUTO picks the mode from the VIS code at the picture's start (or choose one with *: then it also starts at a sync pulse); the picture comes in line by line in full colour and stays until the next one, OK stops or clears it. # goes to sending: a test card with your call sign, locator and the date over colour bars; * chooses the mode, OK keys the radio and sends it (Robot 36 takes 36 seconds, Martin M1 almost two minutes: mind the time-out timer). The picture is shown 240 × 180 pixels and not kept after it.
 
 ## FM satellites
 
